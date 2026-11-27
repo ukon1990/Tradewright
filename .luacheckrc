@@ -141,6 +141,7 @@ read_globals = {
 	"C_Spell",
 	"GetSpellInfo",
 	"IsFishingLoot",
+	"issecretvalue",
 	"GetSendMailItem",
 	"GetServerTime",
 	"GetTime",

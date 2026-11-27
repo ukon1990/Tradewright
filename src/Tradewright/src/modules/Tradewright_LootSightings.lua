@@ -66,10 +66,13 @@ end
 
 -- The creature's name, when the player has it targeted or under the cursor. The loot window does not
 -- name what it came from; a later vendor-style sighting of the same creature fills the name in.
+-- In instances the unit's guid and name are secret; the loot is then recorded without a name.
 local function nameOfCreature(guid)
 	for _, unit in ipairs({ "target", "mouseover" }) do
-		if UnitGUID(unit) == guid then
-			return UnitName(unit)
+		local unitGUID = UnitGUID(unit)
+		if not Tradewright:IsSecret(unitGUID) and unitGUID == guid then
+			local name = UnitName(unit)
+			return not Tradewright:IsSecret(name) and name or nil
 		end
 	end
 	return nil

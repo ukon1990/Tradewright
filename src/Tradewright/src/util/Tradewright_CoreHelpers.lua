@@ -3,6 +3,13 @@ local _, Tradewright = ...
 -- Small helpers every module shares. Pure Lua apart from ForEachBagSlot (C_Container) and
 -- Colorize's theme lookup, so the offline tests can load this file with stubs.
 
+-- Inside instances the client hands addons "secret" unit values (UnitGUID, UnitName). Comparing,
+-- matching or storing one raises an error, so code that reads unit data checks it first. Clients
+-- without issecretvalue never return secrets.
+function Tradewright:IsSecret(value)
+	return issecretvalue ~= nil and issecretvalue(value) == true
+end
+
 function Tradewright:Trim(text)
 	if not text then
 		return ""

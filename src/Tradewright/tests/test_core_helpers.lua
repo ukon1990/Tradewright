@@ -110,6 +110,15 @@ _G.C_Container = nil
 local called = false
 check("ForEachBagSlot: no container API walks nothing", pe:ForEachBagSlot(nil, function() called = true end) == false and not called)
 
+-- IsSecret
+check("IsSecret: client without secret values", pe:IsSecret("Creature-0-1") == false)
+local SECRET = {}
+_G.issecretvalue = function(value) return value == SECRET end
+check("IsSecret: secret value", pe:IsSecret(SECRET) == true)
+check("IsSecret: plain value", pe:IsSecret("Creature-0-1") == false)
+check("IsSecret: nil", pe:IsSecret(nil) == false)
+_G.issecretvalue = nil
+
 if failed > 0 then
 	print(failed .. " check(s) failed")
 	os.exit(1)

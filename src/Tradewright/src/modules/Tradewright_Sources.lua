@@ -92,9 +92,11 @@ end
 --- Records the NPC whose window is open, with where the player stands. Returns its npcKey, or nil
 --- when the client names no NPC.
 function Tradewright:RememberOpenNpc()
-	local kind, id = SourceLogic.SourceOfGUID(UnitGUID and UnitGUID("npc"))
+	local guid, name = UnitGUID and UnitGUID("npc"), UnitName and UnitName("npc")
+	-- Secret inside instances: an NPC there is remembered without what the client hides.
+	local kind, id = SourceLogic.SourceOfGUID(not self:IsSecret(guid) and guid or nil)
 	return SourceLogic.RememberNpc(savedStore(), {
-		npcID = kind == "npc" and id or nil, name = UnitName and UnitName("npc") or nil,
+		npcID = kind == "npc" and id or nil, name = not self:IsSecret(name) and name or nil,
 		faction = playerFaction(), place = self:GetPlayerPlace(),
 	})
 end
