@@ -287,6 +287,7 @@ local function mailSection(pe)
 			options = characterOptions },
 		{ kind = "note", text = L["The character that sells at the auction house and holds your reagents."] },
 		{ kind = "check", label = L["Mail reagents to my crafters when the mailbox opens"], path = "mail.autoSendMaterials", default = true },
+		{ kind = "check", label = L["Delete mails between my characters once emptied"], path = "mail.deleteEmptied", default = true },
 	}
 	destroyerItems(pe, items, characterOptions)
 	return { title = L["Mail"], items = items }
