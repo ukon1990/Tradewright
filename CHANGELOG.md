@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.5
+
+- Saved data: Fixed the Inventory saved data growing too big for the game to load ("constant table overflow"), which lost the item log, sales ledger and gold history. Full scans no longer keep a second copy of every price there, and prices are saved in whole copper. Your saved data shrinks at the first login with this version. If the game ever refuses one of the addon's saved files, you now get a warning at login telling you how to keep the old file. If you already got the error, your old file is `Tradewright_Inventory.lua.bak` in `WTF\Account\<account>\SavedVariables` after one logout, and the next logout deletes it.
+- Post and buy keys: Set a key (or a macro with `/tw post` or `/tw buy`) in Settings, Auction house to post or buy one auction per press. The buy key buys at the row you clicked (the first until you click another), never above a max price per item: the one you type under the auction house window, or the disenchant value less your margin. A row above the max is passed over for the nearest one under it. Keys can be keyboard keys, the mouse wheel or the middle and side mouse buttons, with Alt, Ctrl or Shift. Items placed in the sell frame now come up with the whole stack you have.
+- Mail: Mailing in bulk now attaches every copy of an item, not only the first. Mails sent between your own characters are deleted once emptied (this can be turned off in the settings).
+- Enchanting on Forever: Enchants are cast on gear instead of a vellum, so their cost no longer includes a vellum and the leveling route still picks them when they are cheapest.
+- Disenchanting: Gear the game will not disenchant (such as the wands an enchanter makes and many PvP rewards) is left out of the Destroying tab and the mail plans.
+- Dungeons: Fixed an error on every loot window inside dungeons.
+
 ## 1.0.4
 
 - Destroying: A new Destroying tab in the `/tw` window lists the items on all your characters with their auction and vendor values, an estimated disenchant value, a suggested use for each, and which of your characters can disenchant it. The leveling route can now give back by disenchanting, and a "Below disenchant value" view finds gear on the auction house that is likely worth more disenchanted than its price, with a Search button at the open auction house.
