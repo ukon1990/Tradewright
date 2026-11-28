@@ -1,8 +1,8 @@
 # Builds the release zip when a version tag (v1.0.0) is pushed and attaches it to a GitHub release.
 # `npm run release` creates that tag; the notes are that version's entry in CHANGELOG.md.
-# The CurseForge upload runs only once the project exists: set the repository variables
-# CF_PROJECT_ID and CF_GAME_VERSION_IDS (comma-separated ids from
-# https://wow.curseforge.com/api/game/versions) and the secret CF_API_KEY.
+# The CurseForge upload runs once the secrets CF_API_KEY and CF_PROJECT_ID are set. The game
+# versions come from the Mainline TOC (scripts/curseforge-versions.mjs); the repository variable
+# CF_GAME_VERSION_IDS (comma-separated ids) replaces them, e.g. to add Forever's.
 name: Release
 
 on:
@@ -15,6 +15,10 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    env:
+      CF_API_KEY: ${{ secrets.CF_API_KEY }}
+      CF_PROJECT_ID: ${{ secrets.CF_PROJECT_ID }}
+      CF_GAME_VERSION_IDS: ${{ vars.CF_GAME_VERSION_IDS }}
     steps:
       - uses: actions/checkout@v4
 
@@ -43,13 +47,10 @@ jobs:
         run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --notes-file dist/notes.md
 
       - name: Upload to CurseForge
-        if: ${{ vars.CF_PROJECT_ID != '' && vars.CF_GAME_VERSION_IDS != '' }}
-        env:
-          CF_API_KEY: ${{ secrets.CF_API_KEY }}
-          CF_PROJECT_ID: ${{ vars.CF_PROJECT_ID }}
-          CF_GAME_VERSION_IDS: ${{ vars.CF_GAME_VERSION_IDS }}
+        if: ${{ env.CF_API_KEY != '' && env.CF_PROJECT_ID != '' }}
         run: |
-          metadata=$(jq -n --rawfile changelog dist/notes.md --arg versions "$CF_GAME_VERSION_IDS" \
+          versions=$(node scripts/curseforge-versions.mjs)
+          metadata=$(jq -n --rawfile changelog dist/notes.md --arg versions "$versions" \
             '{changelog: $changelog, changelogType: "markdown", releaseType: "release",
               gameVersions: ($versions | split(",") | map(tonumber))}')
           curl --fail-with-body -sS -H "X-Api-Token: $CF_API_KEY" \

@@ -78,7 +78,7 @@ One-time CurseForge setup:
 - Create the project. Check that a file can be marked for the Forever game version as well as retail.
 - Credit and link CraftSim in the description: the Midnight specialization data is derived from it (see `src/Tradewright_Professions/THIRD-PARTY-NOTICES.md`).
 - Add `## X-Curse-Project-ID: <id>` to the four `Tradewright*.toc` files of the core addon, so the CurseForge app recognises an installed copy.
-- For automatic uploads, set the repository variables `CF_PROJECT_ID` and `CF_GAME_VERSION_IDS` (comma-separated ids from `https://wow.curseforge.com/api/game/versions`) and the secret `CF_API_KEY`. Until then the workflow skips the upload.
+- For automatic uploads, set the repository secrets `CF_API_KEY` and `CF_PROJECT_ID`. Until then the workflow skips the upload. It uploads for the retail versions in the Mainline TOC (`scripts/curseforge-versions.mjs`) and prints CurseForge's 1.x versions in the log. Forever's interface numbers do not map to a CurseForge name, so to mark Forever too, set the repository variable `CF_GAME_VERSION_IDS` to every id (retail and Forever, comma-separated); it replaces the lookup.
 
 ## Coming from AuctionHelper
 
