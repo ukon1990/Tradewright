@@ -7,7 +7,7 @@ _G.Tradewright = Tradewright
 -- Older clients have the global function instead of C_AddOns.
 local getAddOnMetadata = C_AddOns and C_AddOns.GetAddOnMetadata or GetAddOnMetadata
 Tradewright.VERSION = getAddOnMetadata and getAddOnMetadata("Tradewright", "Version") or "unknown"
-Tradewright.SCHEMA_VERSION = 12
+Tradewright.SCHEMA_VERSION = 13
 -- The name players see: window titles, tooltip headers, the chat prefix.
 Tradewright.DISPLAY_NAME = "Tradewright"
 -- Forever shares retail's project ID; detect by interface band via ForeverLogic (loaded next).

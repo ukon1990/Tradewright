@@ -70,7 +70,6 @@ pe.PrintMessage = function() end
 pe.RefreshAuctionHousePanel = function() end
 pe.FormatNumberGrouped = function(_, value) return tostring(value) end
 pe.PrimeAuctionPanelRows = function() end
-pe.TrimFullDumpMarketHistory = function() end
 pe.StopAuctionScanForDump = function() end
 pe.IsAuctionHouseFrameOpen = function() return true end
 pe.CanUseReplicateAuctionDump = function() return false end

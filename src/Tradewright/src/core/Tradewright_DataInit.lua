@@ -150,12 +150,40 @@ function Tradewright:BuildMergedRuntimeDB(baseDb, professionsDb, inventoryDb, au
 	}
 end
 
+-- The saved data global of each module, by addon name.
+local MODULE_SAVED_GLOBALS = {
+	Tradewright_Professions = "TradewrightProfessionsDB",
+	Tradewright_Inventory = "TradewrightInventoryDB",
+	Tradewright_AuctionData = "TradewrightAuctionDB",
+}
+-- InitDB first runs before the modules load and fills their globals with empty tables. A module's
+-- saved file replaces that table when it loads; a file the game could not load leaves it in place.
+local placeholders = {}
+
 local function ensureSavedVariableRoots()
 	TradewrightDB = TradewrightDB or {}
-	TradewrightProfessionsDB = TradewrightProfessionsDB or {}
-	TradewrightInventoryDB = TradewrightInventoryDB or {}
-	TradewrightAuctionDB = TradewrightAuctionDB or {}
 	TradewrightLastExport = TradewrightLastExport or {}
+	for _, name in pairs(MODULE_SAVED_GLOBALS) do
+		if _G[name] == nil then
+			_G[name] = {}
+			placeholders[name] = _G[name]
+		end
+	end
+end
+
+--- Called when a module loads, before InitDB: notes a module that loaded before (so it has a saved
+--- file) whose file did not load, in `self.lostSavedFiles`. The game refuses a file that is damaged
+--- or too big; the module then starts anew and the next logout moves the old file to .bak.
+function Tradewright:CheckModuleSavedFile(moduleName)
+	local name = MODULE_SAVED_GLOBALS[moduleName]
+	local meta = type(TradewrightDB) == "table" and TradewrightDB.meta
+	if not (name and meta and (meta.familyLoaded or {})[moduleName]) then
+		return
+	end
+	if _G[name] == nil or _G[name] == placeholders[name] then
+		self.lostSavedFiles = self.lostSavedFiles or {}
+		self.lostSavedFiles[#self.lostSavedFiles + 1] = moduleName
+	end
 end
 
 local function prepareStorageDb(self, db, tableKeys)
@@ -243,7 +271,8 @@ function Tradewright:InitDB()
 		Tradewright:InitLedger()
 	end
 	if needsStorageCompaction then
-		self:CompactSavedVariablesStorage()
+		-- Run at login: the modules whose data it compacts have not all loaded yet.
+		self.storageCompactionDue = true
 	end
 end
 

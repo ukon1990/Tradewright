@@ -55,6 +55,7 @@ Load order: `Tradewright` → `Tradewright_AuctionData` + `Tradewright_Professio
 - No protected API automation (ToS). AH scan and profession craft clicks use public APIs only.
 - KISS / DRY / minimal LOC — see `.agents/skills/wow-addon-issue-work/focus/code-quality.md`.
 - Quality gate (enforced by `npm test`): files ≤ 700 lines, functions ≤ 40 lines, complexity ≤ 10, ≤ 5 params, luacheck clean. Existing debt is frozen in `scripts/lint-baseline.json`; new code must meet the limits and legacy offenders may not grow. Fix failures in code, never by loosening the baseline; run `npm run lint:baseline` only when lint reports debt went down.
+- Copper is saved as whole numbers: round averages and per-unit prices before they go into SavedVariables. Each different number is a constant of its own in the saved file, and the game refuses to load a file with more than about 262 000 of them ("constant table overflow").
 - Text the player sees is written as `L["..."]` (`Tradewright_Locale.lua`); logic never depends on English game text: use IDs and the game's own strings. `npm test` checks translation files against the texts in code (`scripts/locale-keys.py`).
 - New WoW API / SavedVariable / slash command → add it to `.luacheckrc` (`read_globals` / `globals`).
 - `Tradewright_Bags` must stay optional: nothing outside it may require it (check `pe.ApplyBagTakeover ~= nil`), and it replaces no game global, so its switch works without `/reload`.

@@ -160,7 +160,6 @@ function Tradewright:PersistFullAuctionDumpChunk(token)
 	local keys = dump.persistKeys or {}
 	local index = tonumber(dump.persistIndex) or 1
 	if index > #keys then
-		self:TrimFullDumpMarketHistory()
 		self:PrimeAuctionPanelRows()
 		self:FinishFullAuctionDump()
 		return
@@ -180,7 +179,6 @@ function Tradewright:PersistFullAuctionDumpChunk(token)
 	if dump.persistIndex > #keys then
 		dump.aggregate = nil
 		dump.persistKeys = nil
-		self:TrimFullDumpMarketHistory()
 		self:PrimeAuctionPanelRows()
 		self:FinishFullAuctionDump()
 		return
@@ -290,25 +288,6 @@ function Tradewright:OnReplicateItemListUpdate()
 	local dump = self:GetState().auctionDump
 	if dump and dump.mode == "full" and dump.running == true and dump.status == "requesting" then
 		dump.listUpdated = true
-	end
-end
-
-function Tradewright:TrimFullDumpMarketHistory()
-	self:InitDB()
-	local settings = self.db and self.db.settings and self.db.settings.auction or nil
-	local retentionDays = tonumber(settings and settings.historyRetentionDays) or 30
-	retentionDays = math.max(1, retentionDays)
-	local cutoff = Tradewright:Now() - (retentionDays * 24 * 3600)
-	for _, itemHistory in pairs(self.db.itemHistory or {}) do
-		local market = itemHistory and itemHistory.market or nil
-		if market and market.buckets then
-			for bucketAt in pairs(market.buckets) do
-				local ts = tonumber(bucketAt)
-				if ts and ts < cutoff then
-					market.buckets[bucketAt] = nil
-				end
-			end
-		end
 	end
 end
 

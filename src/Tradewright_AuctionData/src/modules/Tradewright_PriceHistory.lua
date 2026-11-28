@@ -217,6 +217,51 @@ function Tradewright:GetItemPriceSignals(itemID)
 	return self:GetUsualPrice(storageKey), self:GetSellsPerDay(storageKey)
 end
 
+-- The hourly history of the item's listing with the most hours (items can have several variants).
+local function busiestHourlyHistory(pe, itemID)
+	local auction = pe:InitAuctionDB()
+	local keys = auction and auction.indexes.byItemID[tostring(itemID)]
+	local best, bestHours = nil, 0
+	for storageKey in pairs(keys or {}) do
+		local byHour = auction.history.hourly[storageKey]
+		local hours = 0
+		for _ in pairs(byHour or {}) do
+			hours = hours + 1
+		end
+		if hours > bestHours then
+			best, bestHours = byHour, hours
+		end
+	end
+	return best
+end
+
+-- One hour of auction history as a series point; the average is weighted by quantity.
+local function hourPoint(at, bucket)
+	local weightedQty = tonumber(bucket.q) or 0
+	return {
+		at = at, last = tonumber(bucket.l), min = tonumber(bucket.m), max = tonumber(bucket.x),
+		avg = weightedQty > 0 and (tonumber(bucket.w) or 0) / weightedQty or tonumber(bucket.l),
+		count = tonumber(bucket.n) or 0,
+	}
+end
+
+--- An item's auction price per scanned hour from `cutoff` on (nil: all kept hours), oldest first:
+--- `{ { at, last, avg, min, max, count } }` in copper per item. The Inventory item history reads
+--- its market prices from here, so scans keep them only once.
+function Tradewright:GetAuctionPriceSeries(itemID, cutoff)
+	local points = {}
+	for key, bucket in pairs(busiestHourlyHistory(self, itemID) or {}) do
+		local at = tonumber(key)
+		if at and at >= (cutoff or 0) then
+			points[#points + 1] = hourPoint(at, bucket)
+		end
+	end
+	table.sort(points, function(left, right)
+		return left.at < right.at
+	end)
+	return points
+end
+
 -- 7-day average, low and high of an item's own price history.
 local function sevenDayBaseline(pe, out, itemID)
 	local total, count = 0, 0

@@ -517,11 +517,6 @@
     "ccn": [
      12
     ]
-   },
-   "Tradewright:TrimFullDumpMarketHistory": {
-    "ccn": [
-     15
-    ]
    }
   },
   "src/Tradewright_AuctionData/src/modules/Tradewright_AuctionFullScanRows.lua": {
@@ -955,14 +950,6 @@
      20
     ]
    },
-   "Tradewright:CompactItemHistoryStorage": {
-    "lines": [
-     61
-    ],
-    "ccn": [
-     35
-    ]
-   },
    "Tradewright:GetItemCraftQualityRank": {
     "ccn": [
      16
@@ -990,11 +977,6 @@
    }
   },
   "src/Tradewright_Inventory/src/modules/Tradewright_ItemDetail.lua": {
-   "Tradewright:BuildItemEconomySnapshot": {
-    "ccn": [
-     12
-    ]
-   },
    "Tradewright:GetItemRecipeRelationships": {
     "lines": [
      61

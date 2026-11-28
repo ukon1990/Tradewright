@@ -577,7 +577,8 @@ pe.AggregateAuctionRow(scan, 99, 5, 0)
 check("Rows aggregate as before", scan[99].sampleSize == 21 and scan[99].listingCount == 2 and scan[99].marketLow == 100)
 check("Stacks are priced per unit, rows without a buyout skipped", #scan[99].levels == 2 and scan[99].levels[1][1] == 100 and scan[99].levels[1][2] == 20)
 pe:PersistDumpAggregate(99, scan[99], { classic = true }, today)
-check("Persist keeps the snapshot fields", #persisted == 1 and persisted[1].marketLow == 100 and persisted[1].source == "classic_full" and historyPoints == 1)
+check("Persist keeps the snapshot fields, no Inventory copy", #persisted == 1 and persisted[1].marketLow == 100
+	and persisted[1].source == "classic_full" and historyPoints == 0)
 local kept, keptAt = pe:GetPriceSteps(99)
 check("Steps are saved per item, first step is the lowest price", kept and kept[1] == persisted[1].marketLow and kept[2] == 20 and keptAt == today)
 settings["auction.keepPriceSteps"] = false

@@ -21,6 +21,7 @@ local function onAddonLoaded(self, loadedAddonName)
 		return
 	end
 
+	self:CheckModuleSavedFile(loadedAddonName)
 	self:InitDB()
 	TradewrightLastExport = TradewrightLastExport or {}
 	self.baseDb.meta.familyLoaded = self.baseDb.meta.familyLoaded or {}
@@ -36,7 +37,28 @@ local function onAddonLoaded(self, loadedAddonName)
 	end
 end
 
+-- Chat lines for each module whose saved file the game would not load: what happened, and that
+-- the old file is gone after two logouts (the game keeps one .bak).
+local LOST_FILE_LINES = {
+	L["|cffff4040Could not load the saved data of %s|r (damaged or too big), so it starts anew."],
+	L["Your next logout renames the old file to WTF\\Account\\<account>\\SavedVariables\\%s.lua.bak."],
+	L["The logout after that deletes it. Copy that .bak file somewhere safe to keep the old data."],
+}
+
+local function warnLostSavedFiles(self)
+	for _, moduleName in ipairs(self.lostSavedFiles or {}) do
+		for _, line in ipairs(LOST_FILE_LINES) do
+			self:PrintMessage(string.format(line, moduleName))
+		end
+	end
+end
+
 local function onPlayerLogin(self)
+	if self.storageCompactionDue then
+		self.storageCompactionDue = nil
+		self:CompactSavedVariablesStorage()
+	end
+	warnLostSavedFiles(self)
 	if self.RecordWalletObservation then
 		C_Timer.After(0.5, function()
 			Tradewright:RecordWalletObservation(Tradewright:GetCharacterKey(), GetMoney(), time())

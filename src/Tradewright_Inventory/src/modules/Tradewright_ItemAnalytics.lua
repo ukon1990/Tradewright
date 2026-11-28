@@ -2,8 +2,9 @@ local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- Item history in SavedVariables, `db.itemHistory[tostring(itemID)]`, one bucket per hour keyed by the
--- hour's start (Unix time). Bucket fields use one-letter keys to keep the file small:
---   market / crafting buckets (copper per unit):
+-- hour's start (Unix time). Market prices are not kept here: the "market" series is read from the
+-- auction history, which full scans already fill. Bucket fields use one-letter keys to keep the file small:
+--   crafting buckets (copper per unit):
 --     c = count of observations, s = sum of the values, l = last value,
 --     n = min (lowest value), x = max (highest value), o = source label of the last observation
 --   quantity buckets: c = { [characterKey] = row }, one row per character:
@@ -19,6 +20,13 @@ local RANGE_TO_SECONDS = {
 	["90d"] = 90 * 24 * 60 * 60,
 	["1y"] = 365 * 24 * 60 * 60,
 }
+
+-- Prices are kept in whole copper. Averages like 8722.111… would each be a constant of their own in
+-- the saved file, and the game cannot load a file with more than about 262 000 different constants.
+local function wholeCopper(value)
+	value = tonumber(value)
+	return value and math.floor(value + 0.5) or nil
+end
 
 local function trimHistoryBuckets(bucketMap, keepAfter)
 	if type(bucketMap) ~= "table" then
@@ -74,14 +82,14 @@ end
 local function summarizeSeries(list)
 	local total = 0
 	local count = 0
-	local latest = nil
+	local latest, latestAt = nil, nil
 	local first = nil
 	for _, point in ipairs(list or {}) do
 		local value = tonumber(point.avg or point.last)
 		if value and value > 0 then
 			total = total + value
 			count = count + 1
-			latest = point.last or value
+			latest, latestAt = point.last or value, point.at
 			if not first then
 				first = value
 			end
@@ -90,6 +98,7 @@ local function summarizeSeries(list)
 	return {
 		count = count,
 		latest = latest,
+		latestAt = latestAt,
 		average = count > 0 and (total / count) or nil,
 		change = (count > 1 and latest and first) and (latest - first) or nil,
 	}
@@ -264,7 +273,6 @@ function Tradewright:EnsureItemHistory(itemID)
 	local row = history[key]
 	if not row then
 		row = {
-			market = { buckets = {}, latest = nil },
 			crafting = { buckets = {}, latest = nil },
 			quantity = { buckets = {}, latest = nil },
 		}
@@ -275,60 +283,64 @@ function Tradewright:EnsureItemHistory(itemID)
 	return row
 end
 
+-- Short bucket keys and the long names older saved data used.
+local PRICE_BUCKET_FIELDS = { c = "count", s = "sum", l = "last", n = "min", x = "max" }
+
+-- A market or crafting bucket with short keys and whole copper; nil when it holds nothing.
+local function compactPriceBucket(bucket)
+	local compact = { o = bucket.o or bucket.source }
+	for short, long in pairs(PRICE_BUCKET_FIELDS) do
+		local value = bucket[short]
+		compact[short] = wholeCopper(value == nil and bucket[long] or value)
+	end
+	compact.c, compact.s = compact.c or 0, compact.s or 0
+	return (compact.c > 0 or compact.l) and compact or nil
+end
+
+-- A quantity bucket with one short-keyed row per character; nil when no character is in it.
+local function compactQuantityBucket(bucket, at)
+	local compact = { c = {} }
+	for characterKey, qtyRow in pairs(bucket.c or bucket.perChar or {}) do
+		compact.c[characterKey] = {
+			b = quantityRowValue(qtyRow, "b", "bags"),
+			k = quantityRowValue(qtyRow, "k", "bank"),
+			w = quantityRowValue(qtyRow, "w", "warband"),
+			t = quantityRowValue(qtyRow, "t", "total"),
+			a = tonumber(qtyRow.a or qtyRow.at) or at,
+		}
+	end
+	return next(compact.c) ~= nil and compact or nil
+end
+
+-- The buckets of `store` from `cutoff` on, each rewritten by `compactBucket(bucket, at)`.
+local function compactBuckets(store, cutoff, compactBucket)
+	local newBuckets = {}
+	for bucketKey, bucket in pairs(store.buckets or {}) do
+		local at = tonumber(bucketKey)
+		if at and at >= cutoff and type(bucket) == "table" then
+			newBuckets[tostring(at)] = compactBucket(bucket, at)
+		end
+	end
+	store.buckets = newBuckets
+end
+
 -- Drops buckets older than the retention setting, rewrites the rest with the short keys (legend at
--- the top of the file) and drops empty buckets.
+-- the top of the file) in whole copper, and drops empty buckets.
 function Tradewright:CompactItemHistoryStorage()
 	local cutoff = time() - self:GetItemHistoryRetentionSeconds()
 	for itemKey, row in pairs(self.db.itemHistory or {}) do
 		if type(row) == "table" then
-			for _, historyKey in ipairs({ "market", "crafting" }) do
-				local store = row[historyKey]
-				if type(store) == "table" then
-					local newBuckets = {}
-					for bucketKey, bucket in pairs(store.buckets or {}) do
-						local at = tonumber(bucketKey)
-						if at and at >= cutoff and type(bucket) == "table" then
-							local compact = {
-								c = tonumber(bucket.c or bucket.count) or 0,
-								s = tonumber(bucket.s or bucket.sum) or 0,
-								l = tonumber(bucket.l or bucket.last),
-								n = tonumber(bucket.n or bucket.min),
-								x = tonumber(bucket.x or bucket.max),
-								o = bucket.o or bucket.source,
-							}
-							if compact.c > 0 or compact.l then
-								newBuckets[tostring(at)] = compact
-							end
-						end
-					end
-					store.buckets = newBuckets
+			row.market = nil -- market prices are read from the auction history (GetAuctionPriceSeries)
+			local crafting = row.crafting
+			if type(crafting) == "table" then
+				compactBuckets(crafting, cutoff, compactPriceBucket)
+				if type(crafting.latest) == "table" then
+					crafting.latest.value = wholeCopper(crafting.latest.value)
 				end
 			end
-			local quantity = row.quantity
-			if type(quantity) == "table" then
-				local newBuckets = {}
-				for bucketKey, bucket in pairs(quantity.buckets or {}) do
-					local at = tonumber(bucketKey)
-					if at and at >= cutoff and type(bucket) == "table" then
-						local compactBucket = { c = {} }
-						local perChar = bucket.c or bucket.perChar or {}
-						for characterKey, qtyRow in pairs(perChar) do
-							local compactRow = {
-								b = quantityRowValue(qtyRow, "b", "bags"),
-								k = quantityRowValue(qtyRow, "k", "bank"),
-								w = quantityRowValue(qtyRow, "w", "warband"),
-								t = quantityRowValue(qtyRow, "t", "total"),
-								a = tonumber(qtyRow.a or qtyRow.at) or at,
-							}
-							compactBucket.c[characterKey] = compactRow
-						end
-						if next(compactBucket.c) ~= nil then
-							newBuckets[tostring(at)] = compactBucket
-						end
-					end
-				end
-				quantity.buckets = newBuckets
-				quantity.latestByChar = quantity.latestByChar or {}
+			if type(row.quantity) == "table" then
+				compactBuckets(row.quantity, cutoff, compactQuantityBucket)
+				row.quantity.latestByChar = row.quantity.latestByChar or {}
 			end
 			if next(row) == nil then
 				self.db.itemHistory[itemKey] = nil
@@ -353,7 +365,7 @@ local function historyObservationIsRedundant(store, value, source)
 end
 
 function Tradewright:RecordItemHistoryObservation(itemID, historyKey, value, source, observedAt)
-	local n = tonumber(value)
+	local n = wholeCopper(value)
 	if not n or n <= 0 then
 		return
 	end
@@ -382,6 +394,9 @@ function Tradewright:RecordItemHistoryObservation(itemID, historyKey, value, sou
 end
 
 function Tradewright:GetItemHistorySeries(itemID, historyKey, rangeKey)
+	if historyKey == "market" then
+		return self.GetAuctionPriceSeries and self:GetAuctionPriceSeries(itemID, self:GetHistoryRangeCutoff(rangeKey)) or {}
+	end
 	self:InitDB()
 	local itemHistory = self.db.itemHistory and self.db.itemHistory[tostring(itemID)] or nil
 	if not itemHistory or type(itemHistory[historyKey]) ~= "table" then

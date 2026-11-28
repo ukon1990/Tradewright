@@ -125,12 +125,9 @@ end
 
 function Tradewright:BuildItemEconomySnapshot(itemID, selectedCharacters, rangeKey)
 	local marketStats = self:GetItemHistoryStats(itemID, "market", rangeKey)
-	local itemHistory = self.db and self.db.itemHistory and self.db.itemHistory[tostring(itemID)] or {}
-	local latestMarket = itemHistory.market and itemHistory.market.latest or nil
 	return {
-		currentMarket = latestMarket and latestMarket.value or nil,
-		currentMarketAt = latestMarket and latestMarket.at or nil,
-		currentMarketSource = latestMarket and latestMarket.source or nil,
+		currentMarket = marketStats.latest,
+		currentMarketAt = marketStats.latestAt,
 		lastObservedPrice = marketStats.latest,
 		avgObservedPrice = marketStats.average,
 		count = marketStats.count,
@@ -163,16 +160,10 @@ function Tradewright:BuildItemDetailSnapshot(itemID, context)
 	}
 end
 
--- The latest market observation saved for an item, or nil.
-local function latestMarketObservation(db, itemID)
-	local history = db.itemHistory and db.itemHistory[tostring(itemID)]
-	return history and history.market and history.market.latest or nil
-end
-
 -- Copies the current, observed and craft-cost prices onto an inventory row.
-local function applyPriceStats(row, marketStats, craftStats, latestMarket)
+local function applyPriceStats(row, marketStats, craftStats)
 	row.currentAhCopper = row.marketCopper
-	row.currentAhAt = latestMarket and latestMarket.at or nil
+	row.currentAhAt = marketStats.latestAt
 	row.currentAhSource = row.marketSource
 	row.lastObservedPrice = marketStats.latest
 	row.avgObservedPrice = marketStats.average
@@ -198,9 +189,6 @@ function Tradewright:EnrichInventoryRowAnalytics(row, opts)
 		self:ApplyEconomyToInventoryRow(row, opts.characterData, opts.roleMap)
 	end
 	local rangeKey = opts.rangeKey or self:GetInventoryMetricRange()
-	if row.marketCopper then
-		self:RecordItemHistoryObservation(row.itemID, "market", row.marketCopper, row.marketSource, time())
-	end
 	if row.matCopperPerUnit then
 		self:RecordItemHistoryObservation(row.itemID, "crafting", row.matCopperPerUnit, "Crafting", time())
 	end
@@ -208,7 +196,7 @@ function Tradewright:EnrichInventoryRowAnalytics(row, opts)
 	local memo = opts.historyStatsMemo
 	local marketStats = self:GetItemHistoryStatsMemo(row.itemID, "market", rangeKey, memo)
 	local craftStats = self:GetItemHistoryStatsMemo(row.itemID, "crafting", rangeKey, memo)
-	applyPriceStats(row, marketStats, craftStats, latestMarketObservation(self.db, row.itemID))
+	applyPriceStats(row, marketStats, craftStats)
 	applyProfit(row)
 	row.selectedCharacters = opts.selectedCharacters
 	row.rankIndex = self:GetItemDisplayProfessionQualityRank(row.itemID, opts.selectedCharacters, opts.rankIndex)

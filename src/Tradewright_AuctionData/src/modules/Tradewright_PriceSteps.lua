@@ -63,10 +63,6 @@ function Tradewright:PersistDumpAggregate(itemID, aggregate, dump, seenAt)
 		source = sourceLabel,
 		seenAt = seenAt,
 	})
-	local weightedQty = tonumber(aggregate.weightedQty) or 0
-	if weightedQty > 0 then
-		self:RecordItemHistoryObservation(itemID, "market", tonumber(aggregate.weightedSum) / weightedQty, sourceLabel, seenAt)
-	end
 	self:SavePriceSteps(itemID, aggregate.levels, seenAt)
 end
 
