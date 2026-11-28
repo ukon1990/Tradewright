@@ -7,7 +7,7 @@ description: WoW Forever addon development basics for Tradewright — TOC camelo
 
 ## Client
 
-- Ships for **Forever** (`## Interface: 16001+`, `## AllowLoadGameType: camelot`) and **retail** (`## Interface: 120000, 120001`, `## AllowLoadGameType: standard`) from the same code.
+- Ships for **Forever** (`## AllowLoadGameType: camelot`) and **retail** (`## AllowLoadGameType: standard`); the `Interface` numbers of both are the live patches, kept in `package.json` and written by `npm run interface` from the same code.
 - Per-flavor TOCs in every addon: `_Mainline.toc` (retail), `_Forever.toc` + `_Camelot.toc` (Forever), plain `.toc` (fallback). Keep all four identical except `Interface` / `AllowLoadGameType`.
 - Detect Forever with interface `16000–16999` via `ForeverLogic.DetectClientFlags` — do **not** use `WOW_PROJECT_ID == MAINLINE` alone.
 

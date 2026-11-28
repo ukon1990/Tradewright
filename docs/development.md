@@ -63,6 +63,8 @@ builds `dist/Tradewright-<version>.zip`: the six addon folders with the same fil
 
 The version is kept in `package.json`. `npm run release` writes it into every TOC, and the addon reads it from its TOC when it loads, so it is never typed anywhere else. `npm test` fails when a TOC differs.
 
+The game patch the pack is built for is kept there too, under `interface`: one number for retail and one for Forever (120107 is 12.1.7, 16001 is 1.60.1). After a game patch, change it there and run `npm run interface`, which writes it into the Interface line of every TOC. `npm test` fails when a TOC differs here as well.
+
 To release a version:
 
 1. Add its entry (`## 1.0.1`) at the top of `CHANGELOG.md`. That entry becomes the release notes.
@@ -78,7 +80,7 @@ One-time CurseForge setup:
 - Create the project. Check that a file can be marked for the Forever game version as well as retail.
 - Credit and link CraftSim in the description: the Midnight specialization data is derived from it (see `src/Tradewright_Professions/THIRD-PARTY-NOTICES.md`).
 - Add `## X-Curse-Project-ID: <id>` to the four `Tradewright*.toc` files of the core addon, so the CurseForge app recognises an installed copy.
-- For automatic uploads, set the repository secrets `CF_API_KEY` and `CF_PROJECT_ID`. Until then the workflow skips the upload. It uploads for the retail versions in the Mainline TOC (`scripts/curseforge-versions.mjs`) and prints CurseForge's 1.x versions in the log. Forever's interface numbers do not map to a CurseForge name, so to mark Forever too, set the repository variable `CF_GAME_VERSION_IDS` to every id (retail and Forever, comma-separated); it replaces the lookup.
+- For automatic uploads, set the repository secrets `CF_API_KEY` and `CF_PROJECT_ID`. Until then the workflow skips the upload. The file is marked for the live retail and Forever patch from `package.json` (`scripts/curseforge-versions.mjs`). The repository variable `CF_GAME_VERSION_IDS` (comma-separated ids) replaces the lookup.
 
 ## Coming from AuctionHelper
 

@@ -29,7 +29,6 @@ for _, m in ipairs(modules) do
 	if f then
 		local toc = f:read("*a")
 		f:close()
-		check(m[1] .. " Interface 16001", toc:find("Interface: 16001", 1, true) ~= nil)
 		check(m[1] .. " camelot", toc:find("AllowLoadGameType: camelot", 1, true) ~= nil)
 		check(m[1] .. " not standard-only", toc:find("AllowLoadGameType: standard", 1, true) == nil)
 		check(m[1] .. " Blizzard_Professions not hard Dep", not toc:match("## Dependencies:[^\n]*Blizzard_Professions"))
@@ -54,20 +53,34 @@ local function stripFlavorHeaders(toc)
 	return (toc:gsub("## Interface:[^\n]*\n", ""):gsub("## AllowLoadGameType:[^\n]*\n", ""))
 end
 
+-- package.json holds the interface numbers per flavor; `npm run interface` writes them into the TOCs.
+local packageJson = readFile(repoRoot .. "/package.json")
+local function packageInterface(flavor)
+	local list = packageJson and packageJson:match('"' .. flavor .. '"%s*:%s*%[([^%]]*)%]')
+	return list and "## Interface: " .. list:gsub("%s", ""):gsub(",", ", ")
+end
+local forever, retail = packageInterface("forever"), packageInterface("retail")
+check("package.json has the interface numbers", forever ~= nil and retail ~= nil)
+
+local function interfaceLine(toc)
+	return toc:match("## Interface:[^\r\n]*")
+end
+
 local flavors = {
-	{ suffix = "_Forever", interface = "16001", gameType = "camelot" },
-	{ suffix = "_Camelot", interface = "16001", gameType = "camelot" },
-	{ suffix = "_Mainline", interface = "120001", gameType = "standard" },
+	{ suffix = "_Forever", interface = forever, gameType = "camelot" },
+	{ suffix = "_Camelot", interface = forever, gameType = "camelot" },
+	{ suffix = "_Mainline", interface = retail, gameType = "standard" },
 }
 
 for _, m in ipairs(modules) do
 	local base = readFile(addonsRoot .. "/" .. m[1] .. "/" .. m[2])
+	check(m[2] .. " Interface as package.json", base and interfaceLine(base) == forever, base and interfaceLine(base))
 	for _, fl in ipairs(flavors) do
 		local name = m[1] .. fl.suffix .. ".toc"
 		local toc = readFile(addonsRoot .. "/" .. m[1] .. "/" .. name)
 		check(name .. " exists", toc ~= nil)
 		if toc and base then
-			check(name .. " Interface " .. fl.interface, toc:find("## Interface:[^\n]*" .. fl.interface) ~= nil)
+			check(name .. " Interface as package.json", interfaceLine(toc) == fl.interface, interfaceLine(toc))
 			check(name .. " " .. fl.gameType, toc:find("## AllowLoadGameType: " .. fl.gameType, 1, true) ~= nil)
 			check(name .. " in sync with " .. m[2], stripFlavorHeaders(toc) == stripFlavorHeaders(base))
 		end
@@ -76,7 +89,6 @@ end
 
 -- AGENTS + skills present
 -- One version everywhere: the release zip is named after package.json, the game shows the TOC's.
-local packageJson = readFile(repoRoot .. "/package.json")
 local version = packageJson and packageJson:match('"version"%s*:%s*"([^"]+)"')
 check("package.json has a version", version ~= nil)
 for _, m in ipairs(modules) do

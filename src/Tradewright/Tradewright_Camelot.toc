@@ -1,4 +1,4 @@
-## Interface: 16001, 16002, 16100, 16200
+## Interface: 16001
 ## AllowLoadGameType: camelot
 ## Title: Tradewright
 ## Notes: Required by all Tradewright modules: settings, saved data and shared code

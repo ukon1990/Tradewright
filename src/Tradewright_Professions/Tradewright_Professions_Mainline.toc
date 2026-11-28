@@ -1,4 +1,4 @@
-## Interface: 120000, 120001
+## Interface: 120107
 ## AllowLoadGameType: standard
 ## Title: Tradewright Professions
 ## Notes: Recipes, reagents and craft profit, read from your profession windows

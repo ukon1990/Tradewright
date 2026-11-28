@@ -1,14 +1,12 @@
 #!/usr/bin/env node
 // Print the CurseForge game version ids a release is uploaded for, comma-separated.
-// They are the retail versions in the Mainline TOC's Interface line (120001 is "12.0.1"), unless
-// CF_GAME_VERSION_IDS names them. Forever's interface numbers (16001…) do not follow that scheme,
-// so its CurseForge versions can only be given through CF_GAME_VERSION_IDS.
+// One per flavor, retail and Forever: the newest of its interface numbers in package.json that
+// CurseForge lists (120107 is "12.1.7", 16001 is "1.60.1"), since a release is built for the live
+// patch. CF_GAME_VERSION_IDS replaces the lookup.
 //
 //   CF_API_KEY=… node scripts/curseforge-versions.mjs
 
-import fs from "node:fs";
-import path from "node:path";
-import { ROOT } from "./addon-files.mjs";
+import { readJson } from "./addon-files.mjs";
 
 if (process.env.CF_GAME_VERSION_IDS) {
   console.log(process.env.CF_GAME_VERSION_IDS);
@@ -21,9 +19,6 @@ function versionName(interfaceVersion) {
   return `${Math.floor(n / 10000)}.${Math.floor(n / 100) % 100}.${n % 100}`;
 }
 
-const toc = fs.readFileSync(path.join(ROOT, "src/Tradewright/Tradewright_Mainline.toc"), "utf8");
-const wanted = toc.match(/^## Interface:\s*(.+)$/m)[1].split(",").map((v) => versionName(v.trim()));
-
 const response = await fetch("https://wow.curseforge.com/api/game/versions", {
   headers: { "X-Api-Token": process.env.CF_API_KEY },
 });
@@ -32,12 +27,17 @@ if (!response.ok) {
   process.exit(1);
 }
 const versions = await response.json();
-const found = versions.filter((v) => wanted.includes(v.name));
 
-// Shown in the log so the Forever ids can be picked for CF_GAME_VERSION_IDS.
-const older = versions.filter((v) => v.name.startsWith("1.")).map((v) => `${v.id} ${v.name}`);
-console.error(`CurseForge 1.x versions: ${older.join(", ") || "none"}`);
-console.error(`Uploading for: ${found.map((v) => `${v.id} ${v.name}`).join(", ") || "nothing"} (wanted ${wanted.join(", ")})`);
-
-if (found.length === 0) process.exit(1);
+// A patch only just out may not be on CurseForge yet; an older listed number is used then.
+const found = [];
+for (const [flavor, numbers] of Object.entries(readJson("package.json").interface)) {
+  const names = [...numbers].sort((a, b) => b - a).map(versionName);
+  const newest = names.map((name) => versions.find((v) => v.name === name)).find(Boolean);
+  if (!newest) {
+    console.error(`CurseForge lists none of the ${flavor} versions: ${names.join(", ")}`);
+    process.exit(1);
+  }
+  found.push(newest);
+}
+console.error(`Uploading for: ${found.map((v) => `${v.id} ${v.name}`).join(", ")}`);
 console.log(found.map((v) => v.id).join(","));

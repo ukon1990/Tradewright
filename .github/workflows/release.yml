@@ -1,8 +1,8 @@
 # Builds the release zip when a version tag (v1.0.0) is pushed and attaches it to a GitHub release.
 # `npm run release` creates that tag; the notes are that version's entry in CHANGELOG.md.
 # The CurseForge upload runs once the secrets CF_API_KEY and CF_PROJECT_ID are set. The game
-# versions come from the Mainline TOC (scripts/curseforge-versions.mjs); the repository variable
-# CF_GAME_VERSION_IDS (comma-separated ids) replaces them, e.g. to add Forever's.
+# versions come from the Mainline and Forever TOCs (scripts/curseforge-versions.mjs); the
+# repository variable CF_GAME_VERSION_IDS (comma-separated ids) replaces them.
 name: Release
 
 on:

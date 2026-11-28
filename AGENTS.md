@@ -2,7 +2,7 @@
 
 ## Product
 
-**Tradewright** — multi-module auction / profession / inventory helper pack, adapted for **WoW Forever** (`Interface 16001`, game type `camelot`). Prices come from the classic auction house when retail replicate APIs are missing; profession recipes and craft profit still drive the dashboard.
+**Tradewright** — multi-module auction / profession / inventory helper pack, adapted for **WoW Forever** (`Interface 16xxx`, game type `camelot`). Prices come from the classic auction house when retail replicate APIs are missing; profession recipes and craft profit still drive the dashboard.
 
 ## Runnable pieces
 
@@ -20,7 +20,7 @@
 | Lint | `scripts/lint.py`, `.luacheckrc`, `scripts/lint-baseline.json` | luacheck + file/function size + complexity, ratcheted |
 | Specs | `docs/specifications/` | Issues / backlog |
 | Deploy | `scripts/deploy.mjs`, `deploy.config.json` | Copies `src/*` into the game AddOns folders |
-| Release | `scripts/release.mjs`, `scripts/package.mjs`, `scripts/changelog.mjs`, `scripts/curseforge-versions.mjs`, `scripts/addon-files.mjs`, `.github/workflows/release.yml`, `CHANGELOG.md` | The version lives in `package.json`; `npm run release -- <version>` writes it into every TOC, tests, commits and tags. `npm run package` builds the release zip with the files a deploy copies; steps in `docs/development.md#release` |
+| Release | `scripts/release.mjs`, `scripts/interface.mjs`, `scripts/package.mjs`, `scripts/changelog.mjs`, `scripts/curseforge-versions.mjs`, `scripts/addon-files.mjs`, `.github/workflows/release.yml`, `CHANGELOG.md` | The version lives in `package.json`; `npm run release -- <version>` writes it into every TOC, tests, commits and tags. `npm run package` builds the release zip with the files a deploy copies; steps in `docs/development.md#release` |
 | Saved-data move | `scripts/migrate-saved-data.mjs` | One-time: carries saved data from the old name (AuctionHelper) over to Tradewright |
 | Shipped sightings | `scripts/build-source-data.mjs` (+ `.lua`), `npm run sources:build` | Builds sealed sightings from saved data into `Tradewright_SourceData.lua`; in game first: `/tradewright sources seal`, then log out |
 | Enchant scrolls | `scripts/build-enchant-scroll-data.mjs`, `npm run enchants:build` | Builds `Tradewright_EnchantScrollData.lua` (enchant spell → the scroll it makes on a vellum) from the game's SpellEffect table; rerun after a patch adds enchants |
@@ -59,8 +59,9 @@ Load order: `Tradewright` → `Tradewright_AuctionData` + `Tradewright_Professio
 - Text the player sees is written as `L["..."]` (`Tradewright_Locale.lua`); logic never depends on English game text: use IDs and the game's own strings. `npm test` checks translation files against the texts in code (`scripts/locale-keys.py`).
 - New WoW API / SavedVariable / slash command → add it to `.luacheckrc` (`read_globals` / `globals`).
 - `Tradewright_Bags` must stay optional: nothing outside it may require it (check `pe.ApplyBagTakeover ~= nil`), and it replaces no game global, so its switch works without `/reload`.
-- Each addon ships **four TOCs**: `<Addon>_Mainline.toc` (retail, `120000, 120001` / `standard`), `<Addon>_Forever.toc` + `<Addon>_Camelot.toc` (Forever, `16001…` / `camelot`), and `<Addon>.toc` (fallback, Forever headers). The client loads the flavor-suffixed one. When adding/removing a `.lua` or changing a header, edit **all four** — only `Interface` and `AllowLoadGameType` may differ (`npm test` enforces this).
+- Each addon ships **four TOCs**: `<Addon>_Mainline.toc` (retail / `standard`), `<Addon>_Forever.toc` + `<Addon>_Camelot.toc` (Forever / `camelot`), and `<Addon>.toc` (fallback, Forever headers). The client loads the flavor-suffixed one. The `Interface` numbers live only in `package.json` (`interface`: the live retail and Forever patch); after a game patch change them there and run `npm run interface`. When adding/removing a `.lua` or changing a header, edit **all four** — only `Interface` and `AllowLoadGameType` may differ (`npm test` enforces this).
 - New `.lua` files need a **full client restart**; `/reload` only reloads already-listed TOC files.
+- `CHANGELOG.md` entries become the GitHub and CurseForge release notes: one short, calm line per change (`- Area: what changed.`), simple and straight to the point. Each line names what the player can now do or what works now (e.g. "You can now bind a key to post or buy auctions"). No mechanics, file paths, error texts or warnings about what could go wrong; that detail belongs in commit messages and the in-game Help tab.
 
 ## Agent skills
 

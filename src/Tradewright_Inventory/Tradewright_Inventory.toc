@@ -1,4 +1,4 @@
-## Interface: 16001, 16002, 16100, 16200
+## Interface: 16001
 ## AllowLoadGameType: camelot
 ## Title: Tradewright Inventory
 ## Notes: What your characters own, the craft queue, gold and farm tracking

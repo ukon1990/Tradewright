@@ -48,6 +48,11 @@ export function listTocs() {
 }
 
 export const TOC_VERSION = /^## Version:[ \t]*(.*?)[ \t]*$/m;
+export const TOC_INTERFACE = /^## Interface:[ \t]*(.*?)[ \t]*$/m;
+
+/** The flavor whose interface numbers a TOC carries (package.json "interface"): a _Mainline.toc is
+ *  retail; _Forever, _Camelot and the fallback <Addon>.toc are Forever. */
+export const tocFlavor = (toc) => (toc.endsWith("_Mainline.toc") ? "retail" : "forever");
 
 /** Replace `<intoDir>/<addon>` with the shipped files of that addon. */
 export function copyAddon(addon, intoDir) {
