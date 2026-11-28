@@ -2,4 +2,10 @@
 	<Binding name="TRADEWRIGHT_TOGGLE_PANEL_DOCK" header="TRADEWRIGHT">
 		Tradewright:TogglePanelDock()
 	</Binding>
+	<Binding name="TRADEWRIGHT_POST_AUCTION">
+		if Tradewright.PressAuctionPostKey then Tradewright:PressAuctionPostKey() end
+	</Binding>
+	<Binding name="TRADEWRIGHT_BUY_AUCTION">
+		if Tradewright.PressAuctionBuyKey then Tradewright:PressAuctionBuyKey() end
+	</Binding>
 </Bindings>

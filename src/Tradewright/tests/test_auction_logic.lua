@@ -255,6 +255,36 @@ do
 	check("Confirmed buyout: no bid of that item is waiting", AL.TakeConfirmedBuyout(pending, "Fine Thread") == nil and #pending == 1)
 end
 
+-- The row the buy key buys
+do
+	local pick = AL.PickBuyoutRow
+	local listed = {
+		{ buyout = 200, count = 1 }, { buyout = 288, count = 1 }, { buyout = 288, count = 1, own = true },
+		{ buyout = 900, count = 1 }, { buyout = 0, count = 1 }, { buyout = 1000, count = 5 },
+	}
+	check("Buy row: the first row by default", pick(listed, nil) == 1)
+	check("Buy row: the row the player picked", pick(listed, 2) == 2)
+	check("Buy row: a picked row past the end takes the last one", pick({ listed[1], listed[2] }, 9) == 2)
+	check("Buy row: the player's own auction is skipped for the nearest", pick(listed, 3) == 2)
+	check("Buy row: a bid-only auction is skipped", pick(listed, 5, 300) == 6)
+	check("Buy row: a stack is judged by its price per item", pick(listed, 6, 200) == 6)
+	check("Buy row: over the max moves to the nearest row under it", pick(listed, 4, 300) == 2)
+	local _, reason = pick(listed, 4, 100)
+	check("Buy row: nothing under the max", reason == "over_max")
+	local _, empty = pick({}, 1)
+	check("Buy row: an empty list", empty == "empty")
+end
+
+-- Typed prices
+do
+	local parse = AL.ParseMoneyText
+	check("Money text: silver", parse("6s") == 600)
+	check("Money text: gold, silver and copper with spaces", parse("1g 20s 5c") == 12005)
+	check("Money text: a bare number is gold", parse("2.5") == 25000)
+	check("Money text: empty and unreadable", parse("") == nil and parse("six silver") == nil)
+	check("Money text: written back", AL.MoneyText(25001) == "2g 50s 1c" and parse(AL.MoneyText(25001)) == 25001)
+end
+
 -- Cart items added by hand
 do
 	local merged = { [2772] = { name = "Iron Bar", quantityNeeded = 4, sources = {} } }

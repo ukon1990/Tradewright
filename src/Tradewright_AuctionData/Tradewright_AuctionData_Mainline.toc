@@ -26,6 +26,7 @@ src\modules\Tradewright_AuctionCart.lua
 src\modules\Tradewright_AuctionClassicBuy.lua
 src\modules\Tradewright_AuctionCartTab.lua
 src\modules\Tradewright_AuctionBuy.lua
+src\modules\Tradewright_AuctionBuyKey.lua
 src\modules\Tradewright_AuctionOwned.lua
 src\modules\Tradewright_AuctionPanelLayout.lua
 src\modules\Tradewright_AuctionSellTab.lua

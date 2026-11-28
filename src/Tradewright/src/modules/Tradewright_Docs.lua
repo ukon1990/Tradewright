@@ -68,6 +68,11 @@ SELL
 • A lit Full scan button means many prices are older than an hour: one full scan updates them all, faster than checking them one by one.
 • Post profitable queues the shown items that earn more after the auction house cut than a vendor pays, what you paid or their craft cost.
 • Post all queues every shown item. Click Post next once per auction: the game does not let an addon post by itself. Skip leaves one out.
+• Each item comes up with all you have of it. Instead of clicking Post next, press the post key (Settings, Auction house) or a macro with /tw post.
+• To buy many of an item, open its auctions and press the buy key (Settings, Auction house) or a macro with /tw buy.
+• Each press buys one auction, without the confirm popup, at the row you clicked: the first until you click another.
+• The buy key pays at most the max shown under the auction house window per item: yours if you typed one,
+  else the disenchant value less your margin. A row above it is passed over for the nearest one under it.
 • An item listed far under its market price warns before it is posted: someone may be baiting a low post.
 • The market price is read a quarter up the listings above the cheapest one. Settings, Auction house sets that mark and how far under warns.
 • Keep holds back a number of an item. Ignore leaves it out when posting many.

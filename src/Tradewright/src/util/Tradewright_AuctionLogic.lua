@@ -437,3 +437,69 @@ function AuctionLogic.TakeConfirmedBuyout(pending, itemName)
 	end
 	return nil
 end
+
+-- A row the buy key may take: has a buyout, is the item being bought, is not the player's own and
+-- costs at most `maxEach` per item (nil: no max).
+local function canBuyRow(row, maxEach)
+	local buyout = tonumber(row and row.buyout) or 0
+	if buyout <= 0 or row.own or row.otherItem then
+		return false
+	end
+	return maxEach == nil or buyout / math.max(1, tonumber(row.count) or 1) <= maxEach
+end
+
+--- The row the buy key buys: `wantedIndex` (the row the player picked, clamped to the list) when it
+--- can be bought, else the nearest row that can (on a tie the one above, which is cheaper in a list
+--- sorted by price). Returns `index`, or `nil, "empty" | "over_max"`.
+--- `rows`: `{ { buyout, count, own, otherItem } }` in list order; `maxEach`: copper per item or nil.
+function AuctionLogic.PickBuyoutRow(rows, wantedIndex, maxEach)
+	if #rows == 0 then
+		return nil, "empty"
+	end
+	local wanted = math.min(math.max(1, math.floor(tonumber(wantedIndex) or 1)), #rows)
+	for distance = 0, #rows do
+		for _, index in ipairs({ wanted - distance, wanted + distance }) do
+			if rows[index] and canBuyRow(rows[index], maxEach) then
+				return index
+			end
+		end
+	end
+	return nil, "over_max"
+end
+
+local COPPER_PER = { g = 10000, s = 100, c = 1 }
+
+--- Copper from a typed price such as "6s", "1g 20s" or "2.5g"; a bare number is gold, as in the
+--- game's money boxes. nil for empty or unreadable text.
+function AuctionLogic.ParseMoneyText(text)
+	text = tostring(text or ""):lower():gsub("%s", "")
+	if text == "" then
+		return nil
+	end
+	if tonumber(text) then
+		return math.floor(tonumber(text) * COPPER_PER.g + 0.5)
+	end
+	local copper = 0
+	local rest = text:gsub("([%d%.]+)([gsc])", function(amount, unit)
+		copper = copper + (tonumber(amount) or 0) * COPPER_PER[unit]
+		return ""
+	end)
+	if rest ~= "" then
+		return nil
+	end
+	return math.floor(copper + 0.5)
+end
+
+--- A price written the way ParseMoneyText reads it back: 25001 → "2g 50s 1c".
+function AuctionLogic.MoneyText(copper)
+	copper = math.max(0, math.floor(tonumber(copper) or 0))
+	local parts = {}
+	for _, unit in ipairs({ "g", "s", "c" }) do
+		local amount = math.floor(copper / COPPER_PER[unit])
+		copper = copper - amount * COPPER_PER[unit]
+		if amount > 0 then
+			parts[#parts + 1] = amount .. unit
+		end
+	end
+	return #parts > 0 and table.concat(parts, " ") or "0c"
+end

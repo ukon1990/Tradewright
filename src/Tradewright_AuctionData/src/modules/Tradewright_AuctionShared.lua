@@ -166,6 +166,7 @@ local AUCTION_STATE_KEYS = {
 	"auctionCartExtras", -- item ID -> { quantity, unitPrice, reason }: items put in the cart by hand
 	"auctionCartPendingConfirm", -- commodity purchase waiting for the server's answer
 	"auctionCartPurchaseRefreshPending", -- a cart refresh after a purchase is scheduled
+	"auctionBuyMaxEach", -- item ID -> max price per item the buy key pays, typed by the player
 	"auctionPendingBrowseSearch", -- browse search whose result should be selected when it arrives
 }
 
