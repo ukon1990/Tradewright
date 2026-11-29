@@ -75,16 +75,50 @@ function Tradewright:GetTheme()
 	return THEME
 end
 
+-- Game tooltips keep the game's dark background in every theme, so lines added to one take their
+-- colours from here, as does text over item icons. The player's theme would put dark text on it when the theme is a light one.
+local TOOLTIP_THEME = ThemeLogic.ResolvePalette(ThemeLogic.DEFAULT_THEME)
+
+--- Colours for lines in a game tooltip: the same tokens as GetTheme, always readable on dark.
+function Tradewright:GetTooltipTheme()
+	return TOOLTIP_THEME
+end
+
 -- Every colour put on a frame, texture or label through paint(), so a theme change can put the new
 -- colours on what is already built. Weak keys: the list never keeps a region alive.
 local paintedRegions = setmetatable({}, { __mode = "k" })
+
+local function withoutOutline(fontFlags)
+	local kept = {}
+	for flag in fontFlags:gmatch("[^,%s]+") do
+		if not flag:find("OUTLINE") then
+			kept[#kept + 1] = flag
+		end
+	end
+	return table.concat(kept, ", ")
+end
+
+-- The game's number fonts carry a black outline, made for light text. Around dark text it fills the
+-- letters in, so a light theme takes it off. The label's own flags are kept to put it back.
+local function applyOutline(label, entry, darkText)
+	local file, size, flags = label:GetFont()
+	if not file then
+		return
+	end
+	entry.fontFlags = entry.fontFlags or flags or ""
+	if entry.fontFlags:find("OUTLINE") then
+		label:SetFont(file, size, darkText and withoutOutline(entry.fontFlags) or entry.fontFlags)
+	end
+end
 
 local function applyPaint(region, method, entry)
 	local color = entry.color
 	region[method](region, color.r, color.g, color.b, entry.alpha or color.a or 1)
 	if entry.isLabel then
 		-- The game's fonts carry a dark drop shadow. Behind dark text it only smears the letters.
-		region:SetShadowColor(0, 0, 0, (entry.noShadow or THEME.isLight) and 0 or 1)
+		local darkText = THEME.isLight and not entry.isOnIcon
+		region:SetShadowColor(0, 0, 0, (entry.noShadow or darkText) and 0 or 1)
+		applyOutline(region, entry, darkText)
 	end
 end
 
@@ -110,9 +144,9 @@ local function paint(region, method, color, alpha)
 	applyPaint(region, method, entry)
 end
 
-local function paintLabel(label, color, noShadow)
+local function paintLabel(label, color, noShadow, isOnIcon)
 	local entry = paintEntry(label, "SetTextColor")
-	entry.color, entry.isLabel, entry.noShadow = color, true, noShadow
+	entry.color, entry.isLabel, entry.noShadow, entry.isOnIcon = color, true, noShadow, isOnIcon
 	applyPaint(label, "SetTextColor", entry)
 end
 
@@ -125,6 +159,12 @@ end
 
 function Tradewright:ColorText(fontString, color)
 	paintLabel(fontString, themeColor(color))
+end
+
+--- For text drawn over an item icon, such as a stack count: light with its outline in every theme,
+--- because icon art is dark or busy whatever the panel colour is.
+function Tradewright:ColorTextOnIcon(fontString)
+	paintLabel(fontString, TOOLTIP_THEME.textPrimary, false, true)
 end
 
 function Tradewright:ColorTexture(texture, color, alpha)

@@ -242,7 +242,7 @@ function Tradewright:AppendPricingToItemTooltip(tooltip, itemID)
 	if not block then
 		return false
 	end
-	local theme = self:GetTheme()
+	local theme = self:GetTooltipTheme()
 	local gold, muted = theme.gold, theme.textMuted
 	tooltip:AddLine(" ")
 	tooltip:AddDoubleLine(HEADER, block.header.right or "", gold.r, gold.g, gold.b, toneColour(theme, block.header.tone, muted))
@@ -303,7 +303,7 @@ end
 -- The row's label/value pairs, under the addon name unless the block already put it there, then
 -- the muted hint.
 local function finishItemTooltip(pe, pairs, hint)
-	local theme = pe:GetTheme()
+	local theme = pe:GetTooltipTheme()
 	local gold, muted, plain = theme.gold, theme.textMuted, theme.textPrimary
 	if pairs and #pairs > 0 then
 		if not hasBlock(GameTooltip) then

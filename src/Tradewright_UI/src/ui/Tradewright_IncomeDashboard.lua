@@ -26,7 +26,7 @@ local function textColumn(id, label)
 end
 
 local function showTooltip(owner, title, lines)
-	local muted = Tradewright:GetTheme().textMuted
+	local muted = Tradewright:GetTooltipTheme().textMuted
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	GameTooltip:AddLine(title, 1, 1, 1)
 	for _, line in ipairs(lines) do

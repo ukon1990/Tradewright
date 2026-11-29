@@ -21,7 +21,7 @@ end
 -- HookScript keeps the skin's hover colour handlers.
 local function addButtonTooltip(button, label, tooltip)
 	button:HookScript("OnEnter", function(self)
-		local muted = Tradewright:GetTheme().textMuted
+		local muted = Tradewright:GetTooltipTheme().textMuted
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(self:GetText() or label or "", 1, 1, 1)
 		GameTooltip:AddLine(tooltip, muted.r, muted.g, muted.b, true)

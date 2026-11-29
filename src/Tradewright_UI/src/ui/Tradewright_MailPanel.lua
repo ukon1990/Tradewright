@@ -57,8 +57,8 @@ local function showDestTooltip(pe, row)
 	end
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
 	GameTooltip:SetText("To " .. pe:GetMailCharacterLabel(row.dest.characterKey), 1, 1, 1)
-	local muted = pe:GetTheme().textMuted
-	local danger = pe:GetTheme().danger
+	local muted = pe:GetTooltipTheme().textMuted
+	local danger = pe:GetTooltipTheme().danger
 	addItemLines(pe, row.dest.items, muted, { r = 1, g = 1, b = 1 }, "")
 	for _, item in ipairs(row.dest.missing or {}) do
 		local held = item.protected and L[" (protected)"] or L[" (not in bags)"]

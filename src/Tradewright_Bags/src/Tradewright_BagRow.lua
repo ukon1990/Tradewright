@@ -94,7 +94,8 @@ local function onEnter(cell)
 		GameTooltip:SetText(cell.name:GetText() or "", 1, 1, 1)
 	end
 	if cell.bag ~= BACKPACK then
-		GameTooltip:AddLine(HINT, theme.textMuted.r, theme.textMuted.g, theme.textMuted.b, true)
+		local muted = pe:GetTooltipTheme().textMuted
+		GameTooltip:AddLine(HINT, muted.r, muted.g, muted.b, true)
 	end
 	GameTooltip:Show()
 end

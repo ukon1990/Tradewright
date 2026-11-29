@@ -105,7 +105,7 @@ local function showQueueRowTooltip(pe, rowFrame, row)
 	if not row or row.orderID then
 		return
 	end
-	local muted = pe:GetTheme().textMuted
+	local muted = pe:GetTooltipTheme().textMuted
 	GameTooltip:SetOwner(rowFrame, "ANCHOR_RIGHT")
 	GameTooltip:SetText(row.recipeLabel, 1, 1, 1)
 	GameTooltip:AddLine(L["Click to show this recipe in the profession window"], muted.r, muted.g, muted.b, true)

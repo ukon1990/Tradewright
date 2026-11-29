@@ -32,7 +32,7 @@ local iconSettings = setmetatable({}, {
 })
 
 local function addTooltipLines(tooltip)
-	local theme = Tradewright:GetTheme()
+	local theme = Tradewright:GetTooltipTheme()
 	local muted = theme.textMuted
 	tooltip:AddLine(Tradewright.DISPLAY_NAME, theme.gold.r, theme.gold.g, theme.gold.b)
 	for _, pair in ipairs(TOOLTIP_LINES) do

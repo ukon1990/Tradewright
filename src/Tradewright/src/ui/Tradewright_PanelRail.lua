@@ -61,7 +61,7 @@ end
 
 local function showRailTooltip(rail)
 	local dock = rail.dock
-	local theme = Tradewright:GetTheme()
+	local theme = Tradewright:GetTooltipTheme()
 	GameTooltip:SetOwner(rail, "ANCHOR_RIGHT")
 	GameTooltip:SetText(Tradewright.DISPLAY_NAME, 1, 1, 1)
 	GameTooltip:AddLine(L["Click to show the panel."], theme.gold.r, theme.gold.g, theme.gold.b)

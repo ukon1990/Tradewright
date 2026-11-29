@@ -520,7 +520,7 @@ function ChartMixin:AddPrimaryTooltipLines(tip, primary, index)
 	local color = self.colors.primary
 	tip:AddDoubleLine(self.labels.primary, self.yFormatter(primary.value), color.r, color.g, color.b, 1, 1, 1)
 	self:AddChangeTooltipLine(tip, primary, self.series[index - 1])
-	local muted = self.theme.textMuted
+	local muted = Tradewright:GetTooltipTheme().textMuted
 	local average = self.geometry and self.geometry.average
 	if average and average > 0 and #self.series >= 2 then
 		local gap = (primary.value - average) / average * 100
@@ -536,14 +536,16 @@ function ChartMixin:AddChangeTooltipLine(tip, point, previous)
 	if not previous or previous.value <= 0 then
 		return
 	end
-	local theme, muted = self.theme, self.theme.textMuted
+	local theme = Tradewright:GetTooltipTheme()
+	local muted = theme.textMuted
 	local change = (point.value - previous.value) / previous.value * 100
 	local tone = change > 0.5 and theme.success or change < -0.5 and theme.danger or muted
 	tip:AddDoubleLine(L["Since previous"], signedPercent(change), muted.r, muted.g, muted.b, tone.r, tone.g, tone.b)
 end
 
 function ChartMixin:AddSecondaryTooltipLines(tip, secondary, primary)
-	local theme, color, muted = self.theme, self.colors.secondary, self.theme.textMuted
+	local theme, color = Tradewright:GetTooltipTheme(), self.colors.secondary
+	local muted = theme.textMuted
 	tip:AddDoubleLine(self.labels.secondary, self.yFormatter(secondary.value), color.r, color.g, color.b, 1, 1, 1)
 	if primary and self.labels.margin then
 		local margin = primary.value - secondary.value

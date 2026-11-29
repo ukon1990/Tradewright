@@ -354,7 +354,7 @@ function OverviewTab:RefreshDetail(panel, selectedKey, selectedData, currentKey,
 	end
 end
 
-local function configureEarnedGraph(pe, graph, theme)
+local function configureEarnedGraph(pe, graph)
 	graph:SetEmptyText(L["Two gold readings in this range are needed to chart gold earned."])
 	graph:SetYFormatter(function(v)
 		local n = tonumber(v) or 0
@@ -366,7 +366,8 @@ local function configureEarnedGraph(pe, graph, theme)
 		local n = tonumber(pt.value) or 0
 		tip:AddLine((n >= 0 and "+" or "") .. pe:FormatCopperFull(n))
 		if pt.meta and pt.meta.current then
-			tip:AddLine(string.format(L["Balance after %s"], pe:FormatCopperFull(pt.meta.current)), theme.textMuted.r, theme.textMuted.g, theme.textMuted.b)
+			local muted = pe:GetTooltipTheme().textMuted
+			tip:AddLine(string.format(L["Balance after %s"], pe:FormatCopperFull(pt.meta.current)), muted.r, muted.g, muted.b)
 		end
 	end)
 end
@@ -399,7 +400,7 @@ function OverviewTab:RefreshGold(panel, selectedKey)
 	local gold = pe:GetCurrentGoldSummaryForOverview(selectedKey)
 	panel.goldSummary:SetText(gold ~= nil and (string.format(L["Now %s"], pe:FormatCopperFull(gold))) or L["No gold recorded for this view yet."])
 	graph:SetAccentColor(theme.accent)
-	GOLD_GRAPH_SETUP[mode](pe, graph, theme)
+	GOLD_GRAPH_SETUP[mode](pe, graph)
 	graph:SetSeries(pe:GetOverviewWalletGraphSeries(selectedKey, rangeKey, mode))
 	graph:SetSecondarySeries({})
 	graph:SetQuantitySeries({})

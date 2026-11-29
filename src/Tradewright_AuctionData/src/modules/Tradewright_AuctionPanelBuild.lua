@@ -197,7 +197,7 @@ end
 local function addWaitingPricesTooltipLine()
 	local waiting = Tradewright:GetAuctionPricesWaitingForFullScan()
 	if waiting > 0 then
-		local gold = Tradewright:GetTheme().gold
+		local gold = Tradewright:GetTooltipTheme().gold
 		GameTooltip:AddLine(string.format(L["%d prices are older than an hour. A full scan updates them all at once."], waiting),
 			gold.r, gold.g, gold.b, true)
 		GameTooltip:Show()

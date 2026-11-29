@@ -223,7 +223,7 @@ function Tradewright:EnsureCraftingOrdersFilterBar()
 	cb2:SetPoint("LEFT", cb1, "RIGHT", (t1 and t1:GetStringWidth() or 140) + 18, 0)
 	cb2:SetScript("OnEnter", function(self)
 		GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-		local theme = Tradewright:GetTheme()
+		local theme = Tradewright:GetTooltipTheme()
 		GameTooltip:SetText(L["Only recipes that give knowledge"], 1, 1, 1)
 		GameTooltip:AddLine(L["Works on the Patron orders tab. Uses the recipe list in the addon's data file; when that list is empty, it does nothing."],
 			theme.textMuted.r, theme.textMuted.g, theme.textMuted.b, true)

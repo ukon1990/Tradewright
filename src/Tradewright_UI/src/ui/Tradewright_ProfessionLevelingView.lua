@@ -270,12 +270,12 @@ local function routeColumns(pe)
 end
 
 local function addMoneyLine(pe, label, copper)
-	local muted = pe:GetTheme().textMuted
+	local muted = pe:GetTooltipTheme().textMuted
 	GameTooltip:AddDoubleLine(label, pe:FormatCopperShort(copper), muted.r, muted.g, muted.b, 1, 1, 1)
 end
 
 local function addFactLine(pe, label, value)
-	local muted = pe:GetTheme().textMuted
+	local muted = pe:GetTooltipTheme().textMuted
 	GameTooltip:AddDoubleLine(label, value, muted.r, muted.g, muted.b, 1, 1, 1)
 end
 
@@ -312,7 +312,7 @@ local function learnText(pe, candidate)
 end
 
 local function addLearnLines(pe, row)
-	local candidate, theme = row.step.candidate, pe:GetTheme()
+	local candidate, theme = row.step.candidate, pe:GetTooltipTheme()
 	GameTooltip:AddLine(learnText(pe, candidate), theme.accent.r, theme.accent.g, theme.accent.b, true)
 	GameTooltip:AddLine(LEARN_HINT[row.learnBlockedBy] or L["Press Learn to show the way to the nearest one."],
 		theme.textMuted.r, theme.textMuted.g, theme.textMuted.b, true)
@@ -338,7 +338,7 @@ local function addRankTrainerLines(pe, trainers)
 end
 
 local function showRankTooltip(pe, rowFrame, row)
-	local nextRank, muted = row.route.nextRank, pe:GetTheme().textMuted
+	local nextRank, muted = row.route.nextRank, pe:GetTooltipTheme().textMuted
 	GameTooltip:SetOwner(rowFrame, "ANCHOR_LEFT")
 	GameTooltip:SetText(nextRank and nextRank.name or row.name, 1, 0.82, 0)
 	GameTooltip:AddLine(string.format(L["Your skill stops at %s until you train the next rank."], row.skillText), muted.r, muted.g, muted.b, true)

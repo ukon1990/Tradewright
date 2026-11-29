@@ -8,6 +8,7 @@
 - Disenchanting: A Disenchant window disenchants the items you pick one press at a time, with a key you can bind. Open it with /tw destroy.
 - Keybinds: Every Tradewright key now has its place in Settings, and one key can post, buy or disenchant, whichever fits.
 - Destroying: The History side pane lists what your destroys gave, per mill and per herb, with how often each material came.
+- Themes: Dropdowns, prices in lists and tooltip lines are now readable with the Parchment and Light themes.
 
 ## 1.0.6
 

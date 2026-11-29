@@ -67,7 +67,7 @@ end
 
 local function onEnter(button)
 	local pe = Tradewright
-	local theme = pe:GetTheme()
+	local theme = pe:GetTooltipTheme()
 	local muted, danger = theme.textMuted, theme.danger
 	local drop = pe:GetBagDropCandidate()
 	GameTooltip:SetOwner(button, "ANCHOR_TOPLEFT")

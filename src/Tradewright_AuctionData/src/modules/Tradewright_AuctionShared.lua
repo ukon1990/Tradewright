@@ -61,7 +61,7 @@ local function attachSimpleTooltip(widget, title, body)
 		return
 	end
 	widget:SetScript("OnEnter", function(self)
-		local theme = Tradewright:GetTheme()
+		local theme = Tradewright:GetTooltipTheme()
 		GameTooltip:SetOwner(self, "ANCHOR_BOTTOM")
 		GameTooltip:SetText(title or "", 1, 1, 1)
 		if body and body ~= "" then

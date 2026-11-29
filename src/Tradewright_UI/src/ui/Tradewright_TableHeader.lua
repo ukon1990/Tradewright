@@ -38,7 +38,7 @@ function TableMixin:ShowHeaderTooltip(button)
 	if not column.tooltipTitle and not text and #lines == 0 then
 		return
 	end
-	local theme = Tradewright:GetTheme()
+	local theme = Tradewright:GetTooltipTheme()
 	local gold, muted = theme.gold, theme.textMuted
 	GameTooltip:SetOwner(button, "ANCHOR_BOTTOM")
 	GameTooltip:SetText(tooltipTitle(column), gold.r, gold.g, gold.b)

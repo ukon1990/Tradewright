@@ -148,7 +148,7 @@ end
 -- Tooltip of the gold in the footer: every character's gold, richest first, and the total.
 local function showGoldTooltip(owner)
 	local pe = Tradewright
-	local theme = pe:GetTheme()
+	local theme = pe:GetTooltipTheme()
 	local muted, text, gold = theme.textMuted, theme.textPrimary, theme.gold
 	local rows, total = pe.BagLogic.GoldByCharacter(pe:GetBagHoldings())
 	GameTooltip:SetOwner(owner, "ANCHOR_TOPRIGHT")
