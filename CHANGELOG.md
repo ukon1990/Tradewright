@@ -1,12 +1,13 @@
 # Changelog
 
-## 1.0.7
+## 1.1.0
 
 - Protected items: You can now keep items, or a number of them, out of mail and auction posting, for all characters or one.
 - Restock: Your bank character can mail a character back up to the amount it keeps.
 - Destroying: A new History view shows what you disenchanted, prospected or milled and the profit each made, per destroy or per item.
-- Disenchanting: A Disenchant window disenchants the items you pick one press at a time, with a key you can bind. Open it with /tw destroy.
-- Keybinds: Every Tradewright key now has its place in Settings, and one key can post, buy or disenchant, whichever fits.
+- Disenchanting: A Disenchant window disenchants the items you pick, one per click or keybind press. Open it with /tw destroy.
+- Keybinds: All Tradewright keybinds are now together in Settings, and one keybind can post, buy or disenchant, whichever fits where you are.
+- Keybinds: The buy keybind and /tw buy now work on the auction house Buy page on Forever.
 - Smoother play: The game no longer stutters while you mill, craft or buy many auctions in a row.
 - Destroying: The History side pane lists what your destroys gave, per mill and per herb, with how often each material came.
 - Bags: Items no longer jump around in the bag window while the auction house is being scanned.

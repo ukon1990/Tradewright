@@ -1,12 +1,14 @@
 local _, Tradewright = ...
 
 -- The buy key (key binding, or /tw buy in a macro): each press buys one auction of the item shown
--- in the game's auction list. It buys at the row the player picked (the first row until they click
+-- in the auction house. It buys at the row the player picked (the first row until they click
 -- another), so it does not race other buyers for the cheapest one, and never above a max price per
 -- item: a max the player typed, else the disenchant value less the salvage buy margin. A row above
 -- the max is passed over for the nearest one under it.
+-- Two lists can show the item: the modern buy page (AuctionHouseFrame.ItemBuyFrame, which Forever
+-- shows, read through C_AuctionHouse) and the classic auction list (GetAuctionItemInfo("list")).
 -- A key press is a hardware event, so the client takes the bid as it takes a click on Buyout; the
--- press skips the game's confirm popup, the max price stands in for it. One press, one bid.
+-- press skips the game's confirm step, the max price stands in for it. One press, one bid.
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 local AL = Tradewright.AuctionLogic
@@ -18,6 +20,58 @@ local BID_SETTLE_SEC = 1
 -- The row the player picked (`index`) and its item; `bidAt` is when the last bid went out.
 local wanted = { index = 1, itemID = nil, bidAt = nil }
 
+-- ---------- The modern buy page ----------
+
+local function visibleBuyPage()
+	local ah = _G.AuctionHouseFrame
+	local page = ah and ah.ItemBuyFrame
+	return page and page.IsVisible and page:IsVisible() and page or nil
+end
+
+-- The buy page while it shows an item's auctions, and that item's key.
+local function shownBuyPage()
+	local page = visibleBuyPage()
+	if not (page and C_AuctionHouse and C_AuctionHouse.PlaceBid) then
+		return nil
+	end
+	local itemKey = page.GetItemKey and page:GetItemKey() or page.itemKey
+	if type(itemKey) ~= "table" or not itemKey.itemID then
+		return nil
+	end
+	return page, itemKey
+end
+
+-- The auction the player clicked on the buy page, as an index into `rows`, or nil.
+local function clickedResultIndex(page, rows)
+	local list = page.ItemList
+	local entry = list and list.GetSelectedEntry and list:GetSelectedEntry()
+	local auctionID = type(entry) == "table" and entry.auctionID or nil
+	for index, row in ipairs(rows) do
+		if auctionID and row.auctionID == auctionID then
+			return index
+		end
+	end
+	return nil
+end
+
+-- The buy page's auctions as PickBuyoutRow rows. buyoutAmount covers the whole auction.
+local function readBuyPage(page, itemKey)
+	local rows = {}
+	for index = 1, tonumber(C_AuctionHouse.GetNumItemSearchResults(itemKey)) or 0 do
+		local info = C_AuctionHouse.GetItemSearchResultInfo(itemKey, index) or {}
+		rows[index] = { buyout = tonumber(info.buyoutAmount) or 0, count = tonumber(info.quantity) or 1,
+			own = info.containsOwnerItem == true, auctionID = info.auctionID }
+	end
+	return {
+		rows = rows,
+		itemID = itemKey.itemID,
+		clickedIndex = clickedResultIndex(page, rows),
+		bid = function(_, row) C_AuctionHouse.PlaceBid(row.auctionID, row.buyout) end,
+	}
+end
+
+-- ---------- The classic auction list ----------
+
 local function listRowInfo(index)
 	local name, _, count, _, _, _, _, _, _, buyout, _, _, _, owner, _, _, itemID = GetAuctionItemInfo("list", index)
 	return name, itemID, { buyout = tonumber(buyout) or 0, count = tonumber(count) or 1, own = owner ~= nil and owner == UnitName("player") }
@@ -25,7 +79,7 @@ end
 
 -- The shown list as PickBuyoutRow rows, marking rows of other items than `itemID` (the picked one,
 -- else the first row's).
-local function readList()
+local function readClassicList()
 	local rows, itemID, itemName = {}, wanted.itemID, nil
 	for index = 1, GetNumAuctionItems("list") or 0 do
 		local name, rowItemID, row = listRowInfo(index)
@@ -35,6 +89,30 @@ local function readList()
 		rows[index] = row
 	end
 	return rows, itemID, itemName
+end
+
+local function bidOnClassicRow(index, row)
+	wanted.picking = true
+	pcall(SetSelectedAuctionItem, "list", index)
+	wanted.picking = false
+	PlaceAuctionBid("list", index, row.buyout)
+	if StaticPopup_Hide then
+		StaticPopup_Hide("BUYOUT_AUCTION")
+	end
+end
+
+-- The auctions the buy key can buy from: the buy page when shown, else the classic list.
+-- `{ rows, itemID, itemName, clickedIndex, bid(index, row) }`, or nil when neither is there.
+local function readShownAuctions()
+	local page, itemKey = shownBuyPage()
+	if page then
+		return readBuyPage(page, itemKey)
+	end
+	if not (GetNumAuctionItems and GetAuctionItemInfo and PlaceAuctionBid) then
+		return nil
+	end
+	local rows, itemID, itemName = readClassicList()
+	return { rows = rows, itemID = itemID, itemName = itemName, bid = bidOnClassicRow }
 end
 
 --- The highest price per item the buy key pays for `itemID`, and where it comes from:
@@ -72,28 +150,35 @@ local function sayNothingToBuy(pe, reason, itemName, maxEach)
 	end
 end
 
---- The buy key: buys one auction of the item in the auction list, see the top of this file.
-function Tradewright:PressAuctionBuyKey()
-	if not (self:IsAuctionHouseFrameOpen() and GetNumAuctionItems and PlaceAuctionBid) or bidPending() then
-		return
+-- The row to start from: the one the player clicked, else the last one bought from (the first
+-- row once another item shows).
+local function startIndex(shown)
+	if shown.itemID ~= wanted.itemID then
+		wanted.index, wanted.itemID = 1, shown.itemID
 	end
-	local rows, itemID, itemName = readList()
-	local maxEach = itemID and self:GetAuctionBuyMaxEach(itemID)
-	local index, reason = AL.PickBuyoutRow(rows, wanted.index, maxEach)
-	if not index then
-		return sayNothingToBuy(self, reason, itemName, maxEach)
-	end
-	wanted.picking = true
-	pcall(SetSelectedAuctionItem, "list", index)
-	wanted.picking = false
-	wanted.index, wanted.itemID, wanted.bidAt = index, itemID, GetTime()
-	PlaceAuctionBid("list", index, rows[index].buyout)
-	if StaticPopup_Hide then
-		StaticPopup_Hide("BUYOUT_AUCTION")
-	end
+	return shown.clickedIndex or wanted.index
 end
 
--- The player clicked a row: the key buys from there on.
+--- The buy key: buys one auction of the item in the auction list, see the top of this file.
+function Tradewright:PressAuctionBuyKey()
+	if not self:IsAuctionHouseFrameOpen() or bidPending() then
+		return
+	end
+	local shown = readShownAuctions()
+	if not shown then
+		return sayNothingToBuy(self)
+	end
+	local maxEach = shown.itemID and self:GetAuctionBuyMaxEach(shown.itemID)
+	local index, reason = AL.PickBuyoutRow(shown.rows, startIndex(shown), maxEach)
+	if not index then
+		local itemName = shown.itemName or (self.GetItemDisplayName and shown.itemID and self:GetItemDisplayName(shown.itemID))
+		return sayNothingToBuy(self, reason, itemName, maxEach)
+	end
+	wanted.index, wanted.bidAt = index, GetTime()
+	shown.bid(index, shown.rows[index])
+end
+
+-- The player clicked a classic list row: the key buys from there on.
 local function onRowSelected(listType, index)
 	if listType ~= "list" or wanted.picking then
 		return
@@ -102,19 +187,22 @@ local function onRowSelected(listType, index)
 	wanted.index, wanted.itemID = index, itemID
 end
 
--- The list changed: a bid was answered, or another item is shown (start again at its first row).
+-- A list changed: a bid was answered, or another item is shown (startIndex starts it again at
+-- its first row).
 local function onListUpdate()
 	wanted.bidAt = nil
-	if not wanted.itemID then
-		return
-	end
-	for index = 1, GetNumAuctionItems("list") or 0 do
+end
+
+-- The classic list changed: once the picked item is gone from it, its first row's item is wanted.
+local function onClassicListUpdate()
+	onListUpdate()
+	for index = 1, wanted.itemID and GetNumAuctionItems and GetNumAuctionItems("list") or 0 do
 		local _, itemID = listRowInfo(index)
 		if itemID == wanted.itemID then
 			return
 		end
 	end
-	wanted.index, wanted.itemID = 1, nil
+	wanted.itemID = nil
 end
 
 function Tradewright:ResetAuctionBuyKey()
@@ -123,10 +211,19 @@ end
 
 if hooksecurefunc and SetSelectedAuctionItem and GetAuctionItemInfo then
 	hooksecurefunc("SetSelectedAuctionItem", onRowSelected)
+end
+
+local LIST_EVENTS = {
+	AUCTION_ITEM_LIST_UPDATE = onClassicListUpdate,
+	ITEM_SEARCH_RESULTS_UPDATED = onListUpdate,
+	ITEM_SEARCH_RESULTS_ADDED = onListUpdate,
+}
+
+if hooksecurefunc then -- the game always has it; test stubs without it skip the event frame
 	local frame = CreateFrame("Frame")
 	frame:SetScript("OnEvent", function(_, event)
-		if event == "AUCTION_ITEM_LIST_UPDATE" then
-			onListUpdate()
+		if LIST_EVENTS[event] then
+			LIST_EVENTS[event]()
 			Tradewright:RefreshAuctionBuyMaxBox()
 		elseif event == "AUCTION_HOUSE_SHOW" then
 			Tradewright:ShowAuctionBuyMaxBox()
@@ -135,7 +232,8 @@ if hooksecurefunc and SetSelectedAuctionItem and GetAuctionItemInfo then
 		end
 	end)
 	-- pcall: an event name the client does not know raises an error.
-	for _, event in ipairs({ "AUCTION_ITEM_LIST_UPDATE", "AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
+	for _, event in ipairs({ "AUCTION_ITEM_LIST_UPDATE", "ITEM_SEARCH_RESULTS_UPDATED", "ITEM_SEARCH_RESULTS_ADDED",
+		"AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED" }) do
 		pcall(frame.RegisterEvent, frame, event)
 	end
 end
@@ -145,8 +243,8 @@ end
 local box -- created the first time the auction house opens
 
 local function currentItemID()
-	local _, itemID = readList()
-	return itemID
+	local shown = readShownAuctions()
+	return shown and shown.itemID
 end
 
 local function createBox(pe, parent)

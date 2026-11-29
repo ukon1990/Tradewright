@@ -117,6 +117,55 @@ pe.IsAuctionHouseFrameOpen = function() return false end
 pe:PressAuctionBuyKey()
 check("Buy key: does nothing with the auction house closed", #bids == before)
 
+-- The modern buy page, as Forever shows it: results from C_AuctionHouse, bids by auction id.
+pe.IsAuctionHouseFrameOpen = function() return true end
+pe:SetAuctionBuyMaxEach(11, nil)
+local results, placed, selectedEntry = {}, {}, nil
+_G.C_AuctionHouse = {
+	GetNumItemSearchResults = function() return #results end,
+	GetItemSearchResultInfo = function(_, index) return results[index] end,
+	PlaceBid = function(auctionID, amount) placed[#placed + 1] = { auctionID = auctionID, amount = amount } end,
+}
+_G.AuctionHouseFrame = { ItemBuyFrame = {
+	IsVisible = function() return true end,
+	GetItemKey = function() return { itemID = 11 } end,
+	ItemList = { GetSelectedEntry = function() return selectedEntry end },
+} }
+local function result(auctionID, buyout, own)
+	return { auctionID = auctionID, buyoutAmount = buyout, quantity = 1, containsOwnerItem = own }
+end
+local function searchUpdated()
+	now = now + 0.2
+	eventFrame.onEvent(eventFrame, "ITEM_SEARCH_RESULTS_UPDATED")
+end
+local function lastPlaced()
+	return placed[#placed] or {}
+end
+pe.GetSalvageInput = function() return nil end
+before = #bids
+
+results = { result(101, 1500, true), result(102, 1500), result(103, 1500), result(104, 9000) }
+pe:PressAuctionBuyKey()
+check("Buy page: bids on the first auction not the player's own, at its buyout",
+	lastPlaced().auctionID == 102 and lastPlaced().amount == 1500 and #bids == before)
+searchUpdated()
+
+selectedEntry = results[3]
+pe:PressAuctionBuyKey()
+check("Buy page: buys the auction the player clicked", lastPlaced().auctionID == 103)
+table.remove(results, 3)
+searchUpdated()
+pe:PressAuctionBuyKey()
+check("Buy page: keeps buying at that row once the auction is gone", lastPlaced().auctionID == 104)
+searchUpdated()
+
+pe:SetAuctionBuyMaxEach(11, 2000)
+selectedEntry = nil
+local placedBefore = #placed
+results = { result(201, 9000) }
+pe:PressAuctionBuyKey()
+check("Buy page: nothing under the max buys nothing", #placed == placedBefore)
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)
