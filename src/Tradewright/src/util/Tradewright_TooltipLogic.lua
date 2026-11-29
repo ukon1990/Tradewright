@@ -303,7 +303,7 @@ end
 
 local function hasData(g)
 	return g ~= nil and ((g.price or g.estimate or g.craftCost or g.avgSale or g.saleRate or g.salvage or g.salvageSources) ~= nil
-		or heldOutOfReach(g))
+		or heldOutOfReach(g) or g.routeHint == true)
 end
 
 --- The Tradewright block for an item summary (BuildItemGoldSummary), or nil when there is
@@ -327,6 +327,9 @@ function TooltipLogic.BuildLines(g, opts)
 	salvageSourceLines(lines, g, opts)
 	if opts.detail then
 		detailLines(lines, g, opts)
+	end
+	if g.routeHint then
+		add(lines, L["Ctrl-click for a route"], "")
 	end
 	if #lines == 0 then
 		return nil

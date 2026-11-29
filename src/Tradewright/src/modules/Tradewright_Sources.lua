@@ -8,6 +8,7 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 
 local SourceLogic = Tradewright.SourceLogic
 local SalvageLogic = Tradewright.SalvageLogic
+local DensityLogic = Tradewright.DensityLogic
 
 local shippedStore = SourceLogic.EnsureStore(Tradewright.SOURCE_DATA)
 -- Yields looked up on the web, for this game client; counted outcomes replace them as they grow.
@@ -32,6 +33,13 @@ end
 
 local function stores()
 	return { shippedStore, savedStore() }
+end
+
+-- Every source's loot added up (SourceLogic.Tallies), kept until the next loot: tooltips ask often.
+local mergedTallies
+local function tallies()
+	mergedTallies = mergedTallies or SourceLogic.Tallies(stores())
+	return mergedTallies
 end
 
 --- What one `input` gives on average when disenchanted, prospected or milled, from the player's own
@@ -127,16 +135,29 @@ function Tradewright:RecordRecipeItem(itemID, itemName, classID)
 	end
 end
 
---- Records one opened loot. `source = { kind, id, name, itemIDs }`: `kind` is "kill", "gather",
---- "object" or "fishing"; `name` is the creature's when the client gave it.
+--- Records one opened loot. `source = { kind, id, name, loot }`: `kind` is "kill", "gather",
+--- "pickpocket", "object" or "fishing"; `name` is the creature's or node's when the client gave it;
+--- `loot` as SourceLogic.RecordLoot takes it.
 function Tradewright:RecordLootSighting(source)
 	local store, place = savedStore(), self:GetPlayerPlace()
 	if source.kind == "object" then
-		SourceLogic.RememberObject(store, source.id, place)
+		SourceLogic.RememberObject(store, source.id, place, source.name)
 	elseif source.kind ~= "fishing" then
 		SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = place })
 	end
-	SourceLogic.RecordLoot(store, SourceLogic.SourceKey(source.kind, source.id), source.itemIDs)
+	local sourceKey = SourceLogic.SourceKey(source.kind, source.id)
+	SourceLogic.RecordLoot(store, sourceKey, source.loot)
+	mergedTallies = nil
+	-- The farm run and the route being followed (other modules, which may be switched off).
+	if self.NoteFarmLoot then
+		self:NoteFarmLoot(sourceKey, place)
+	end
+	if self.NoteRouteLoot then
+		self:NoteRouteLoot(place)
+	end
+	if source.kind == "kill" and self.NoteDungeonLoot then
+		self:NoteDungeonLoot(source.id)
+	end
 end
 
 --- Vendors seen selling `itemID` to this character's faction:
@@ -158,7 +179,110 @@ end
 
 --- Where `itemID` has been looted, the likeliest source first; see SourceLogic.DropSources.
 function Tradewright:GetDropSources(itemID)
-	return SourceLogic.DropSources(stores(), tonumber(itemID))
+	return SourceLogic.DropSources(stores(), tonumber(itemID), tallies())
+end
+
+-- ---------- How many mobs the player meets (see Tradewright_DensityLogic.lua) ----------
+
+--- Notes that `count` of an NPC were seen together on `mapID`. Only a new most over the shipped and
+--- own data is written, so pruning does not drop and rewrite the same count each session.
+function Tradewright:RecordSeenAtOnce(npcID, mapID, count)
+	if count <= (DensityLogic.SeenAtOnce(stores(), npcID, mapID) or 0) then
+		return false
+	end
+	return DensityLogic.RecordSeenAtOnce(savedStore(), npcID, mapID, count)
+end
+
+--- The most of an NPC seen together on `mapID` (any map when nil), or nil.
+function Tradewright:GetSeenAtOnce(npcID, mapID)
+	return DensityLogic.SeenAtOnce(stores(), npcID, mapID)
+end
+
+--- Notes where the player stood when an NPC came into view (`place = { mapID, x, y }`), unless a
+--- place near it is already known for that NPC, seen or looted. Returns whether it was written.
+function Tradewright:RecordSeenPlace(npcID, name, place)
+	local npc = SourceLogic.Npc(stores(), npcID)
+	local known = DensityLogic.SeenPlaces(stores(), npcID)
+	local near = SourceLogic.HasPlaceNear(known, place.mapID, place.x, place.y)
+		or (npc ~= nil and SourceLogic.HasPlaceNear(npc.places, place.mapID, place.x, place.y))
+	return not near and DensityLogic.RecordSeenPlace(savedStore(), npcID, name, place)
+end
+
+--- Notes that `count` different ones of an NPC were seen on `mapID` within the window; only a new
+--- most over the shipped and own data is written.
+function Tradewright:RecordSeenInWindow(npcID, mapID, count)
+	if count <= (DensityLogic.SeenInWindow(stores(), npcID, mapID) or 0) then
+		return false
+	end
+	return DensityLogic.RecordSeenInWindow(savedStore(), npcID, mapID, count)
+end
+
+--- The most different ones of an NPC seen on `mapID` (any map when nil) within the window, or nil.
+function Tradewright:GetSeenInWindow(npcID, mapID)
+	return DensityLogic.SeenInWindow(stores(), npcID, mapID)
+end
+
+--- Where an NPC was seen but not looted: `{ { mapID, x, y }, … }`.
+function Tradewright:GetSeenPlaces(npcID)
+	return DensityLogic.SeenPlaces(stores(), npcID)
+end
+
+--- Every NPC seen on `mapID` (any map when nil): `{ [npcID] = name or false }`.
+function Tradewright:GetNpcsSeen(mapID)
+	return DensityLogic.NpcsSeen(stores(), mapID)
+end
+
+--- The dungeon run in progress or last left, `{ instanceID, leftAt, seen = { [guid] = true } }`,
+--- kept in the saved store so a /reload inside the dungeon goes on with it. nil before the first.
+function Tradewright:GetDungeonRun()
+	return savedStore().run
+end
+
+function Tradewright:SetDungeonRun(run)
+	savedStore().run = run
+end
+
+function Tradewright:RecordDungeonRunStart(instanceID, name)
+	DensityLogic.RecordRunStart(savedStore(), instanceID, name)
+end
+
+function Tradewright:RecordDungeonSeen(instanceID, npcID)
+	DensityLogic.RecordSeen(savedStore(), instanceID, npcID)
+end
+
+function Tradewright:RecordDungeonLooted(instanceID, npcID)
+	DensityLogic.RecordLooted(savedStore(), instanceID, npcID)
+end
+
+--- One dungeon's runs and mobs a run (DensityLogic.Dungeon), or nil when never run.
+function Tradewright:GetDungeon(instanceID)
+	return DensityLogic.Dungeon(stores(), instanceID)
+end
+
+--- Every dungeon run: `{ { instanceID, name }, … }` by name.
+function Tradewright:GetDungeons()
+	return DensityLogic.Dungeons(stores())
+end
+
+--- Whether `itemID` has been looted from anything.
+function Tradewright:WasLooted(itemID)
+	for _, tally in pairs(tallies()) do
+		if tally.items[itemID] then
+			return true
+		end
+	end
+	return false
+end
+
+--- Every source's loot, added up over the shipped and own sightings; see SourceLogic.Tallies.
+--- Read only: the same table is handed out until the next loot.
+function Tradewright:GetLootTallies()
+	return tallies()
+end
+
+--- What a loot source key points at: `{ kind, id, name, places }`; see SourceLogic.DescribeSource.
+function Tradewright:DescribeLootSource(sourceKey)
+	return SourceLogic.DescribeSource(stores(), sourceKey)
 end
 
 --- Where the item that teaches `recipeName` comes from: `{ itemID, sellers, drops }`, or nil when
@@ -196,6 +320,14 @@ local function countKeys(byKey)
 	return count
 end
 
+local function countNpcsWith(store, field)
+	local count = 0
+	for _, npc in pairs(store.npcs) do
+		count = count + (npc[field] and 1 or 0)
+	end
+	return count
+end
+
 --- `/tradewright sources`: how much has been collected. `/tradewright sources seal` closes the loot
 --- counts collected so far, so scripts/build-source-data.mjs can build them into the shipped data.
 function Tradewright:HandleSourcesSlash(rest)
@@ -205,6 +337,8 @@ function Tradewright:HandleSourcesSlash(rest)
 			countKeys(store.npcs), countKeys(store.sold), countKeys(store.tallies[store.epoch] or {})))
 		self:PrintMessage(string.format(L["Disenchanting, prospecting and milling: %d kinds of item with counted outcomes in the open count."],
 			countKeys(store.yields[store.epoch] or {})))
+		self:PrintMessage(string.format(L["Mobs seen: %d with places where they came into view, %d with a seen count."],
+			countNpcsWith(store, "seenPlaces"), countNpcsWith(store, "seenInWindow")))
 		return
 	end
 	if SourceLogic.Seal(store) then

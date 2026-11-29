@@ -20,6 +20,7 @@
     "sources:build": "node scripts/build-source-data.mjs",
     "enchants:build": "node scripts/build-enchant-scroll-data.mjs",
     "nodisenchant:build": "node scripts/build-no-disenchant-data.mjs",
+    "minimap:build": "node scripts/build-minimap-tiles.mjs",
     "test": "python3 src/Tradewright/tests/run_tests.py && python3 scripts/lint.py && python3 scripts/locale-keys.py",
     "lint": "python3 scripts/lint.py",
     "locale:keys": "python3 scripts/locale-keys.py --list",

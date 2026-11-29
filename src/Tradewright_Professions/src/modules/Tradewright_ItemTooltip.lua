@@ -166,6 +166,12 @@ local function recipeUse(pe, itemID)
 	return recipeUseCache[itemID]
 end
 
+-- Whether Ctrl-click opens the item's farming routes (Tradewright_FarmRoutes.lua, which may be
+-- switched off). On gear Ctrl-click tries the item on instead.
+local function hasRoutes(pe, itemID)
+	return pe.OpenFarmRoutes ~= nil and pe.WasLooted ~= nil and not pe:IsGearItem(itemID) and pe:WasLooted(itemID)
+end
+
 --- What a gold maker needs about an item, from every source the addon has. All fields may be nil.
 --- `detail` also looks up the recipes the item is part of.
 function Tradewright:BuildItemGoldSummary(itemID, detail)
@@ -185,6 +191,7 @@ function Tradewright:BuildItemGoldSummary(itemID, detail)
 	fillExtras(self, out, itemID, summary)
 	fillSalvage(self, out, itemID)
 	fillSalvageSources(self, out, itemID)
+	out.routeHint = hasRoutes(self, itemID)
 	if detail then
 		out.recipeUse = recipeUse(self, itemID)
 		-- Optional dependency: the sale rate lives in AuctionData and walks the whole ledger,

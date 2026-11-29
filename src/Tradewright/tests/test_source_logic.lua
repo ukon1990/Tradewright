@@ -12,9 +12,11 @@ local function check(name, cond, detail)
 end
 
 local pe = {}
-local chunk, err = loadfile(root .. "/src/util/Tradewright_SourceLogic.lua")
-assert(chunk, err)
-chunk("Tradewright", pe)
+for _, file in ipairs({ "Tradewright_SourceLogic.lua", "Tradewright_DensityLogic.lua", "Tradewright_SourceShipping.lua" }) do
+	local chunk, err = loadfile(root .. "/src/util/" .. file)
+	assert(chunk, err)
+	chunk("Tradewright", pe)
+end
 local SL = pe.SourceLogic
 assert(SL, "SourceLogic missing")
 
@@ -95,43 +97,95 @@ do
 end
 
 -- Loot
+local function looted(items, coin)
+	return { items = items or {}, coin = coin }
+end
+
 do
 	local bySource = SL.LootBySource({
-		{ itemID = LIGHT_LEATHER, tallied = true, guids = { "a", "b" } },
-		{ itemID = 117, tallied = false, guids = { "a" } },
-		{ itemID = nil, guids = { "c" } },
+		{ itemID = LIGHT_LEATHER, tallied = true, sources = { { guid = "a", quantity = 2 }, { guid = "b", quantity = 1 } } },
+		{ itemID = 117, tallied = false, sources = { { guid = "a", quantity = 1 } } },
+		{ coin = true, sources = { { guid = "a", quantity = 37 } } },
+		{ itemID = nil, sources = { { guid = "c" } } },
 	})
-	check("Loot: tallied items go to each source of the slot", bySource.a[1] == LIGHT_LEATHER and #bySource.a == 1 and bySource.b[1] == LIGHT_LEATHER)
-	check("Loot: a source that held nothing of interest was still opened", bySource.c and #bySource.c == 0)
+	check("Loot: each source of a slot gets its own amount", bySource.a.items[LIGHT_LEATHER] == 2 and bySource.b.items[LIGHT_LEATHER] == 1)
+	check("Loot: an item that is not tallied is left out", bySource.a.items[117] == nil)
+	check("Loot: coin goes to its source", bySource.a.coin == 37 and bySource.b.coin == 0)
+	check("Loot: a source that held nothing of interest was still opened", bySource.c and next(bySource.c.items) == nil)
+
+	check("Tallied: crafting items and recipes, priced or not", SL.IsTalliedItem({ classID = 7 }) and SL.IsTalliedItem({ classID = 9 }))
+	check("Tallied: gear and junk once they sell", SL.IsTalliedItem({ classID = 4, sellPrice = 12 })
+		and SL.IsTalliedItem({ classID = 15, hasAuctionPrice = true }) and not SL.IsTalliedItem({ classID = 4, sellPrice = 0 }))
+	check("Tallied: never a quest item", not SL.IsTalliedItem({ classID = 12, sellPrice = 5 }))
 
 	local store = SL.EnsureStore(nil, "me")
 	SL.RememberNpc(store, { npcID = KODO, name = "Adult Plainstrider", place = { mapID = MULGORE, x = 0.5, y = 0.5 } })
 	local gather = SL.SourceKey("gather", KODO)
-	SL.RecordLoot(store, gather, { LIGHT_LEATHER, LIGHT_LEATHER })
-	SL.RecordLoot(store, gather, {})
-	SL.RecordLoot(store, gather, { LIGHT_LEATHER })
-	SL.RecordLoot(store, gather, {})
-	SL.RememberObject(store, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 })
-	SL.RecordLoot(store, SL.SourceKey("object", 1731), { LIGHT_LEATHER })
-	SL.RecordLoot(store, SL.SourceKey("fishing", MULGORE), { 6291 })
+	SL.RecordLoot(store, gather, looted({ [LIGHT_LEATHER] = 1 }))
+	SL.RecordLoot(store, gather, looted())
+	SL.RecordLoot(store, gather, looted({ [LIGHT_LEATHER] = 1 }))
+	SL.RecordLoot(store, gather, looted())
+	SL.RememberObject(store, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 }, "Copper Vein")
+	SL.RecordLoot(store, SL.SourceKey("object", 1731), looted({ [LIGHT_LEATHER] = 1 }))
+	SL.RecordLoot(store, SL.SourceKey("fishing", MULGORE), looted({ [6291] = 1 }))
+	check("Loot: one of an item per loot is saved as a plain number", store.tallies[1][gather].items[LIGHT_LEATHER] == 2)
 	local drops = SL.DropSources({ store }, LIGHT_LEATHER)
 	check("Drops: the likeliest source first", #drops == 2 and drops[1].kind == "object" and drops[1].share == 1)
-	check("Drops: an item twice in one loot counts once", drops[2].held == 2 and drops[2].opened == 4 and drops[2].share == 0.5)
+	check("Drops: held out of opened", drops[2].held == 2 and drops[2].opened == 4 and drops[2].share == 0.5)
 	check("Drops: a creature has its name and places", drops[2].kind == "gather" and drops[2].name == "Adult Plainstrider" and drops[2].places[1][1] == MULGORE)
-	check("Drops: a node has its places", drops[1].places[1][2] == 0.2)
+	check("Drops: a node has its name and places", drops[1].name == "Copper Vein" and drops[1].places[1][2] == 0.2)
 	local fish = SL.DropSources({ store }, 6291)[1]
 	check("Drops: fishing names the map", fish.kind == "fishing" and fish.id == MULGORE and #fish.places == 0)
 	check("Drops: never seen", #SL.DropSources({ store }, 1) == 0)
 
 	check("Seal: closes the epoch that holds loot", SL.Seal(store) == 1 and store.epoch == 2)
 	check("Seal: an empty epoch is not closed", SL.Seal(store) == nil and store.epoch == 2)
-	SL.RecordLoot(store, gather, { LIGHT_LEATHER })
+	SL.RecordLoot(store, gather, looted({ [LIGHT_LEATHER] = 1 }))
+	SL.RecordLoot(store, gather, looted())
 	local total = SL.DropSources({ store }, LIGHT_LEATHER)
-	check("Drops: epochs add up", total[2].held == 3 and total[2].opened == 5)
+	check("Drops: epochs add up", total[2].held == 3 and total[2].opened == 6)
 	local shipped = SL.EnsureStore({})
-	SL.RecordLoot(shipped, gather, { LIGHT_LEATHER })
+	SL.RecordLoot(shipped, gather, looted({ [LIGHT_LEATHER] = 1 }))
 	local withShipped = SL.DropSources({ shipped, store }, LIGHT_LEATHER)
-	check("Drops: shipped tallies add to the own ones", withShipped[2].opened == 6 and withShipped[2].name == "Adult Plainstrider")
+	check("Drops: shipped tallies add to the own ones", withShipped[2].opened == 7 and withShipped[2].name == "Adult Plainstrider")
+
+	SL.RecordLoot(store, gather, looted({ [FINE_THREAD] = 1 }))
+	local thread = SL.DropSources({ store }, FINE_THREAD)[1]
+	check("Drops: a share spans the epochs in which the item did not drop", thread.held == 1 and thread.opened == 7)
+end
+
+-- Amounts, coin and Pick Pocket
+do
+	local store = SL.EnsureStore(nil, "me")
+	local kill, pick = SL.SourceKey("kill", KODO), SL.SourceKey("pickpocket", KODO)
+	local kind, id = SL.ParseSourceKey(pick)
+	check("Source key: a pickpocket round trip", kind == "pickpocket" and id == KODO)
+	SL.RecordLoot(store, kill, looted({ [LIGHT_LEATHER] = 3 }, 25))
+	SL.RecordLoot(store, kill, looted({ [LIGHT_LEATHER] = 1 }, 15))
+	SL.RecordLoot(store, kill, looted({}, 0.4))
+	local tally = SL.Tallies({ store })[kill]
+	check("Amounts: loots that held it and how many", tally.items[LIGHT_LEATHER].held == 2 and tally.items[LIGHT_LEATHER].amount == 4)
+	check("Amounts: saved as held and amount once they differ", store.tallies[1][kill].items[LIGHT_LEATHER].amount == 4)
+	check("Coin: whole copper over all loots", tally.coin == 40 and store.tallies[1][kill].coin == 40 and tally.opened == 3)
+
+	store.tallies[1][kill].items[FINE_THREAD] = 2 -- as saved before amounts were kept
+	local old = SL.Tallies({ store })[kill].items[FINE_THREAD]
+	check("Amounts: an old count reads as one item per loot", old.held == 2 and old.amount == 2)
+
+	SL.RecordLoot(store, pick, looted({ [PATTERN] = 1 }, 12))
+	SL.RecordLoot(store, kill, looted({ [PATTERN] = 1 }))
+	local sources = SL.DropSources({ store }, PATTERN)
+	check("Pick Pocket: its loot and the corpse's are two sources",
+		#sources == 2 and (sources[1].kind == "pickpocket" or sources[2].kind == "pickpocket"))
+
+	SL.Seal(store)
+	local shipped = SL.ShipStore(nil, store)
+	SL.ShipStore(shipped, SL.EnsureStore({ collectorID = "them", epoch = 2,
+		tallies = { [1] = { [kill] = { opened = 1, items = { [LIGHT_LEATHER] = 1, [FINE_THREAD] = 1 } } } } }))
+	local shippedTally = SL.Tallies({ shipped })[kill]
+	check("Ship: amounts and coin add up", shippedTally.items[LIGHT_LEATHER].held == 3
+		and shippedTally.items[LIGHT_LEATHER].amount == 5 and shippedTally.coin == 40 and shippedTally.opened == 5)
+	check("Ship: old counts add to old counts as numbers", shipped.tallies[0][kill].items[FINE_THREAD] == 3)
 end
 
 -- Recipe items
@@ -142,15 +196,13 @@ do
 	check("Recipe item: nothing after the colon", SL.RecipeNameOfItem("Pattern: ", 9) == nil)
 	check("Recipe item: another class is no recipe", SL.RecipeNameOfItem("Potion: Something", 0) == nil)
 	check("Recipe item: a name without the form", SL.RecipeNameOfItem("Dusky Belt", 9) == nil)
-	check("Tallied classes: materials and recipes, not gear",
-		SL.IsTalliedClass(7) and SL.IsTalliedClass(9) and not SL.IsTalliedClass(4) and not SL.IsTalliedClass(nil))
 
 	local store = SL.EnsureStore(nil, "me")
 	check("Recipe source: item never seen", SL.RecipeSource({ store }, "Dusky Belt", "Horde") == nil)
 	store.recipeItems["Dusky Belt"] = PATTERN
 	local key = SL.RememberNpc(store, { npcID = UNA, name = "Una", faction = "Horde", place = { mapID = THUNDER_BLUFF, x = 0.42, y = 0.43 } })
 	SL.RecordSold(store, key, { [PATTERN] = { price = 550, limited = true, seenAt = 10 } })
-	SL.RecordLoot(store, SL.SourceKey("kill", KODO), { PATTERN })
+	SL.RecordLoot(store, SL.SourceKey("kill", KODO), looted({ [PATTERN] = 1 }))
 	local source = SL.RecipeSource({ store }, "Dusky Belt", "Horde")
 	check("Recipe source: vendor and drop of the recipe item",
 		source.itemID == PATTERN and source.sellers.Una.price == 550 and source.drops[1].kind == "kill")
@@ -183,8 +235,8 @@ do
 		SL.RecordTaught(store, "taught", una, { ["165"] = { ["Dusky Belt"] = { skillRequired = 170, cost = 2250, seenAt = 10 } } })
 		store.recipeItems["Dusky Belt"] = PATTERN
 		SL.RememberNpc(store, { npcID = KODO, name = "Adult Plainstrider", place = { mapID = MULGORE, x = 0.5, y = 0.5 } })
-		SL.RecordLoot(store, SL.SourceKey("gather", KODO), { LIGHT_LEATHER })
-		SL.RecordLoot(store, SL.SourceKey("gather", KODO), {})
+		SL.RecordLoot(store, SL.SourceKey("gather", KODO), looted({ [LIGHT_LEATHER] = 1 }))
+		SL.RecordLoot(store, SL.SourceKey("gather", KODO), looted())
 		return store
 	end
 	local function gathered(stores)
@@ -214,7 +266,7 @@ do
 	check("Prune: what was not shipped stays", mine.sold[FINE_THREAD]["name:Wik"] ~= nil and mine.npcs["name:Wik"] ~= nil)
 	check("Prune: readers answer as before", SL.SellersOf({ shipped, mine }, FINE_THREAD, "Horde").Una.price == 100
 		and SL.SellersOf({ shipped, mine }, FINE_THREAD, "Horde").Wik.price == 120)
-	SL.RecordLoot(mine, SL.SourceKey("gather", KODO), { LIGHT_LEATHER })
+	SL.RecordLoot(mine, SL.SourceKey("gather", KODO), looted({ [LIGHT_LEATHER] = 1 }))
 	check("Prune: new loot goes to a fresh epoch and adds to the shipped counts", mine.epoch == 2 and gathered({ shipped, mine }).opened == 3)
 
 	local theirs = collect("them")
@@ -227,6 +279,14 @@ do
 		theirs.npcs[UNA] ~= nil and #theirs.npcs[UNA].places == 1 and theirs.npcs[UNA].places[1][1] == MULGORE)
 	check("Prune: the NPC met by the other faction still sells to it", SL.SellersOf({ shipped, theirs }, FINE_THREAD, "Alliance").Una.price == 110)
 	check("Prune: an NPC the shipped data fully covers is dropped", theirs.npcs[KODO] == nil)
+
+	local miner = SL.EnsureStore(nil, "miner")
+	SL.RememberObject(miner, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 }, "Copper Vein")
+	local withVein = SL.ShipStore(nil, miner)
+	check("Ship: a node's name is shipped", withVein.objects[1731].name == "Copper Vein")
+	SL.RememberObject(theirs, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 })
+	SL.Prune(theirs, withVein)
+	check("Prune: a node the shipped data names and places is dropped", theirs.objects[1731] == nil)
 end
 
 if failed > 0 then

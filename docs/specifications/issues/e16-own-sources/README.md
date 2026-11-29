@@ -54,5 +54,5 @@ In-game on Forever (full client restart, new files): open a vendor and a trainer
 
 - Copying data from Questie or any other addon or website
 - Removing the Questie lookup and the TomTom arrow
-- Drop data for gear and junk
+- Drop data for gear and junk (now E22 F152: every item that sells)
 - Sharing sightings between players in game

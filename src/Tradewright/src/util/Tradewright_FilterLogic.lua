@@ -46,6 +46,19 @@ local function contains(value, needle)
 	return string.find(string.lower(tostring(value or "")), needle, 1, true) ~= nil
 end
 
+--- Whether any of `texts` holds `needle` (from SearchText), ignoring case. An empty needle matches.
+function FilterLogic.AnyTextContains(texts, needle)
+	if needle == nil or needle == "" then
+		return true
+	end
+	for _, text in ipairs(texts) do
+		if contains(text, needle) then
+			return true
+		end
+	end
+	return false
+end
+
 local function anyFieldContains(row, fields, needle)
 	for _, field in ipairs(fields) do
 		if contains(row[field], needle) then

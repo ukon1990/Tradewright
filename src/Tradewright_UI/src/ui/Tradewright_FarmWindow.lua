@@ -1,12 +1,19 @@
 local addonName, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
--- Farm window: a small movable window that shows the run in progress. It appears when a run
--- starts and hides when the run stops; `/twfarm` toggles it.
+-- Farm window: a small movable window that shows the run in progress and the route being
+-- followed (Tradewright_RouteFollow.lua). It appears when a run starts and hides when the run stops;
+-- `/twfarm` toggles it.
 
 local PAD = 10
 local WIDTH = 250
+-- Room for FACT_ROWS fact rows (the value's three parts and the three latest pickups); each row
+-- more, such as the dungeon or the route being followed, adds ROW_HEIGHT.
 local HEIGHT = 232
+local FACT_ROWS = 6
+local ROW_HEIGHT = 16
+-- Extra height for the Skip spot and Stop route buttons while a route is followed.
+local ROUTE_BUTTONS_HEIGHT = 30
 
 local function clock(seconds)
 	seconds = math.floor(seconds)
@@ -117,13 +124,16 @@ local function buildBody(pe, f, top)
 	f.facts = pe:CreateKeyValueList(f)
 	f.facts:SetPoint("TOPLEFT", f.rate, "BOTTOMLEFT", 0, -8)
 	f.facts:SetPoint("TOPRIGHT", f.rate, "BOTTOMRIGHT", 0, -8)
-	f.facts:SetHeight(6 * 16)
 	f.pause = pe:CreateButton(f, L["Pause"], function() pe:ToggleFarmPause() end)
 	f.pause:SetPoint("BOTTOMLEFT", PAD, PAD)
 	f.pause:SetWidth(70)
 	f.stop = pe:CreateButton(f, L["Stop and save"], function() pe:AskToSaveFarmRun() end)
 	f.stop:SetPoint("BOTTOMLEFT", f.pause, "BOTTOMRIGHT", 6, 0)
 	f.stop:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+	f.skipSpot = pe:CreateButton(f, L["Skip spot"], function() pe:SkipRouteSpot() end)
+	f.skipSpot:SetPoint("BOTTOMLEFT", f.pause, "TOPLEFT", 0, 6)
+	f.stopRoute = pe:CreateButton(f, L["Stop route"], function() pe:StopRoute() end)
+	f.stopRoute:SetPoint("BOTTOMLEFT", f.skipSpot, "BOTTOMRIGHT", 6, 0)
 end
 
 local function ensureWindow(pe)
@@ -159,13 +169,16 @@ local function ensureWindow(pe)
 	return f
 end
 
--- Label and value pairs: the value's three parts, then the latest pickups.
+-- Label and value pairs: the route being followed, the dungeon, the value's three parts, then the
+-- latest pickups.
 local function factRows(pe, run, summary)
-	local rows = {
-		{ L["Auction estimate"], pe:FormatCopperShort(summary.auctionValue) },
-		{ L["Vendor items"], pe:FormatCopperShort(summary.vendorValue + summary.vendorSold) },
-		{ "Coin", pe:FormatCopperShort(summary.coin) },
-	}
+	local rows = pe:FollowedRouteRows()
+	if run.instance then
+		rows[#rows + 1] = { L["Dungeon"], run.instance }
+	end
+	rows[#rows + 1] = { L["Auction estimate"], pe:FormatCopperShort(summary.auctionValue) }
+	rows[#rows + 1] = { L["Vendor items"], pe:FormatCopperShort(summary.vendorValue + summary.vendorSold) }
+	rows[#rows + 1] = { "Coin", pe:FormatCopperShort(summary.coin) }
 	for _, pickup in ipairs(run.latest or {}) do
 		rows[#rows + 1] = { pe:GetItemDisplayName(pickup.itemID), "x" .. pe:FormatNumberGrouped(pickup.qty) }
 	end
@@ -179,6 +192,17 @@ local function pauseNote(run)
 	return run.pausedAt and L[" · paused"] or ""
 end
 
+-- Shows the fact rows (the list sizes itself to them) and grows the window to fit them and, while a
+-- route is followed, its buttons.
+local function showFacts(pe, f, rows)
+	local following = pe:GetFollowedRoute() ~= nil
+	f.skipSpot:SetShown(following)
+	f.stopRoute:SetShown(following)
+	f.facts:SetRows(rows)
+	local extraRows = math.max(0, #rows - FACT_ROWS)
+	f:SetHeight(HEIGHT + extraRows * ROW_HEIGHT + (following and ROUTE_BUTTONS_HEIGHT or 0))
+end
+
 --- Redraw the farm window from the run in progress. Hidden windows are left alone.
 function Tradewright:RefreshFarmWindow()
 	local f = self.ui and self.ui.farmWindow
@@ -190,7 +214,9 @@ function Tradewright:RefreshFarmWindow()
 		f.name:SetText(L["No farm running"])
 		f.rate:SetText("-")
 		f.clock:SetText("")
-		f.facts:SetRows({ { L["Start one with"], L["/twfarm start"] } })
+		local rows = self:FollowedRouteRows()
+		rows[#rows + 1] = { L["Start one with"], L["/twfarm start"] }
+		showFacts(self, f, rows)
 		f.pause:SetEnabled(false)
 		f.stop:SetEnabled(false)
 		return
@@ -199,7 +225,7 @@ function Tradewright:RefreshFarmWindow()
 	f.name:SetText(run.name)
 	f.rate:SetText(string.format(L["%s an hour"], self:FormatCopperShort(summary.perHour)))
 	f.clock:SetText(clock(summary.activeSeconds) .. pauseNote(run))
-	f.facts:SetRows(factRows(self, run, summary))
+	showFacts(self, f, factRows(self, run, summary))
 	f.pause:SetText(run.pausedAt and L["Resume"] or "Pause")
 	f.pause:SetEnabled(true)
 	f.stop:SetEnabled(true)

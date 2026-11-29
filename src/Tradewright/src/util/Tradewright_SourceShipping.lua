@@ -1,0 +1,265 @@
+local _, Tradewright = ...
+
+--- Shipping the sightings store. Collected sightings can be built into the data file that ships
+--- with the addon (ShipStore, run by scripts/build-source-data.lua). A player's saved store then
+--- drops whatever that file already states (Prune), so nothing is kept twice. No WoW API.
+---
+--- A fact (a price, a place, a trainer's terms) is the same fact wherever it was seen, so it can be
+--- compared. A loot count cannot: the collector's own counts are inside the shipped ones. Counts are
+--- therefore kept per epoch; only closed epochs are shipped, and the shipped data notes per collector
+--- up to which epoch it holds them (`collected = { [collectorID] = epoch }`).
+local SourceLogic = Tradewright.SourceLogic
+
+-- Counts kept per epoch, which ship by being added up: loot tallies, salvage yields, dungeon runs.
+local EPOCH_TABLES = { "tallies", "yields", "dungeons" }
+local DensityLogic = Tradewright.DensityLogic
+local TAUGHT_KINDS = SourceLogic.TAUGHT_KINDS
+local addPlaces, mergeFaction, hasPlaceNear = SourceLogic.AddPlaces, SourceLogic.MergeFaction, SourceLogic.HasPlaceNear
+
+--- Closes the current tally epoch so it can be shipped, and starts the next. Returns the epoch that
+--- was closed, or nil when it held nothing.
+function SourceLogic.Seal(store)
+	local empty = true
+	for _, name in ipairs(EPOCH_TABLES) do
+		empty = empty and not next(store[name][store.epoch] or {})
+	end
+	if empty then
+		return nil
+	end
+	store.epoch = store.epoch + 1
+	return store.epoch - 1
+end
+
+-- Ids only: a name-keyed sighting waits until the NPC is met and its id is known.
+local function isShippable(npcKey)
+	return type(npcKey) == "number"
+end
+
+local function shipNpcs(shipped, store)
+	for npcKey, npc in pairs(store.npcs) do
+		if isShippable(npcKey) then
+			local target = shipped.npcs[npcKey] or { places = {} }
+			shipped.npcs[npcKey] = target
+			target.name, target.faction = npc.name or target.name, mergeFaction(target.faction, npc.faction)
+			addPlaces(target.places, npc.places)
+			DensityLogic.MergeSeen(target, npc)
+		end
+	end
+	for objectID, object in pairs(store.objects) do
+		local target = shipped.objects[objectID] or { places = {} }
+		shipped.objects[objectID] = target
+		target.name = object.name or target.name
+		addPlaces(target.places, object.places)
+	end
+end
+
+local function shipSold(shipped, store)
+	for itemID, sellers in pairs(store.sold) do
+		for npcKey, entry in pairs(sellers) do
+			if isShippable(npcKey) then
+				SourceLogic.RecordSold(shipped, npcKey, { [itemID] = entry })
+			end
+		end
+	end
+end
+
+local function shipTaught(shipped, store, kind)
+	for skillLineKey, services in pairs(store[kind]) do
+		for serviceName, service in pairs(services) do
+			for npcKey in pairs(service.npcs) do
+				if isShippable(npcKey) then
+					SourceLogic.RecordTaught(shipped, kind, npcKey, { [skillLineKey] = { [serviceName] = service } })
+				end
+			end
+		end
+	end
+end
+
+-- Shipped tallies sit in one bucket; which epoch a count came from no longer matters there.
+local SHIPPED_EPOCH = 0
+
+-- Adds one item's count to another. Salvage counts are numbers; loot counts may be
+-- `{ held, amount }` (see SourceLogic.ItemCount), and two plain numbers add up the same either way.
+local function addItemCount(known, count)
+	if type(known) ~= "table" and type(count) ~= "table" then
+		return (known or 0) + count
+	end
+	local knownHeld, knownAmount = SourceLogic.ItemCount(known)
+	local held, amount = SourceLogic.ItemCount(count)
+	return SourceLogic.SavedItemCount(knownHeld + held, knownAmount + amount)
+end
+
+-- Adds one record's counts to the shipped one: numbers add up, and so do tables of counts per item
+-- (loot `items`, salvage `items` and `hits`).
+local function addCounts(bucket, key, counts)
+	local total = bucket[key] or { items = {} }
+	bucket[key] = total
+	for field, value in pairs(counts) do
+		if type(value) == "number" then
+			total[field] = (total[field] or 0) + value
+		elseif type(value) == "table" then
+			total[field] = total[field] or {}
+			for itemID, count in pairs(value) do
+				total[field][itemID] = addItemCount(total[field][itemID], count)
+			end
+		end
+	end
+end
+
+-- Adds the store's closed epochs that are not shipped yet. Returns the last epoch now shipped.
+local function shipEpochs(shipped, store, shippedUpTo)
+	for _, name in ipairs(EPOCH_TABLES) do
+		local bucket = shipped[name][SHIPPED_EPOCH] or {}
+		shipped[name][SHIPPED_EPOCH] = bucket
+		for epoch, records in pairs(store[name]) do
+			if epoch > shippedUpTo and epoch < store.epoch then
+				for key, counts in pairs(records) do
+					addCounts(bucket, key, counts)
+				end
+			end
+		end
+	end
+	return math.max(shippedUpTo, store.epoch - 1)
+end
+
+--- Adds a collector's saved store to the data to ship. Facts overwrite what is shipped; loot counts
+--- of closed epochs are added once, however often the same store is shipped. Returns `shipped`.
+function SourceLogic.ShipStore(shipped, store)
+	shipped = SourceLogic.EnsureStore(shipped)
+	shipped.collected = shipped.collected or {}
+	shipNpcs(shipped, store)
+	shipSold(shipped, store)
+	for _, kind in ipairs(TAUGHT_KINDS) do
+		shipTaught(shipped, store, kind)
+	end
+	for recipeName, itemID in pairs(store.recipeItems) do
+		shipped.recipeItems[recipeName] = itemID
+	end
+	for instanceID, name in pairs(store.instances) do
+		shipped.instances[instanceID] = name
+	end
+	shipped.collected[store.collectorID] = shipEpochs(shipped, store, shipped.collected[store.collectorID] or 0)
+	return shipped
+end
+
+-- Removes the entries of `byKey` that have become empty tables.
+local function dropEmpty(byKey)
+	for key, value in pairs(byKey) do
+		if next(value) == nil then
+			byKey[key] = nil
+		end
+	end
+end
+
+-- The places of `places` that `known` has none near.
+local function placesNotIn(places, known)
+	local kept = {}
+	for _, place in ipairs(places) do
+		if not hasPlaceNear(known, place[1], place[2], place[3]) then
+			kept[#kept + 1] = place
+		end
+	end
+	return kept
+end
+
+-- An NPC is dropped once the shipped data says everything the saved entry says.
+local function pruneNpcs(store, shipped)
+	for npcKey, npc in pairs(store.npcs) do
+		local known = shipped.npcs[npcKey]
+		if known then
+			npc.places = placesNotIn(npc.places, known.places)
+			local sameName = npc.name == nil or npc.name == known.name
+			local moreSeen = DensityLogic.PruneSeen(npc, known)
+			if sameName and not moreSeen and not npc.places[1] and mergeFaction(known.faction, npc.faction) == known.faction then
+				store.npcs[npcKey] = nil
+			end
+		end
+	end
+end
+
+-- A node or chest is its name and places, so it goes once the shipped data has them all.
+local function pruneObjects(store, shipped)
+	for objectID, object in pairs(store.objects) do
+		local known = shipped.objects[objectID]
+		if known then
+			object.places = placesNotIn(object.places, known.places)
+			if not object.places[1] and (object.name == nil or object.name == known.name) then
+				store.objects[objectID] = nil
+			end
+		end
+	end
+end
+
+local function pruneSold(store, shipped)
+	for itemID, sellers in pairs(store.sold) do
+		for npcKey, entry in pairs(sellers) do
+			local known = shipped.sold[itemID] and shipped.sold[itemID][npcKey]
+			if known and known.price == entry.price and known.limited == entry.limited then
+				sellers[npcKey] = nil
+			end
+		end
+	end
+	dropEmpty(store.sold)
+end
+
+-- Same terms, and every trainer of `service` is among the shipped ones.
+local function isShippedService(known, service)
+	if not known or known.skillRequired ~= service.skillRequired or known.cost ~= service.cost then
+		return false
+	end
+	for npcKey in pairs(service.npcs) do
+		if not known.npcs[npcKey] then
+			return false
+		end
+	end
+	return true
+end
+
+local function pruneTaught(store, shipped, kind)
+	for skillLineKey, services in pairs(store[kind]) do
+		for serviceName, service in pairs(services) do
+			if isShippedService(shipped[kind][skillLineKey] and shipped[kind][skillLineKey][serviceName], service) then
+				services[serviceName] = nil
+			end
+		end
+	end
+	dropEmpty(store[kind])
+end
+
+-- Drops this collector's epochs that the shipped data already holds, and never reuses their numbers.
+local function pruneEpochs(store, shipped)
+	local shippedUpTo = shipped.collected and shipped.collected[store.collectorID]
+	if not shippedUpTo then
+		return
+	end
+	for _, name in ipairs(EPOCH_TABLES) do
+		for epoch in pairs(store[name]) do
+			if epoch <= shippedUpTo then
+				store[name][epoch] = nil
+			end
+		end
+	end
+	store.epoch = math.max(store.epoch, shippedUpTo + 1)
+end
+
+--- Deletes from a saved `store` everything the `shipped` data already states, so readers that use
+--- both answer as before. Sightings that differ from or add to the shipped data stay.
+function SourceLogic.Prune(store, shipped)
+	pruneSold(store, shipped)
+	for _, kind in ipairs(TAUGHT_KINDS) do
+		pruneTaught(store, shipped, kind)
+	end
+	for recipeName, itemID in pairs(store.recipeItems) do
+		if shipped.recipeItems[recipeName] == itemID then
+			store.recipeItems[recipeName] = nil
+		end
+	end
+	for instanceID, name in pairs(store.instances) do
+		if shipped.instances[instanceID] == name then
+			store.instances[instanceID] = nil
+		end
+	end
+	pruneNpcs(store, shipped)
+	pruneObjects(store, shipped)
+	pruneEpochs(store, shipped)
+end

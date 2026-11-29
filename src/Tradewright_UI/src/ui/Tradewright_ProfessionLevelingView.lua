@@ -306,7 +306,7 @@ local function learnText(pe, candidate)
 		return string.format(L["Not learned yet. A vendor sells the recipe for %s."], pe:FormatCopperShort(candidate.learnCost or 0))
 	elseif candidate.source == "drop" then
 		local drop = candidate.dropSource
-		return string.format(L["Not learned yet. The recipe drops from %s (%d of %d loots)."], dropSourceName(drop), drop.held, drop.opened)
+		return string.format(L["Not learned yet. The recipe drops from %s (%s)."], dropSourceName(drop), pe:FormatDropCount(drop))
 	end
 	return L["Not learned yet. Where it comes from is not known."]
 end

@@ -191,6 +191,12 @@ function Tradewright:GetItemVendorPurchaseCopper(itemID)
 	return nil
 end
 
+--- Whether the item can be worn (gear): the game's own Ctrl-click tries it on.
+function Tradewright:IsGearItem(itemID)
+	local isEquippable = C_Item and C_Item.IsEquippableItem or IsEquippableItem
+	return isEquippable ~= nil and isEquippable(itemID) == true
+end
+
 --- Vendor sell (to NPC) price per item; nil if unknown.
 function Tradewright:GetItemVendorSellCopper(itemID)
 	itemID = tonumber(itemID)

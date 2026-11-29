@@ -7,7 +7,7 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 
 local GAP = 12
 local TRADE_GOODS_CLASS = 7
-local VIEWS = { { id = "farms", label = L["My farms"] }, { id = "targets", label = L["What to farm"] } }
+local VIEWS = { { id = "farms", label = L["My farms"] }, { id = "targets", label = L["What to farm"] }, { id = "routes", label = L["Routes"] } }
 
 local function isTradeGood(itemID)
 	local getInstant = C_Item and C_Item.GetItemInfoInstant or GetItemInfoInstant
@@ -18,7 +18,7 @@ local HELP = L["Trade goods ranked by the gold that changes hands in them each d
 	.. L[" An item needs full scans on 5 different days, about a day apart, before it shows up."]
 	.. L[" Early estimates lists the rest now, from fewer scans, below the ranked ones.\n\n"]
 	.. L["Your saved farms fill the last two columns: where you looted the item and what that earns an hour."]
-	.. L[" Tradewright ships no drop data or routes."]
+	.. L[" Routes for an item, from the loot you opened, are in the Routes view."]
 
 -- A candidate for one scanned trade good: full when it has a usual price and sales a day, an early estimate
 -- (latest price, sales if known) when `early` is on, otherwise nil.
@@ -167,7 +167,7 @@ function Tradewright:CreateFarmTargetsView(panel)
 	local view = CreateFrame("Frame", nil, panel)
 	view.note = pe:CreateText(view, "GameFontHighlightSmall", "textMuted")
 	view.note:SetPoint("TOPLEFT")
-	view.note:SetText(L["Trade goods that move the most gold a day."])
+	view.note:SetText(L["Trade goods that move the most gold a day. Ctrl-click one for its routes."])
 	buildTargetFilters(pe, view)
 	view.help = pe:CreateButton(view, "?", nil, { small = true, width = 22, tooltip = HELP })
 	view.help:SetPoint("LEFT", view.note, "RIGHT", 6, 0)
@@ -178,7 +178,9 @@ function Tradewright:CreateFarmTargetsView(panel)
 		end,
 		onRowLeave = function() GameTooltip:Hide() end,
 		onRowClick = function(_, row, button)
-			if row and not pe:HandleItemRowModifiedClick(row.itemID) then
+			if row and IsControlKeyDown() then
+				pe:OpenFarmRoutes(row.itemID)
+			elseif row and not pe:HandleItemRowModifiedClick(row.itemID) then
 				pe:HandleDealRowClick(row, button, true)
 			end
 		end,
@@ -201,7 +203,7 @@ function Tradewright:CreateFarmTargetsView(panel)
 	return view
 end
 
---- The two list buttons at the left of the Farming toolbar. Returns the last button, for anchoring.
+--- The list buttons at the left of the Farming toolbar. Returns the last button, for anchoring.
 function Tradewright:BuildFarmViewButtons(panel, onChanged)
 	local pe = self
 	panel.viewButtons = {}
@@ -219,16 +221,18 @@ function Tradewright:BuildFarmViewButtons(panel, onChanged)
 	return previous
 end
 
---- Show the chosen list of the Farming tab and hide the other. Returns true for "What to farm".
+--- Show the chosen list of the Farming tab and hide the others. Returns its id: "farms",
+--- "targets" or "routes".
 function Tradewright:ApplyFarmView(panel)
 	local current = self:GetSetting("farming.view", "farms")
-	local showTargets = current == "targets"
 	for _, button in ipairs(panel.viewButtons or {}) do
 		self:StyleShellButton(button, button.viewId == current)
 	end
-	panel.statsRow:SetShown(not showTargets)
-	panel.detail:SetShown(not showTargets)
-	panel.table.frame:SetShown(not showTargets)
-	panel.targets:SetShown(showTargets)
-	return showTargets
+	local showFarms = current ~= "targets" and current ~= "routes"
+	panel.statsRow:SetShown(showFarms)
+	panel.detail:SetShown(showFarms)
+	panel.table.frame:SetShown(showFarms)
+	panel.targets:SetShown(current == "targets")
+	panel.routes:SetShown(current == "routes")
+	return showFarms and "farms" or current
 end

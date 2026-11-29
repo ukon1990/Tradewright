@@ -102,6 +102,8 @@ end
 
 local addon = {}
 loadAddonFile(ADDON .. "src/util/Tradewright_SourceLogic.lua", addon)
+loadAddonFile(ADDON .. "src/util/Tradewright_DensityLogic.lua", addon)
+loadAddonFile(ADDON .. "src/util/Tradewright_SourceShipping.lua", addon)
 loadAddonFile(DATA_FILE, addon)
 local shipped = addon.SourceLogic.EnsureStore(addon.SOURCE_DATA)
 -- These two only mean something in a player's saved store.

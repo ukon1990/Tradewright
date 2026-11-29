@@ -181,6 +181,15 @@ infoCalls = 0
 marketRows({ maxPrice = 20, classes = { ["Trade Goods"] = true } })
 check("Market: price filters run before info lookups", infoCalls == 2, infoCalls)
 
+-- Search over several texts
+do
+	local FL = pe.FilterLogic
+	local needle = FL.SearchText("  Leath ")
+	check("Any text: matches part of one, ignoring case", FL.AnyTextContains({ "Sand Crawler", "Thick Leather" }, needle))
+	check("Any text: no match", not FL.AnyTextContains({ "Sand Crawler", "Tender Crab Meat" }, needle))
+	check("Any text: nothing typed matches all", FL.AnyTextContains({}, FL.SearchText("")))
+end
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

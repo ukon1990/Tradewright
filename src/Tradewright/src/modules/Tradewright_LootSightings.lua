@@ -1,23 +1,27 @@
 local _, Tradewright = ...
 
 -- Loot sightings: every loot window the player opens is written to the sightings store, so the pack
--- learns which creatures, nodes and fishing waters yield which crafting materials and recipes.
--- Only crafting-relevant items are counted (see SourceLogic.IsTalliedClass). Reads the window only.
+-- learns which creatures, nodes and fishing waters yield which items, how many and how much coin.
+-- Items that sell count, quest items do not (see SourceLogic.IsTalliedItem). Reads the window only.
+-- Only loots the player opens count, never kills: what a group member loots is not seen.
 
 local SourceLogic = Tradewright.SourceLogic
 
--- Skinning, Mining and Herb Gathering. Every rank of a profession's gathering spell carries the same
--- name as these, and names are what the cast event can be matched on across clients.
-local GATHER_SPELL_IDS = { 8613, 2575, 2366 }
--- A corpse's loot window that opens this soon after a gathering cast holds what was gathered.
-local GATHER_WINDOW_SEC = 3
+-- Skinning, Mining and Herb Gathering, and Pick Pocket. Every rank of a profession's gathering spell
+-- carries the same name as these, and names are what the cast event can be matched on across clients.
+local CAST_KIND_BY_SPELL_ID = { [8613] = "gather", [2575] = "gather", [2366] = "gather", [921] = "pickpocket" }
+-- A loot window that opens this soon after such a cast holds what it gathered or picked.
+local CAST_WINDOW_SEC = 3
 -- Sources already counted this session. The game reports a window more than once, and a corpse can
 -- be opened again; neither is a new loot.
 local MAX_REMEMBERED_SOURCES = 5000
 
-local lastGatherAt = 0
+-- The last gathering or Pick Pocket cast: its kind, when it went off and the name of its target
+-- (a node's name, which the loot window does not give).
+local lastCast = { kind = nil, at = 0, target = nil }
+local sentTarget
 local countedSources, countedTotal = {}, 0
-local gatherSpellNames
+local castKindBySpellName
 
 local function spellName(spellID)
 	if C_Spell and C_Spell.GetSpellName then
@@ -26,27 +30,47 @@ local function spellName(spellID)
 	return GetSpellInfo and (GetSpellInfo(spellID)) or nil
 end
 
-local function isGatherSpell(spellID)
-	if not gatherSpellNames then
-		gatherSpellNames = {}
-		for _, id in ipairs(GATHER_SPELL_IDS) do
+-- "gather", "pickpocket" or nil for the spell the player cast.
+local function castKind(spellID)
+	if not castKindBySpellName then
+		castKindBySpellName = {}
+		for id, kind in pairs(CAST_KIND_BY_SPELL_ID) do
 			local name = spellName(id)
 			if name then
-				gatherSpellNames[name] = true
+				castKindBySpellName[name] = kind
 			end
 		end
 	end
 	local name = spellName(spellID)
-	return name ~= nil and gatherSpellNames[name] == true
+	return name and castKindBySpellName[name]
 end
 
--- The guids one loot slot came from. GetLootSourceInfo returns guid, quantity pairs.
+-- The kind of the cast that the loot window now open follows, or nil when none came just before it.
+local function recentCastKind(pe)
+	return (pe:Now() - lastCast.at) <= CAST_WINDOW_SEC and lastCast.kind or nil
+end
+
+-- The sources one loot slot came from. GetLootSourceInfo returns guid, quantity pairs; for a coin
+-- slot the quantity is copper.
 local function slotSources(slot)
-	local guids, info = {}, { GetLootSourceInfo(slot) }
+	local sources, info = {}, { GetLootSourceInfo(slot) }
 	for index = 1, #info, 2 do
-		guids[#guids + 1] = info[index]
+		sources[#sources + 1] = { guid = info[index], quantity = info[index + 1] }
 	end
-	return guids
+	return sources
+end
+
+-- LOOT_SLOT_MONEY where the client has the global, Enum.LootSlotType where it has that.
+local function isCoinSlot(slot)
+	local coinType = (Enum and Enum.LootSlotType and Enum.LootSlotType.Money) or LOOT_SLOT_MONEY or 2
+	return GetLootSlotType ~= nil and GetLootSlotType(slot) == coinType
+end
+
+local function isTallied(pe, itemID)
+	return SourceLogic.IsTalliedItem({
+		classID = pe:GetItemClassID(itemID), sellPrice = pe:GetItemVendorSellCopper(itemID),
+		hasAuctionPrice = pe.GetItemPriceSignals ~= nil and pe:GetItemPriceSignals(itemID) ~= nil,
+	})
 end
 
 -- The open loot window as SourceLogic.LootBySource reads it. Recipe items found are recorded on the way.
@@ -55,11 +79,12 @@ local function readLootSlots(pe)
 	for slot = 1, GetNumLootItems() or 0 do
 		local link = GetLootSlotLink and GetLootSlotLink(slot)
 		local itemID = link and tonumber(link:match("item:(%d+)"))
-		local classID = itemID and pe:GetItemClassID(itemID)
 		if itemID and GetLootSlotInfo then
-			pe:RecordRecipeItem(itemID, (select(2, GetLootSlotInfo(slot))), classID)
+			pe:RecordRecipeItem(itemID, (select(2, GetLootSlotInfo(slot))), pe:GetItemClassID(itemID))
 		end
-		slots[#slots + 1] = { itemID = itemID, tallied = SourceLogic.IsTalliedClass(classID), guids = slotSources(slot) }
+		slots[#slots + 1] = {
+			itemID = itemID, coin = isCoinSlot(slot), tallied = itemID ~= nil and isTallied(pe, itemID), sources = slotSources(slot),
+		}
 	end
 	return slots
 end
@@ -92,23 +117,34 @@ local function countOnce(kind, guid)
 end
 
 -- "kill" for a corpse's own loot; "gather" when it follows a gathering cast or the corpse was
--- already looted once; "object" for a node or chest. nil for anything else (an item being opened).
-local function lootKind(guid, gathering)
+-- already looted once; "pickpocket" when it follows Pick Pocket (the creature is still alive);
+-- "object" for a node or chest. nil for anything else (an item being opened).
+local function lootKind(guid, recentCast)
 	local sourceKind = SourceLogic.SourceOfGUID(guid)
 	if sourceKind == "object" then
 		return "object"
-	elseif sourceKind == "npc" then
-		return (gathering or countedSources["kill" .. guid]) and "gather" or "kill"
+	elseif sourceKind ~= "npc" then
+		return nil
+	elseif recentCast == "pickpocket" then
+		return "pickpocket"
 	end
-	return nil
+	return (recentCast == "gather" or countedSources["kill" .. guid]) and "gather" or "kill"
 end
 
 local function recordFishing(pe, bySource)
-	local guid, itemIDs = next(bySource)
+	local guid, loot = next(bySource)
 	local mapID = pe:GetPlayerPlace().mapID
 	if guid and mapID and countOnce("fishing", guid) then
-		pe:RecordLootSighting({ kind = "fishing", id = mapID, itemIDs = itemIDs })
+		pe:RecordLootSighting({ kind = "fishing", id = mapID, loot = loot })
 	end
+end
+
+-- What a source is called: a creature's name from its unit, a node's from the gathering cast.
+local function nameOfSource(kind, guid, recentCast)
+	if kind == "object" then
+		return recentCast == "gather" and lastCast.target or nil
+	end
+	return nameOfCreature(guid)
 end
 
 local function recordLootWindow(pe)
@@ -117,28 +153,55 @@ local function recordLootWindow(pe)
 		recordFishing(pe, bySource)
 		return
 	end
-	local gathering = (pe:Now() - lastGatherAt) <= GATHER_WINDOW_SEC
-	for guid, itemIDs in pairs(bySource) do
-		local kind = lootKind(guid, gathering)
+	local recentCast = recentCastKind(pe)
+	for guid, loot in pairs(bySource) do
+		local kind = lootKind(guid, recentCast)
 		if kind and countOnce(kind, guid) then
 			local _, id = SourceLogic.SourceOfGUID(guid)
-			pe:RecordLootSighting({ kind = kind, id = id, name = kind ~= "object" and nameOfCreature(guid) or nil, itemIDs = itemIDs })
+			pe:RecordLootSighting({ kind = kind, id = id, name = nameOfSource(kind, guid, recentCast), loot = loot })
 		end
 	end
 end
 
-local frame = CreateFrame("Frame")
--- pcall: an event name the client does not know raises an error. LOOT_READY comes before auto-loot
--- empties the window; LOOT_OPENED stands in where it is missing.
-for _, event in ipairs({ "LOOT_READY", "LOOT_OPENED", "UNIT_SPELLCAST_SUCCEEDED" }) do
-	pcall(frame.RegisterEvent, frame, event)
+-- UNIT_SPELLCAST_SENT names the cast's target (unit, target, castGUID, spellID); SUCCEEDED does not
+-- (unit, castGUID, spellID).
+local function onCastSent(unit, target)
+	if unit == "player" then
+		-- Secret in instances on retail, and a secret may not even be compared: check that first.
+		sentTarget = not Tradewright:IsSecret(target) and type(target) == "string" and target ~= "" and target or nil
+	end
 end
-frame:SetScript("OnEvent", function(_, event, unit, _, spellID)
-	if event == "UNIT_SPELLCAST_SUCCEEDED" then
-		if unit == "player" and isGatherSpell(spellID) then
-			lastGatherAt = Tradewright:Now()
-		end
-	elseif Tradewright.db and GetNumLootItems and GetLootSourceInfo then
+
+local function onCastSucceeded(unit, _, spellID)
+	local kind = unit == "player" and castKind(spellID)
+	if kind then
+		lastCast.kind, lastCast.at, lastCast.target = kind, Tradewright:Now(), sentTarget
+	end
+end
+
+local function onLootWindow()
+	if Tradewright.db and GetNumLootItems and GetLootSourceInfo then
 		recordLootWindow(Tradewright)
 	end
+end
+
+-- A cast belongs to the one loot window that follows it: a corpse looted right after its pocket
+-- was picked, or a chest opened right after a vein, is loot of its own.
+local function onLootClosed()
+	lastCast.kind, lastCast.target = nil, nil
+end
+
+-- LOOT_READY comes before auto-loot empties the window; LOOT_OPENED stands in where it is missing.
+local HANDLERS = {
+	LOOT_READY = onLootWindow, LOOT_OPENED = onLootWindow, LOOT_CLOSED = onLootClosed,
+	UNIT_SPELLCAST_SENT = onCastSent, UNIT_SPELLCAST_SUCCEEDED = onCastSucceeded,
+}
+
+local frame = CreateFrame("Frame")
+frame:SetScript("OnEvent", function(_, event, ...)
+	HANDLERS[event](...)
 end)
+-- pcall: an event name the client does not know raises an error.
+for event in pairs(HANDLERS) do
+	pcall(frame.RegisterEvent, frame, event)
+end

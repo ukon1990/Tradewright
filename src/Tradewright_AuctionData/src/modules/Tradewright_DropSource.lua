@@ -2,22 +2,32 @@ local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- Where a material has been looted, for the tooltip of a shopping row and the way there. The
--- sightings come from the sightings store (Tradewright_Sources.lua): creatures killed or skinned,
--- nodes and chests opened, waters fished.
+-- sightings come from the sightings store (Tradewright_Sources.lua): creatures killed, skinned or
+-- pickpocketed, nodes and chests opened, waters fished.
 
-local SOURCE_LABEL = { kill = L["Drops from"], gather = L["Gathered from"], object = L["Found in"], fishing = L["Fished in"] }
+local SOURCE_LABEL = {
+	kill = L["Drops from"], gather = L["Gathered from"], pickpocket = L["Pickpocketed from"],
+	object = L["Found in"], fishing = L["Fished in"],
+}
 -- A tooltip names the likeliest sources only.
 local MAX_TOOLTIP_SOURCES = 3
 
--- What to call a source. Nodes and chests have no name in the loot window, so the zone stands in.
-local function sourceName(pe, source)
+--- What to call a loot source (`{ kind, id, name, places }`, as GetDropSources or
+--- DescribeLootSource give it). Fishing is named by its water's map; a node or chest looted before
+--- node names were kept has none, so its zone stands in.
+function Tradewright:LootSourceName(source)
 	if source.kind == "fishing" then
-		return pe:GetMapName(source.id) or L["unknown waters"]
-	elseif source.kind == "object" then
-		local zone = source.places[1] and pe:GetMapName(source.places[1][1])
+		return self:GetMapName(source.id) or L["unknown waters"]
+	elseif source.kind == "object" and not source.name then
+		local zone = source.places[1] and self:GetMapName(source.places[1][1])
 		return zone and (string.format(L["a node or chest in %s"], zone)) or L["a node or chest"]
 	end
 	return source.name or L["an unknown creature"]
+end
+
+--- How often a drop source held the item: "3 of 12 loots". `source` as GetDropSources gives it.
+function Tradewright:FormatDropCount(source)
+	return string.format(L["%d of %d loots"], source.held, source.opened)
 end
 
 --- Adds where `itemID` has been looted to tooltip lines, the likeliest sources first:
@@ -26,7 +36,7 @@ function Tradewright:AppendDropSourceLines(lines, itemID)
 	local placeKnown = false
 	for index, source in ipairs(self:GetDropSources(itemID)) do
 		if index <= MAX_TOOLTIP_SOURCES then
-			lines[#lines + 1] = { SOURCE_LABEL[source.kind], string.format(L["%s (%d of %d loots)"], sourceName(self, source), source.held, source.opened) }
+			lines[#lines + 1] = { SOURCE_LABEL[source.kind], self:LootSourceName(source) .. " (" .. self:FormatDropCount(source) .. ")" }
 		end
 		placeKnown = placeKnown or source.places[1] ~= nil
 	end
@@ -38,7 +48,7 @@ local function dropPlaces(pe, itemID)
 	local places = {}
 	for _, source in ipairs(pe:GetDropSources(itemID)) do
 		for _, place in ipairs(source.places) do
-			places[#places + 1] = { name = sourceName(pe, source), zone = pe:GetMapName(place[1]), mapID = place[1], x = place[2], y = place[3] }
+			places[#places + 1] = { name = pe:LootSourceName(source), zone = pe:GetMapName(place[1]), mapID = place[1], x = place[2], y = place[3] }
 		end
 	end
 	return places

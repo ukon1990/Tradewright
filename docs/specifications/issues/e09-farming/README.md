@@ -41,6 +41,6 @@ In-game on Forever: Farming → Start farm → loot for a few minutes → Stop a
 
 ## Out of scope
 
-- Where items drop, node positions, routes on the map
+- Where items drop, node positions, routes on the map (now E22, from the player's own loot)
 - Instance lockout counters (candidate: the caps differ by client and none is sourced for Forever)
 - Sharing or importing other players' farms

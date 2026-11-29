@@ -161,6 +161,29 @@ function FarmLogic.SummarizeFarm(farm, priceFn, opts)
 	return out
 end
 
+--- The usual length of one run: the middle of the runs' active seconds, 0 without runs.
+function FarmLogic.UsualRunSeconds(runs)
+	local lengths = {}
+	for _, run in ipairs(runs or {}) do
+		lengths[#lengths + 1] = number(run.activeSeconds)
+	end
+	if not lengths[1] then
+		return 0
+	end
+	table.sort(lengths)
+	local middle = math.floor((#lengths + 1) / 2)
+	return #lengths % 2 == 1 and lengths[middle] or (lengths[middle] + lengths[middle + 1]) / 2
+end
+
+--- Active seconds of every run of `farms` (`{ [name] = { runs } }`) that ended at or after `since`.
+function FarmLogic.SecondsFarmedSince(farms, since)
+	local seconds = 0
+	for _, farm in pairs(farms or {}) do
+		seconds = seconds + combineRuns(farm, since).activeSeconds
+	end
+	return seconds
+end
+
 --- For each item ever looted in a saved farm, the farm with the highest units an hour:
 --- `{ [itemID] = { farm = name, perHour = units } }`. `farms` is `{ [name] = { runs = { … } } }`.
 function FarmLogic.BuildLootIndex(farms)

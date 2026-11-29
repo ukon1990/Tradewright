@@ -3,6 +3,8 @@ local _, Tradewright = ...
 -- Farm runs: while a run is active, the player's own loot, looted coin and vendor sales are
 -- recorded. This only listens to what the player does; it never moves, loots or sells for them.
 -- The run lives in `ledger.farm.current` so it survives a reload; saved runs go to `ledger.farm.farms`.
+-- A run also keeps which mobs and nodes it looted (by source key) and, outdoors, where: its route.
+-- Their names and places stay in the sightings store (Tradewright_Sources.lua).
 
 local IncomeLogic = Tradewright.IncomeLogic
 local COIN_WINDOW = 1
@@ -153,6 +155,7 @@ function Tradewright:StopFarmRun(name)
 	farm.runs[#farm.runs + 1] = {
 		items = run.items, coin = run.coin, vendorSold = run.vendorSold,
 		activeSeconds = summary.activeSeconds, endedAt = run.endedAt, valueWhenSaved = summary.total,
+		sources = run.sources, spots = run.spots, instance = run.instance,
 	}
 	store.farms[run.name] = farm
 	store.current = nil
@@ -169,6 +172,39 @@ function Tradewright:DiscardFarmRun()
 	end
 end
 
+-- The runs of a farm that ended at or after `since`, all of them when nil.
+local function runsSince(farm, since)
+	local runs = {}
+	for _, run in ipairs(farm.runs or {}) do
+		if not since or (tonumber(run.endedAt) or 0) >= since then
+			runs[#runs + 1] = run
+		end
+	end
+	return runs
+end
+
+-- What a saved farm's runs since `since` (all when nil) tell about its route: `route`
+-- (RouteLogic.FarmRoute), `instance` (the dungeon of its last run there), `usualRunSeconds`,
+-- `sourceSeconds` (the time of the runs that kept their sources; runs saved before sources were
+-- kept count none) and `targetsPerHour`, mobs and nodes looted an hour of that time.
+local function addRouteFacts(pe, row, farm, since)
+	local runs, sourceSeconds = runsSince(farm, since), 0
+	for _, run in ipairs(runs) do
+		row.instance = run.instance or row.instance
+		sourceSeconds = sourceSeconds + (run.sources and tonumber(run.activeSeconds) or 0)
+	end
+	row.route = pe.RouteLogic.FarmRoute(runs)
+	row.usualRunSeconds = pe.FarmLogic.UsualRunSeconds(runs)
+	row.sourceSeconds = sourceSeconds
+	row.targetsPerHour = sourceSeconds > 0 and pe.RouteLogic.TargetsLooted(row.route.sources) / sourceSeconds * 3600 or 0
+end
+
+--- Time spent farming over all saved farms in the last `days` days, pauses not counted.
+function Tradewright:GetSecondsFarmed(days)
+	local store = farmStore(self)
+	return self.FarmLogic.SecondsFarmedSince(store and store.farms, time() - days * 86400)
+end
+
 --- Saved farms as table rows, each with its summary at today's prices (see FarmLogic.SummarizeFarm).
 --- With `days` only runs from the last that many days count, and farms without one are left out.
 function Tradewright:GetFarmRows(days)
@@ -181,6 +217,7 @@ function Tradewright:GetFarmRows(days)
 		end, opts)
 		if row.runs > 0 then
 			row.name, row.zone, row._rowIdentity = name, farm.zone or "", name
+			addRouteFacts(self, row, farm, opts.since)
 			rows[#rows + 1] = row
 		end
 	end
@@ -198,6 +235,33 @@ function Tradewright:DeleteFarm(name)
 	local store = farmStore(self)
 	if store then
 		store.farms[name] = nil
+	end
+end
+
+-- The dungeon or raid the player is in, by name; nil outdoors (battlegrounds and arenas too).
+local function instanceName()
+	if not (IsInInstance and GetInstanceInfo) then
+		return nil
+	end
+	local inInstance, kind = IsInInstance()
+	return inInstance and (kind == "party" or kind == "raid") and (GetInstanceInfo()) or nil
+end
+
+--- A loot the sightings store just recorded (Tradewright:RecordLootSighting): the run in progress
+--- counts it for its source and, outdoors, keeps the spot (RouteLogic.AddRunSpot). In a dungeon the
+--- run notes the dungeon and keeps no spots there.
+function Tradewright:NoteFarmLoot(sourceKey, place)
+	local run = activeRun(self)
+	if not run then
+		return
+	end
+	run.sources = run.sources or {}
+	run.sources[sourceKey] = (run.sources[sourceKey] or 0) + 1
+	local instance = instanceName()
+	run.instance = run.instance or instance
+	if not instance then
+		run.spots = run.spots or {}
+		self.RouteLogic.AddRunSpot(run.spots, place, sourceKey)
 	end
 end
 

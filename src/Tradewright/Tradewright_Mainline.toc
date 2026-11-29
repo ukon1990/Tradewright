@@ -23,6 +23,8 @@ src\util\Tradewright_MaterialLogic.lua
 src\util\Tradewright_ReagentStashLogic.lua
 src\util\Tradewright_VendorLogic.lua
 src\util\Tradewright_SourceLogic.lua
+src\util\Tradewright_DensityLogic.lua
+src\util\Tradewright_SourceShipping.lua
 src\util\Tradewright_SalvageLogic.lua
 src\util\Tradewright_SalvageCheckLogic.lua
 src\util\Tradewright_SalvageLogLogic.lua
@@ -32,6 +34,9 @@ src\util\Tradewright_EnchantLogic.lua
 src\util\Tradewright_SkillUpLogic.lua
 src\util\Tradewright_LevelingRouteLogic.lua
 src\util\Tradewright_FarmLogic.lua
+src\util\Tradewright_RouteLogic.lua
+src\util\Tradewright_RouteBrowseLogic.lua
+src\util\Tradewright_MapTileLogic.lua
 src\util\Tradewright_WeekdayPattern.lua
 src\util\Tradewright_TooltipLogic.lua
 src\util\Tradewright_FilterLogic.lua
@@ -58,8 +63,10 @@ src\data\Tradewright_SourceData.lua
 src\data\Tradewright_SalvageData.lua
 src\data\Tradewright_EnchantScrollData.lua
 src\data\Tradewright_NoDisenchantData.lua
+src\data\Tradewright_MinimapTileData.lua
 src\modules\Tradewright_Sources.lua
 src\modules\Tradewright_LootSightings.lua
+src\modules\Tradewright_MobDensity.lua
 src\modules\Tradewright_SalvageSightings.lua
 src\modules\Tradewright_VersionNotice.lua
 src\core\Tradewright_Events.lua

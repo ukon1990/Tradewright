@@ -134,15 +134,36 @@ PROTECTED ITEMS
 		body = [=[A FARM
 • Press Start farm on the Farming tab, or type /twfarm start. Loot for a while, then press Stop and save.
 • The farm window shows the gold an hour so far. It pauses when you stand still; Settings, Farming sets after how long.
-• A farm records what you looted, not a route. Start this farm adds a new run to a saved farm.
+• A farm records what you looted and, outdoors, where: its route. In a dungeon it keeps time and loot, no spots.
+• Start this farm adds a new run to a saved farm; Start and follow route also points the way along its spots.
 
 MY FARMS
 • Then is the gold an hour at the prices of that day, Now at today's prices.
 • Worth is the usual price after the auction cut for items known to sell, and the vendor price for the rest.
+• Route shows the spots your runs kept, Instance for dungeon runs, None for runs saved before routes were kept.
 
 WHAT TO FARM
 • Trade goods ranked by Traded a day: usual price times estimated sales. It is a ranking, not income.
-• An item needs full scans on 5 different days. Early estimates lists the rest from fewer scans.]=],
+• An item needs full scans on 5 different days. Early estimates lists the rest from fewer scans.
+
+ROUTES
+• Type an item you have looted, or Ctrl-click it in the game's bags or a chat link: one route per zone through its mobs and nodes.
+• In the Tradewright bag window Ctrl-click selects items, so type the name there.
+• Worth a loot counts every drop that sells and the coin. Skinning, mining and herbs count only if this character has the profession.
+• Only loots you opened count, never kills: a group member's loot is not seen. With few loots seen a route reads Few loots.
+• Mobs on the way adds the mobs of a zone to a node route, and the nodes to a mob route.
+• Follow route points the waypoint arrow at the nearest spot, then the next one each time you loot there or come close. Nothing is drawn on the map.
+• Gold an hour shows once a saved farm ran through the same mobs and nodes in that zone.
+• Not sure what to farm? Items lists everything you looted, by what its best mob or node is worth a loot.
+• Mobs and nodes lists everything you looted from, by worth a loot, with what each gives most.
+• Search finds items by name; in Mobs and nodes it also finds a mob or node by the name of something it drops.
+• Both start in the zone you are in; Zone: all zones shows everything. Counts for me hides what this character cannot gather.
+• The side pane maps where the picked mob or node was looted, in any zone. Hover a spot for its coordinates, click it for the waypoint.
+• The map bar says how far you are from the nearest spot; Me fits you into the map too, to see the way there.
+• Density is the most of a mob you have seen together, and the most different ones seen within 10 minutes (nameplates on). It is not a spawn count.
+• Mobs you only passed show as Seen only.
+• On the map, filled dots are where you looted, rings where a mob came into view: about there, within your nameplate range.
+• Dungeons you run show in the zone filter: mobs seen and looted a run, and what a run of them is worth.]=],
 	},
 	{
 		id = "prices",

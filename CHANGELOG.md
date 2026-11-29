@@ -12,6 +12,14 @@
 - Bags: Items no longer jump around in the bag window while the auction house is being scanned.
 - Themes: Dropdowns, prices in lists and tooltip lines are now readable with the Parchment and Light themes.
 - Milling and prospecting: The recipe panel now lists every herb or ore with its profit and what one mill gives. Click one to put it in the Reagents slot.
+- Loot record: Every item that sells now counts in your loot record, with how many dropped and the coin. Pick Pocket loot shows apart from drops, and nodes show by name.
+- Routes: A new Routes view in the Farming tab suggests a route per zone for an item you looted, valuing each mob or node by all it drops.
+- Routes: You can follow a route with the waypoint arrow, and Ctrl-click an item in your bags to see its routes.
+- Routes: You can browse every item and every mob or node you looted, by what one loot is worth, to find something to farm.
+- Routes: The side pane shows a map of where the picked mob or node was looted, in any zone.
+- Routes: Mobs show how many you have seen together, and dungeons how many you meet and loot a run.
+- Routes: Mobs you pass without killing now show where you saw them and how many, so you can judge a place before farming it.
+- Farms: Saved farms now keep their route, show time farmed over 7 and 30 days, and can be started again following that route.
 
 ## 1.0.6
 

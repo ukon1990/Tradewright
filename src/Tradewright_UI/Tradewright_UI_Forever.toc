@@ -63,6 +63,11 @@ src\ui\Tradewright_TabOrder.lua
 src\ui\Tradewright_VendorBuyWindow.lua
 src\ui\Tradewright_FarmWindow.lua
 src\ui\Tradewright_FarmTargets.lua
+src\ui\Tradewright_RouteFollow.lua
+src\ui\Tradewright_PlaceMap.lua
+src\ui\Tradewright_FarmRouteData.lua
+src\ui\Tradewright_FarmRouteBrowse.lua
+src\ui\Tradewright_FarmRoutes.lua
 src\ui\Tradewright_FarmingTab.lua
 src\ui\Tradewright_SalvageTiles.lua
 src\ui\Tradewright_SalvageViews.lua
