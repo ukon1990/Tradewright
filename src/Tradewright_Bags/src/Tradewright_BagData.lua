@@ -25,14 +25,16 @@ local function cachedQualityAndName(pe, itemID)
 	return desc.quality, desc.name ~= "" and desc.name or nil
 end
 
--- Quality and name: from the live slot when it gave them, else from the item cache, else as last read.
+-- Quality and name: from the live slot when it gave them, else as last read, else from the item
+-- cache. The cache describes the base item: gear upgraded to a better quality, or with a suffix
+-- in its name, would sort somewhere else while the slot's data is gone.
 local function qualityAndName(pe, itemID, info)
-	local quality, name = info.quality, pe.BagLogic.LinkName(info.link)
+	local quality = info.quality or lastQuality[itemID]
+	local name = pe.BagLogic.LinkName(info.link) or lastName[itemID]
 	if not quality or not name then
 		local cachedQuality, cachedName = cachedQualityAndName(pe, itemID)
 		quality, name = quality or cachedQuality, name or cachedName
 	end
-	quality, name = quality or lastQuality[itemID], name or lastName[itemID]
 	lastQuality[itemID], lastName[itemID], described[itemID] = quality, name, true
 	return quality or 1, name or pe:GetItemDisplayName(itemID)
 end

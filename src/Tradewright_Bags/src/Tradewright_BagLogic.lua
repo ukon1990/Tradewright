@@ -59,9 +59,10 @@ function BagLogic.LinkName(link)
 	return name ~= "" and name or nil
 end
 
--- Best quality first, then name, then the larger stack; bag and slot keep the order stable.
+-- Best quality first, then name, then the larger stack; item ID, bag and slot keep the order
+-- stable (saved tabs have no slots, and different items can share a name).
 local function sortKeys(item)
-	return { -(item.quality or 1), item.name or "", -(item.count or 1), (item.bag or 0) * 1000 + (item.slot or 0) }
+	return { -(item.quality or 1), item.name or "", -(item.count or 1), item.itemID or 0, (item.bag or 0) * 1000 + (item.slot or 0) }
 end
 
 local function itemBefore(a, b)

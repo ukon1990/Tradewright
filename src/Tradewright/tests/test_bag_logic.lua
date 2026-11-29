@@ -59,6 +59,11 @@ check("Groups: best quality first", trade[1].name == "Arcanite Bar")
 check("Groups: then by name", trade[2].name == "Dreamfoil" and trade[3].name == "Runecloth")
 check("Groups: then larger stack", trade[3].count == 20 and trade[4].count == 5)
 check("Groups: empty input", #BL.GroupItems({}) == 0)
+-- Saved tabs have no slots: two items with the same name and count must keep one order.
+local sameName = function(first, second)
+	return BL.GroupItems({ { itemID = first, name = "Ore", classID = 7, quality = 1 }, { itemID = second, name = "Ore", classID = 7, quality = 1 } })[1].items
+end
+check("Groups: same name sorts by item ID either way in", sameName(9, 3)[1].itemID == 3 and sameName(3, 9)[1].itemID == 3)
 
 -- Layout
 local opts = { columns = 3, slot = 36, gap = 4, heading = 18, headingGap = 4, groupGap = 8 }
