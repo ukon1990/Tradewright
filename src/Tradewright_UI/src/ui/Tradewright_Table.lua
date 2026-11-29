@@ -267,6 +267,9 @@ function TableMixin:AcquireRow(index)
 	row:SetScript("OnClick", function(frame, buttonName)
 		if type(self.onRowClick) == "function" then
 			self.onRowClick(frame, frame.rowData, buttonName, self)
+			-- A click handler may record the selection that isRowSelected reads after it called
+			-- SetSelectedRow; painting again here shows the row just clicked either way.
+			self:RefreshSelection()
 		end
 	end)
 
@@ -298,6 +301,11 @@ end
 
 function TableMixin:SetSelectedRow(rowData)
 	self.selectedRowData = rowData
+	self:RefreshSelection()
+end
+
+--- Paints the selected look on the rows shown, from IsRowSelected.
+function TableMixin:RefreshSelection()
 	for _, row in ipairs(self.rowPool) do
 		if row:IsShown() then
 			row.selectedFill:SetShown(self:IsRowSelected(row.rowData))

@@ -58,6 +58,25 @@ local single = setmetatable({ displayRows = { 1, 2 }, maxRows = 10 }, { __index 
 single:ApplyPage()
 check("Page: one page keeps every row", #single.displayRows == 2 and single.pageCount == 1)
 
+-- Selection: a page that records its selection after SetSelectedRow still shows the row clicked
+do
+	local function fakeRow(rowData)
+		local row = { rowData = rowData, IsShown = function() return true end }
+		row.selectedFill = { SetShown = function(_, shown) row.lit = shown end }
+		return row
+	end
+	local picked
+	local widget = setmetatable({ rowPool = { fakeRow("a"), fakeRow("b") } }, { __index = TableMixin })
+	widget.isRowSelected = function(rowData) return rowData == picked end
+	picked = "a"
+	widget:SetSelectedRow("a")
+	widget:SetSelectedRow("b") -- the page's click handler, before it records the new pick
+	picked = "b"
+	check("Selection: painted from the old pick until repainted", widget.rowPool[1].lit and not widget.rowPool[2].lit)
+	widget:RefreshSelection() -- what a row click does after the page's handler
+	check("Selection: the row clicked after the repaint", widget.rowPool[2].lit and not widget.rowPool[1].lit)
+end
+
 if failed > 0 then
 	print(failed .. " table row check(s) failed")
 	os.exit(1)

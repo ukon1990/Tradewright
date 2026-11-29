@@ -113,8 +113,9 @@ local function buildTable(pe, panel)
 			if not row or pe:HandleItemRowModifiedClick(row.itemID) then
 				return
 			end
-			tableWidget:SetSelectedRow(row)
+			-- The side pane records the selection that the table's highlight reads, so it goes first.
 			showDetail(pe, panel, row)
+			tableWidget:SetSelectedRow(row)
 			if button == "RightButton" and pe:IsAuctionHouseFrameOpen() then
 				pe:OpenItemInAuctionHouse(row.itemID)
 			end
