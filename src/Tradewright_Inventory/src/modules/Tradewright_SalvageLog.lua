@@ -31,8 +31,13 @@ function Tradewright:RecordSalvageLogEntry(action, outcome)
 	-- Tradewright_AuctionData may be switched off: then no scan is known and a later one reprices.
 	SalvageLogLogic.Price(entry, priceOf, self.GetLastFullAuctionScanAt and self:GetLastFullAuctionScanAt() or nil)
 	SalvageLogLogic.Add(savedLog(self), entry, entry.t)
+	-- The tab reads every character's holdings: while destroys follow one another, redraw it once.
 	if self.SalvageTab and self.ui and self.ui.salvagePanel and self.ui.salvagePanel:IsVisible() then
-		self.SalvageTab:Refresh()
+		self:RunWhenQuiet("salvageTab", 1, 5, function()
+			if self.ui.salvagePanel:IsVisible() then
+				self.SalvageTab:Refresh()
+			end
+		end)
 	end
 end
 

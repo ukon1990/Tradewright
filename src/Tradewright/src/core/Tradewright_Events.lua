@@ -106,15 +106,26 @@ local function onTradeSkillShow(self)
 	callOptional(self, "RecordExternalFrameInteraction", "ProfessionsFrame", "trade_skill_show")
 end
 
+-- The list and cast events come several times per craft or mill, every cast of a long run: the
+-- panel (a full cost and profit pass) is redrawn once they stop, or every few seconds meanwhile.
+local PROFESSION_PANEL_QUIET_SEC = 0.4
+local PROFESSION_PANEL_MAX_WAIT_SEC = 3
+
+local function refreshProfessionPanelWhenQuiet(self, layeringReason)
+	self:RunWhenQuiet("professionPanel", PROFESSION_PANEL_QUIET_SEC, PROFESSION_PANEL_MAX_WAIT_SEC, function()
+		refreshProfessionPanel(self, layeringReason)
+	end)
+end
+
 local function onTradeSkillListUpdate(self)
 	self:TryScanCurrentProfession()
 	self:RememberOpenProfessionSkillLineID()
 	callOptional(self, "StoreOpenProfessionIfNew")
-	refreshProfessionPanel(self, "trade_skill_list_update")
+	refreshProfessionPanelWhenQuiet(self, "trade_skill_list_update")
 end
 
 local function onTradeSkillCastStopped(self)
-	refreshProfessionPanel(self, "trade_skill_cast_stopped")
+	refreshProfessionPanelWhenQuiet(self, "trade_skill_cast_stopped")
 end
 
 local function onTradeSkillClose(self)
@@ -135,8 +146,9 @@ local function onBagUpdateDelayed(self)
 	self:ScheduleLiveInventoryRefresh()
 	callOptional(self, "ClearSettledAuctionCartPurchaseCredits")
 	callOptional(self, "OnAuctionBagUpdate")
+	-- Buying one auction after another changes the bags each time: redraw the panel once they settle.
 	if self.RefreshAuctionHousePanel and self.IsAuctionHouseFrameOpen and self:IsAuctionHouseFrameOpen() then
-		self:RefreshAuctionHousePanel()
+		self:RunWhenQuiet("auctionPanelBags", 0.3, 2, function() self:RefreshAuctionHousePanel() end)
 	end
 	if self.RefreshMailPanel and _G.MailFrame and MailFrame:IsShown() then
 		self:RefreshMailPanel()

@@ -97,3 +97,27 @@ function Tradewright:ForEachBagSlot(bagIDs, fn)
 	end
 	return false
 end
+
+-- Work waiting for things to go quiet, by key: `{ firstAt, timer, fn }`.
+local quietWaits = {}
+
+--- Runs `fn` once the calls stop: each call with the same `key` pushes it back `quietSec`, but it
+--- runs no later than `maxWaitSec` after the first call it is waiting on. For refreshes that events
+--- set off in a steady stream, such as a mill or a buy every second, where a plain debounce (which
+--- only waits for a gap shorter than the stream's) would still run the whole refresh each time.
+--- The latest `fn` is the one that runs.
+function Tradewright:RunWhenQuiet(key, quietSec, maxWaitSec, fn)
+	local now, wait = GetTime(), quietWaits[key]
+	if wait then
+		wait.timer:Cancel()
+	else
+		wait = { firstAt = now }
+		quietWaits[key] = wait
+	end
+	wait.fn = fn
+	local delay = math.max(0, math.min(quietSec, wait.firstAt + maxWaitSec - now))
+	wait.timer = C_Timer.NewTimer(delay, function()
+		quietWaits[key] = nil
+		wait.fn()
+	end)
+end

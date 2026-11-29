@@ -8,7 +8,6 @@ function Tradewright:GetState()
 		queue = {},
 		pendingScan = false,
 		copyFrame = nil,
-		liveInvTimer = nil,
 		liveProfessionTimer = nil,
 		liveFingerprintTimer = nil,
 		liveProfessionMergeJob = nil,

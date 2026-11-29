@@ -3,7 +3,10 @@ local _, Tradewright = ...
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- Debounce rapid fires (BAG_UPDATE_DELAYED, etc.). Profession UI list churn uses TRADE_SKILL_LIST_UPDATE
 -- very frequently; we do not run a full merge on that event (only refresh remembered skill line id).
-local LIVE_INV_DEBOUNCE_SEC = 0.45
+-- The inventory refresh redraws the dashboard, crafts and panels: while bags keep changing (milling,
+-- crafting, buying one auction after another) it waits for a quiet moment, at most LIVE_INV_MAX_WAIT_SEC.
+local LIVE_INV_QUIET_SEC = 1.5
+local LIVE_INV_MAX_WAIT_SEC = 8
 local LIVE_PROFESSION_DEBOUNCE_SEC = 0.5
 local LIVE_RECIPE_CHUNK_SIZE = 40
 -- Sync-collect up to this many new recipes on the close/merge frame; larger sets are chunked.
@@ -39,17 +42,11 @@ function Tradewright:ScheduleLiveInventoryRefresh()
 		return
 	end
 
-	local state = self:GetState()
-	if state.liveInvTimer then
-		state.liveInvTimer:Cancel()
-	end
-
-	self:DebugLog("LIVE", "ScheduleLiveInventoryRefresh (debounce timer)", {
-		string.format("delaySec=%.2f", LIVE_INV_DEBOUNCE_SEC),
+	self:DebugLog("LIVE", "ScheduleLiveInventoryRefresh (waits for quiet)", {
+		string.format("quietSec=%.2f maxWaitSec=%d", LIVE_INV_QUIET_SEC, LIVE_INV_MAX_WAIT_SEC),
 	})
 
-	state.liveInvTimer = C_Timer.NewTimer(LIVE_INV_DEBOUNCE_SEC, function()
-		state.liveInvTimer = nil
+	self:RunWhenQuiet("liveInventory", LIVE_INV_QUIET_SEC, LIVE_INV_MAX_WAIT_SEC, function()
 		if self:LiveUpdatesBlocked() then
 			self:DebugLog("LIVE", "live inventory timer aborted (scan started)", {})
 			return

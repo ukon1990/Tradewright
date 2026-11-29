@@ -7,6 +7,7 @@
 - Destroying: A new History view shows what you disenchanted, prospected or milled and the profit each made, per destroy or per item.
 - Disenchanting: A Disenchant window disenchants the items you pick one press at a time, with a key you can bind. Open it with /tw destroy.
 - Keybinds: Every Tradewright key now has its place in Settings, and one key can post, buy or disenchant, whichever fits.
+- Smoother play: The game no longer stutters while you mill, craft or buy many auctions in a row.
 - Destroying: The History side pane lists what your destroys gave, per mill and per herb, with how often each material came.
 - Themes: Dropdowns, prices in lists and tooltip lines are now readable with the Parchment and Light themes.
 
