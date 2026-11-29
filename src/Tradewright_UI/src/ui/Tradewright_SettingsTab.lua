@@ -99,6 +99,25 @@ local function appearanceSection(pe)
 	} }
 end
 
+-- Every Tradewright key in one place. They are the game's own key bindings, so the game's Key
+-- Bindings window shows the same keys. The CLICK ones press a button by its frame name.
+local function keybindsSection()
+	return { title = L["Keybinds"], items = {
+		{ kind = "note",
+			text = L["Click a key box, then press the key; right-click clears it. A key does one thing: bind the one key, or the ones below."] },
+		{ kind = "key", label = L["One key for all"], binding = "CLICK TradewrightActionButton:LeftButton" },
+		{ kind = "note",
+			text = L["At the auction house: posts from the sell frame or a post list, buys on the buy page. Elsewhere: disenchants the next item."] },
+		{ kind = "key", label = L["Post key"], binding = "TRADEWRIGHT_POST_AUCTION" },
+		{ kind = "note", text = L["Posts the item in the sell frame, or the next one while posting a list. In a macro: /tw post"] },
+		{ kind = "key", label = L["Buy key"], binding = "TRADEWRIGHT_BUY_AUCTION" },
+		{ kind = "note", text = L["Buys one auction per press at the row you clicked, never above the max under the auction house. In a macro: /tw buy"] },
+		{ kind = "key", label = L["Disenchant key"], binding = "CLICK TradewrightSalvageButton:LeftButton" },
+		{ kind = "note", text = L["Disenchants the next item while the Disenchant window is open (/tw destroy)."] },
+		{ kind = "key", label = L["Fold or unfold the Tradewright panel"], binding = "TRADEWRIGHT_TOGGLE_PANEL_DOCK" },
+	} }
+end
+
 local function farmingSection()
 	return { title = L["Farming"], items = {
 		{ kind = "check", label = L["Show the farm window when a farm starts"], path = "farm.showWindow", default = true },
@@ -142,10 +161,6 @@ local function auctionHouseSection(pe)
 			options = choices({ 0.1, 0.25, 0.5, 0.75 }, L["%d%% up the listings"], 100), onChange = refreshAuctionPanel },
 		{ kind = "note", text = L["Counted over the listings above the cheapest one. Higher: a cheap group must hold more of them to count as the market."] },
 		{ kind = "check", label = L["Post all I have of an item, not one"], path = "auction.postFullQuantity", default = true },
-		{ kind = "key", label = L["Post key"], binding = "TRADEWRIGHT_POST_AUCTION" },
-		{ kind = "note", text = L["Posts the item in the sell frame, or the next one while posting a list. Right-click the key to clear it. In a macro: /tw post"] },
-		{ kind = "key", label = L["Buy key"], binding = "TRADEWRIGHT_BUY_AUCTION" },
-		{ kind = "note", text = L["Buys one auction per press at the row you clicked, never above the max under the auction house. In a macro: /tw buy"] },
 		{ kind = "check", label = L["Count the lost deposit when cancelling undercut auctions"], path = "auction.repostIncludeDeposit",
 			default = true },
 		{ kind = "check", label = L["Show prices and what you own on item tooltips (hold Shift for more)"], path = "auction.tooltipEnabled",
@@ -339,7 +354,9 @@ end
 -- A section or item with `visible(pe)` is hidden when it returns false; empty sections and categories hide too.
 local function buildCategories(pe)
 	return {
-		{ key = "general", label = L["General"], sections = { generalSection(pe), appearanceSection(pe), farmingSection(), troubleshootingSection() } },
+		{ key = "general", label = L["General"], sections = {
+			generalSection(pe), keybindsSection(), appearanceSection(pe), farmingSection(), troubleshootingSection(),
+		} },
 		{ key = "prices", label = L["Prices"], sections = { auctionHouseSection(pe), feesSection(), goldSection() } },
 		{ key = "opportunities", label = L["Opportunities"], sections = { opportunitiesSection() } },
 		{ key = "crafting", label = L["Crafting"], sections = { craftsSection(), professionScanSection(), craftingOrdersSection() } },

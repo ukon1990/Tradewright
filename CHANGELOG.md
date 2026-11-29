@@ -6,6 +6,7 @@
 - Restock: Your bank character can mail a character back up to the amount it keeps.
 - Destroying: A new History view shows what you disenchanted, prospected or milled and the profit each made, per destroy or per item.
 - Disenchanting: A Disenchant window disenchants the items you pick one press at a time, with a key you can bind. Open it with /tw destroy.
+- Keybinds: Every Tradewright key now has its place in Settings, and one key can post, buy or disenchant, whichever fits.
 - Destroying: The History side pane lists what your destroys gave, per mill and per herb, with how often each material came.
 
 ## 1.0.6

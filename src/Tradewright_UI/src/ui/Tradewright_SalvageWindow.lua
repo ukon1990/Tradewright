@@ -280,8 +280,20 @@ function Tradewright:RefreshSalvageWindow()
 	showList(self, f, rows)
 	local key = GetBindingKey(KEY_BINDING)
 	f.keyHint:SetText(key and string.format(L["Or press %s · one press, one disenchant"], GetBindingText(key))
-		or L["Bind a key to it in the game's Key Bindings, under Tradewright."])
+		or L["Bind a key to it in Settings, Keybinds."])
 	f.session:SetText(sessionText(self))
+end
+
+--- The macro that disenchants the next item, for the one key (Tradewright_ActionKey.lua); nil when
+--- a press now could fail. Only while the window is shown: its events keep the cast state.
+function Tradewright:GetSalvageMacroText()
+	local f = self._salvageWindow
+	if not (f and f:IsShown()) then
+		return nil
+	end
+	local _, nextRow = buttonState(self, currentRows(self))
+	local name = nextRow and spellName()
+	return name and SalvageQueueLogic.MacroText(name, nextRow.bag, nextRow.slot) or nil
 end
 
 -- ---------- the list ----------
@@ -335,8 +347,29 @@ function Tradewright:AddBestDisenchantedToQueue()
 end
 
 --- Shows the window; an empty list is first filled with what's best disenchanted.
+-- What to say on a character without Disenchant. On retail, milling and prospecting are recipes in
+-- the profession window, which has its own list of what can be destroyed.
+local OTHER_WAY = {
+	mill = L["This character can't disenchant. Milling is in the Inscription window: open it and pick Milling."],
+	prospect = L["This character can't disenchant. Prospecting is in the Jewelcrafting window: open it and pick Prospecting."],
+}
+
+local function sayCantDisenchant(pe)
+	local me = pe:GetCharacterKey()
+	for _, action in ipairs({ "mill", "prospect" }) do
+		for _, character in ipairs(pe.IS_RETAIL and pe.GetSalvageCharacters and pe:GetSalvageCharacters(action) or {}) do
+			if character.characterKey == me then
+				return pe:PrintMessage(OTHER_WAY[action])
+			end
+		end
+	end
+	pe:PrintMessage(L["This character doesn't know Disenchant: the Disenchant window needs Enchanting."])
+end
+
 function Tradewright:OpenSalvageWindow()
-	if #queue == 0 then
+	if not IsPlayerSpell(DISENCHANT_SPELL) then
+		sayCantDisenchant(self)
+	elseif #queue == 0 then
 		self:AddBestDisenchantedToQueue()
 	else
 		showWindow(self)
