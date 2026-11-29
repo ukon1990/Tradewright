@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120105, 120107
 ## AllowLoadGameType: standard
 ## Title: Tradewright UI
 ## Notes: The Tradewright window, the profession panel and the mail panel

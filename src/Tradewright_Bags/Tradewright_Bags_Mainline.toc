@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120105, 120107
 ## AllowLoadGameType: standard
 ## Title: Tradewright Bags
 ## Notes: Optional bag window for Tradewright: items grouped by category, other characters as tabs

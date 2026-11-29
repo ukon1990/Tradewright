@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120105, 120107
 ## AllowLoadGameType: standard
 ## Title: Tradewright Inventory
 ## Notes: What your characters own, the craft queue, gold and farm tracking

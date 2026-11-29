@@ -1,4 +1,4 @@
-## Interface: 120107
+## Interface: 120105, 120107
 ## AllowLoadGameType: standard
 ## Title: Tradewright
 ## Notes: Required by all Tradewright modules: settings, saved data and shared code

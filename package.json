@@ -2,7 +2,7 @@
   "name": "tradewright",
   "version": "1.0.6",
   "interface": {
-    "retail": [120107],
+    "retail": [120105, 120107],
     "forever": [16001]
   },
   "private": true,
