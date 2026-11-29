@@ -12,7 +12,7 @@ local WIDTH = 520
 local FILTERS = { { id = "sending", label = L["Sending"] }, { id = "kept", label = L["Kept"] }, { id = "all", label = L["All"] } }
 local REASONS = {
 	held = L["For your crafts"], kept = L["All kept"], skipped = L["Not this time"], othersOff = L["No keep amount set"],
-	notReagent = L["Not a reagent"], notProfitable = L["Not worth more destroyed"],
+	notReagent = L["Not a reagent"], notProfitable = L["Not worth more destroyed"], protected = L["Protected"],
 }
 local KEEP_HINT = L["Type a number; while typing, mouse wheel adds or removes one stack. Shift-click: keep all. Ctrl-click: clear the keep amount."]
 
@@ -29,24 +29,26 @@ local function showRowTooltip(pe, owner, row)
 		return
 	end
 	local n = function(v) return pe:FormatNumberGrouped(v or 0) end
-	pe:ShowItemRowTooltip(owner, row.itemID, {
-		{ L["In bags"], n(row.bags) },
+	-- The full item tooltip, AH price and owners included, then what this mail does with it.
+	pe:ShowItemTooltip(owner, row.itemID, {
 		{ L["Held for your queued crafts"], n(row.held) },
 		{ L["Keep on this character"], row.keep and n(row.keep) or "-" },
 		{ L["Goes in this mail"], n(row.send) },
 	}, KEEP_HINT)
 end
 
--- Saves a keep amount and shows it in the box at once. The mouse wheel keeps typing focus.
+-- Saves a keep amount and shows it in the box at once (the panel redraws once the rule is saved).
+-- A keep amount the rule refuses puts the old one back. The mouse wheel keeps typing focus.
 local function setKeep(pe, box, amount, keepFocus)
 	amount = math.max(0, math.floor(tonumber(amount) or 0))
+	if not pe:SetMailKeepAmount(box.row.itemID, amount) then
+		amount = box.row.keep or 0
+	end
 	box.shown = amount > 0 and tostring(amount) or ""
 	box:SetText(box.shown)
 	if not keepFocus then
 		box:ClearFocus()
 	end
-	pe:SetMailKeepAmount(box.row.itemID, amount)
-	pe:RefreshMailPanel()
 end
 
 local function stackSize(pe, itemID)
@@ -170,6 +172,11 @@ local function createTable(pe, f)
 		emptyTitle = L["Nothing to review"], emptyHint = L["Your bags hold no sellable items."],
 		onRowEnter = function(rowFrame, row) showRowTooltip(pe, rowFrame, row) end,
 		onRowLeave = GameTooltip_Hide,
+		onRowClick = function(_, row, button)
+			if button == "RightButton" and not row.group then
+				pe:ShowProtectWindow({ row.itemID }, f)
+			end
+		end,
 	})
 	f.table:SetColumns({
 		tickColumn(pe), itemColumn(pe),
@@ -259,7 +266,6 @@ local function confirmClearKeeps(pe, button)
 		button.armed = nil
 		pe:SetButtonLabel(button, L["Clear keep amounts"], false)
 		pe:ClearMailKeepAmounts()
-		pe:RefreshMailPanel()
 		return
 	end
 	button.armed = true
@@ -284,14 +290,13 @@ local function createActions(pe, f)
 	clear:SetPoint("BOTTOMLEFT", f, "BOTTOMLEFT", PAD, PAD)
 	local keepAll = pe:CreateButton(f, L["Keep what I have now"], function()
 		pe:KeepCurrentMailBags(f.reviewKey)
-		pe:RefreshMailPanel()
 	end, { tooltip = L["Keep everything the bags hold now, so nothing goes until you have more."] })
 	keepAll:SetPoint("LEFT", clear, "RIGHT", 8, 0)
 	f.hint = pe:CreateText(f, "GameFontHighlightSmall", "textMuted")
 	f.hint:SetPoint("BOTTOMLEFT", clear, "TOPLEFT", 0, 8)
 	f.hint:SetPoint("RIGHT", f, "RIGHT", -PAD, 0)
 	f.hint:SetWordWrap(false)
-	f.hint:SetText(L["Keep is saved for this character. Unticked items are skipped this visit only."])
+	f.hint:SetText(L["Keep is saved for this character. Untick to skip an item this visit. Right-click to protect it."])
 end
 
 local function ensurePanel(pe)

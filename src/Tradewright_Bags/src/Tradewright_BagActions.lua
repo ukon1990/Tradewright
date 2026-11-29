@@ -126,6 +126,18 @@ function Tradewright:DestroyBagStack(item)
 	end
 end
 
+-- The distinct item IDs of the stacks in `items`, in their order.
+local function distinctItemIDs(items)
+	local ids, seen = {}, {}
+	for _, item in ipairs(items) do
+		if item.itemID and not seen[item.itemID] then
+			seen[item.itemID] = true
+			ids[#ids + 1] = item.itemID
+		end
+	end
+	return ids
+end
+
 local function addMenuLine(text, onClick, isTitle)
 	local info = UIDropDownMenu_CreateInfo()
 	info.text, info.func = text, onClick
@@ -154,7 +166,10 @@ function Tradewright:ShowBagActionMenu(items, place, anchor)
 		if place == "bags" and pe:IsMerchantOpen() then
 			addMenuLine(L["Sell to the vendor"], function() pe:RunBagSell(items) end)
 		end
-		addMenuLine("Destroy…", function() pe:ArmBagDestroy(items) end)
+		if pe.ShowProtectWindow then
+			addMenuLine(L["Protect…"], function() pe:ShowProtectWindow(distinctItemIDs(items), pe.ui and pe.ui.bagWindow) end)
+		end
+		addMenuLine(L["Destroy…"], function() pe:ArmBagDestroy(items) end)
 	end, "MENU")
 	ToggleDropDownMenu(1, nil, menu, anchor or "cursor", 0, 0)
 end

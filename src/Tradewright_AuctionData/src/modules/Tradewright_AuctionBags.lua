@@ -114,34 +114,34 @@ function Tradewright:GetAuctionRepresentativeBagSlot(itemID, bagState)
 	return findBagSlotForItemID(itemID)
 end
 
+-- Whether every unit is protected from posting, and else how many the rules keep (0 for none).
+local function postingProtection(pe, itemID)
+	local keep = pe:GetItemProtectionKeep(itemID, "post")
+	if keep == pe.PROTECT_EVERY_UNIT then
+		return true, 0
+	end
+	return false, keep or 0
+end
+
 function Tradewright:GetAuctionRowProtectionState(itemID, quantityOwned, bagState)
 	itemID = normalizeItemID(itemID)
 	quantityOwned = math.max(0, tonumber(quantityOwned) or 0)
-	local rule = self:GetAuctionItemRule(itemID) or {}
-	local reserveQty = math.max(0, tonumber(rule.reserveQty) or 0)
-	local ignored = rule.ignore == true
+	local protected, keepQuantity = postingProtection(self, itemID)
 	local bag, slot, repStackQty = self:GetAuctionRepresentativeBagSlot(itemID, bagState)
 	local stackQty = (bag and slot) and (repStackQty or getBagSlotStackCount(bag, slot) or 1) or nil
-	local quantitySellable = math.max(0, quantityOwned - reserveQty)
-	local canBulkPost = ignored ~= true and quantitySellable > 0 and bag ~= nil and slot ~= nil
-	if canBulkPost and reserveQty > 0 and stackQty and (quantityOwned - stackQty) < reserveQty then
+	local quantitySellable = math.max(0, quantityOwned - keepQuantity)
+	local canBulkPost = not protected and quantitySellable > 0 and bag ~= nil and slot ~= nil
+	if canBulkPost and keepQuantity > 0 and stackQty and (quantityOwned - stackQty) < keepQuantity then
 		canBulkPost = false
 	end
-	local label = "-"
-	if ignored then
-		label = "IGN"
-	elseif reserveQty > 0 then
-		label = "K" .. tostring(reserveQty)
-	end
 	return {
-		ignored = ignored,
-		reserveQty = reserveQty,
+		protected = protected,
+		keepQuantity = keepQuantity,
 		quantitySellable = quantitySellable,
 		firstBag = bag,
 		firstSlot = slot,
 		firstStackQty = stackQty,
 		canBulkPost = canBulkPost,
-		label = label,
 	}
 end
 
@@ -185,14 +185,13 @@ function Tradewright:BuildAuctionInventoryRows(opts)
 				personalSaleRateDisplay = "-",
 			}
 			local protection = self:GetAuctionRowProtectionState(itemID, qty, bagState)
-			row.reserveQty = protection.reserveQty
+			row.keepQuantity = protection.keepQuantity
 			row.quantitySellable = protection.quantitySellable
-			row.isIgnoredByRule = protection.ignored
+			row.isProtectedFromPosting = protection.protected
 			row.canBulkPost = protection.canBulkPost
 			row.firstBag = protection.firstBag
 			row.firstSlot = protection.firstSlot
 			row.firstStackQty = protection.firstStackQty
-			row.auctionRuleLabel = protection.label
 			row.qualityIndex = self:GetAuctionDisplayProfessionQualityRank(itemID)
 			self:ApplyAuctionPanelPriceState(row, priceState)
 			rows[#rows + 1] = row

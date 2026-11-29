@@ -219,8 +219,8 @@ function Tradewright:BuildAuctionPanelLayout(panel)
 	placeIn(panel.sellRow2, panel.btnPostAll, "LEFT", panel.btnPostProfitable, "RIGHT", AH_ROW_GAP)
 	placeIn(panel.sellRow2, panel.btnPauseBulk, "LEFT", panel.btnPostAll, "RIGHT", AH_ROW_GAP)
 	placeIn(panel.sellRow2, panel.btnClearRule, "RIGHT", panel.sellRow2, "RIGHT")
-	placeIn(panel.sellRow2, panel.btnReserveItem, "RIGHT", panel.btnClearRule, "LEFT", -AH_ROW_GAP)
-	placeIn(panel.sellRow2, panel.btnIgnoreItem, "RIGHT", panel.btnReserveItem, "LEFT", -AH_ROW_GAP)
+	placeIn(panel.sellRow2, panel.btnKeepItem, "RIGHT", panel.btnClearRule, "LEFT", -AH_ROW_GAP)
+	placeIn(panel.sellRow2, panel.btnProtectItem, "RIGHT", panel.btnKeepItem, "LEFT", -AH_ROW_GAP)
 
 	panel.sellRow3 = buildSellFilterRow(self, panel)
 	panel.sellRow4 = buildSellCheckRow(self, panel)
@@ -299,7 +299,7 @@ function Tradewright:BuildAuctionPanelLayout(panel)
 	panel.ownedTableHost:SetPoint("BOTTOMRIGHT", panel.footer, "TOPRIGHT", -(AH_PAD - 1), AH_PAD)
 
 	for _, button in ipairs({ panel.btnDumpFull, refresh, panel.btnPostProfitable, panel.btnPostAll, panel.btnPauseBulk,
-		panel.btnIgnoreItem, panel.btnReserveItem, panel.btnClearRule, panel.btnCartSearch, panel.btnCartRefresh,
+		panel.btnProtectItem, panel.btnKeepItem, panel.btnClearRule, panel.btnCartSearch, panel.btnCartRefresh,
 		panel.btnCartBuy, panel.btnCartRemove, panel.btnCartClear, panel.btnOwnedCheck, panel.btnOwnedCancel }) do
 		self:SkinButton(button)
 		self:SetButtonLabel(button, button:GetText())

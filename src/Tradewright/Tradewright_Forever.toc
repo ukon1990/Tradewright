@@ -15,6 +15,7 @@ src\util\Tradewright_ForeverLogic.lua
 src\util\Tradewright_AuctionLogic.lua
 src\util\Tradewright_IncomeLogic.lua
 src\util\Tradewright_MailLogic.lua
+src\util\Tradewright_ProtectionLogic.lua
 src\util\Tradewright_MarketSignals.lua
 src\util\Tradewright_MarketLogic.lua
 src\util\Tradewright_FlipLogic.lua
@@ -49,6 +50,7 @@ src\util\Tradewright_ItemInfo.lua
 src\ui\Tradewright_Theme.lua
 src\ui\Tradewright_PanelRail.lua
 src\modules\Tradewright_Docs.lua
+src\modules\Tradewright_ItemProtection.lua
 src\data\Tradewright_SourceData.lua
 src\data\Tradewright_SalvageData.lua
 src\data\Tradewright_EnchantScrollData.lua

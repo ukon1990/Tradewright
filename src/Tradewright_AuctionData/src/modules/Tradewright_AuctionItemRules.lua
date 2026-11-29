@@ -1,66 +1,11 @@
--- Per-item auction rules (keep in bags, ignore) and the small Keep in bags window.
+-- The Sell tab's buttons for the protection rule of the selected item (protect from bulk posting,
+-- keep a number in the bags), and the small Keep in bags window. The rules themselves are the
+-- protected items rules (Tradewright_ItemProtection.lua), set here for all characters.
 local addonName, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 local shared = Tradewright.AuctionShared
 local normalizeItemID = shared.normalizeItemID
-local shallowCopy = shared.shallowCopy
-
-function Tradewright:GetAuctionItemRule(itemID)
-	local auction = self:InitAuctionDB()
-	itemID = normalizeItemID(itemID)
-	if not auction or not itemID then
-		return nil
-	end
-	local rules = auction.rules and auction.rules.byItemID or nil
-	local rule = rules and rules[tostring(itemID)] or nil
-	return rule and shallowCopy(rule) or nil
-end
-
-function Tradewright:SetAuctionItemRule(itemID, updates)
-	local auction = self:InitAuctionDB()
-	itemID = normalizeItemID(itemID)
-	if not auction or not itemID then
-		return false
-	end
-	auction.rules = auction.rules or {}
-	auction.rules.byItemID = auction.rules.byItemID or {}
-	local key = tostring(itemID)
-	local rule = auction.rules.byItemID[key] or {}
-	for field, value in pairs(updates or {}) do
-		if value == nil then
-			rule[field] = nil
-		else
-			rule[field] = value
-		end
-	end
-	if rule.ignore ~= true then
-		rule.ignore = nil
-	end
-	local reserveQty = tonumber(rule.reserveQty)
-	if reserveQty and reserveQty > 0 then
-		rule.reserveQty = math.max(0, math.floor(reserveQty))
-	else
-		rule.reserveQty = nil
-	end
-	if next(rule) == nil then
-		auction.rules.byItemID[key] = nil
-	else
-		rule.updatedAt = Tradewright:Now()
-		auction.rules.byItemID[key] = rule
-	end
-	return true
-end
-
-function Tradewright:ClearAuctionItemRule(itemID)
-	local auction = self:InitAuctionDB()
-	itemID = normalizeItemID(itemID)
-	if not auction or not itemID or not auction.rules or not auction.rules.byItemID then
-		return false
-	end
-	auction.rules.byItemID[tostring(itemID)] = nil
-	return true
-end
 
 function Tradewright:GetSelectedAuctionPanelItemID()
 	local state = self:GetState()
@@ -74,29 +19,44 @@ function Tradewright:RefreshAuctionPanelRules()
 	if not panel then
 		return
 	end
-	if panel.btnIgnoreItem then
-		panel.btnIgnoreItem:SetEnabled(selectedItemID ~= nil)
-		panel.btnIgnoreItem:SetText((rowState.ignored == true) and L["Unignore"] or "Ignore")
+	if panel.btnProtectItem then
+		panel.btnProtectItem:SetEnabled(selectedItemID ~= nil)
+		panel.btnProtectItem:SetText(rowState.protected and L["Unprotect"] or L["Protect"])
 	end
-	if panel.btnReserveItem then
-		panel.btnReserveItem:SetEnabled(selectedItemID ~= nil)
-		if rowState.reserveQty and rowState.reserveQty > 0 then
-			panel.btnReserveItem:SetText(string.format(L["Keep %s"], tostring(rowState.reserveQty)))
+	if panel.btnKeepItem then
+		panel.btnKeepItem:SetEnabled(selectedItemID ~= nil)
+		if rowState.keepQuantity and rowState.keepQuantity > 0 then
+			panel.btnKeepItem:SetText(string.format(L["Keep %s"], tostring(rowState.keepQuantity)))
 		else
-			panel.btnReserveItem:SetText("Keep...")
+			panel.btnKeepItem:SetText(L["Keep…"])
 		end
 	end
 	if panel.btnClearRule then
-		panel.btnClearRule:SetEnabled(selectedItemID ~= nil and (rowState.ignored == true or (rowState.reserveQty or 0) > 0))
+		panel.btnClearRule:SetEnabled(selectedItemID ~= nil and (rowState.protected or (rowState.keepQuantity or 0) > 0))
 	end
 end
 
-function Tradewright:ApplyAuctionReserve(itemID, value)
+--- Keeps `value` of the item in the bags of every character when posting (0 takes posting out of
+--- the all-characters rule).
+function Tradewright:ApplyAuctionKeep(itemID, value)
 	local qty = math.max(0, math.floor(tonumber(value) or 0))
-	self:SetAuctionItemRule(itemID, { reserveQty = qty > 0 and qty or nil })
-	self:DebugLog("AH", "rule reserve set", { string.format(L["itemID=%d reserveQty=%d"], itemID, qty) })
-	self:PrimeAuctionPanelRows()
-	self:RefreshAuctionHousePanel()
+	self:SetItemProtectionKeep(self.PROTECT_ALL, itemID, "post", qty > 0 and qty or nil)
+	self:DebugLog("AH", "protection keep set", { string.format("itemID=%d keep=%d", itemID, qty) })
+end
+
+--- The posting protection of the selected item for all characters: on (every unit) or off.
+function Tradewright:ToggleAuctionProtection(itemID)
+	if self:GetItemProtectionKeep(itemID, "post") == self.PROTECT_EVERY_UNIT then
+		self:ClearAuctionProtection(itemID)
+	else
+		self:SetItemProtectionKeep(self.PROTECT_ALL, itemID, "post", self.PROTECT_EVERY_UNIT)
+	end
+end
+
+--- Takes posting out of the item's rules for all characters and for this one; mail rules stay.
+function Tradewright:ClearAuctionProtection(itemID)
+	self:UpdateItemProtectionRule(self.PROTECT_ALL, itemID, { post = false })
+	self:UpdateItemProtectionRule(nil, itemID, { post = false })
 end
 
 -- Small "Keep in bags" window beside the auction panel. It always acts on the item it was last opened
@@ -165,15 +125,16 @@ function Tradewright:EnsureAuctionReserveWindow()
 	return f
 end
 
-function Tradewright:ShowAuctionReservePrompt(itemID)
+function Tradewright:ShowAuctionKeepPrompt(itemID)
 	itemID = normalizeItemID(itemID)
 	if not itemID then
 		self:PrintMessage(L["Select an auction row first."])
 		return
 	end
-	local current = tonumber((self:GetAuctionItemRule(itemID) or {}).reserveQty) or 0
+	local keep = self:GetItemProtectionKeep(itemID, "post") or 0
+	local current = keep < self.PROTECT_EVERY_UNIT and keep or 0
 	self:ShowKeepPrompt(itemID, L["Never post below this many"], current, self.ui and self.ui.auctionPanel, function(id, text)
-		self:ApplyAuctionReserve(id, text)
+		self:ApplyAuctionKeep(id, text)
 	end)
 end
 

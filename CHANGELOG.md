@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.7
+
+- Protected items: You can now keep items, or a number of them, out of mail and auction posting, for all characters or one.
+- Restock: Your bank character can mail a character back up to the amount it keeps.
+
 ## 1.0.6
 
 - Saved data: The Inventory saved data is much smaller now.

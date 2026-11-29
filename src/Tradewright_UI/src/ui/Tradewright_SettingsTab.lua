@@ -344,6 +344,9 @@ local function buildCategories(pe)
 		{ key = "opportunities", label = L["Opportunities"], sections = { opportunitiesSection() } },
 		{ key = "crafting", label = L["Crafting"], sections = { craftsSection(), professionScanSection(), craftingOrdersSection() } },
 		{ key = "inventory", label = L["Inventory & mail"], sections = { inventorySection(), mailSection(pe), bagsSection() } },
+		-- A category with `pane` fills the settings area with a frame of its own instead of settings.
+		{ key = "protected", label = L["Protected items"], sections = {},
+			pane = function(parent) return pe:CreateProtectedItemsView(parent) end },
 	}
 end
 
@@ -467,7 +470,7 @@ local function resolveSection(pe, section)
 end
 
 local function categoryShown(pe, category)
-	local any = false
+	local any = category.pane ~= nil
 	for _, section in ipairs(category.sections) do
 		any = resolveSection(pe, section) or any
 	end
@@ -522,8 +525,12 @@ function SettingsTab:Layout(panel)
 	local selected
 	for _, category in ipairs(panel.categories) do
 		category.frame:SetShown(category.key == panel.selectedKey)
+		if category.paneFrame then
+			category.paneFrame:SetShown(category.key == panel.selectedKey)
+		end
 		selected = category.key == panel.selectedKey and category or selected
 	end
+	panel.scroll:SetShown(not (selected and selected.paneFrame))
 	panel.content:SetHeight(math.max(1, selected and layoutCategory(selected, width) or 0))
 end
 
@@ -579,6 +586,11 @@ local function createSettingsPane(pe, panel)
 		category.frame = CreateFrame("Frame", nil, panel.content)
 		category.frame:SetPoint("TOPLEFT")
 		category.frame:SetHeight(1)
+		if category.pane then
+			category.paneFrame = category.pane(panel.article)
+			category.paneFrame:SetPoint("TOPLEFT", PAD, -PAD)
+			category.paneFrame:SetPoint("BOTTOMRIGHT", -PAD, PAD)
+		end
 		for _, section in ipairs(category.sections) do
 			section.heading = pe:CreateHeading(category.frame, section.title)
 			for _, item in ipairs(section.items) do

@@ -258,47 +258,33 @@ local function buildSellPostButtons(panel, w)
 	panel.btnPauseBulk = w.btnPauseBulk
 end
 
-local function toggleSelectedIgnoreRule()
+-- Runs `action(itemID)` on the selected sell row's item.
+local function withSelectedItem(action)
 	local itemID = Tradewright:GetSelectedAuctionPanelItemID()
 	if not itemID then
 		Tradewright:PrintMessage(L["Select an auction row first."])
 		return
 	end
-	local rule = Tradewright:GetAuctionItemRule(itemID) or {}
-	Tradewright:SetAuctionItemRule(itemID, { ignore = rule.ignore == true and nil or true })
-	Tradewright:DebugLog("AH", "rule ignore toggled", {
-		string.format(L["itemID=%d ignore=%s"], itemID, tostring(rule.ignore ~= true)),
-	})
-	Tradewright:PrimeAuctionPanelRows()
-	Tradewright:RefreshAuctionHousePanel()
-end
-
-local function clearSelectedItemRule()
-	local itemID = Tradewright:GetSelectedAuctionPanelItemID()
-	if not itemID then
-		Tradewright:PrintMessage(L["Select an auction row first."])
-		return
-	end
-	Tradewright:ClearAuctionItemRule(itemID)
-	Tradewright:DebugLog("AH", "rule cleared", {
-		string.format("itemID=%d", itemID),
-	})
-	Tradewright:PrimeAuctionPanelRows()
-	Tradewright:RefreshAuctionHousePanel()
+	action(itemID)
 end
 
 -- Second sell-tab row, part two: per-item bulk rules for the selected row.
 local function buildSellRuleButtons(panel, w)
-	w.btnIgnoreItem = panelButton(panel, { 58, 20 }, L["Ignore"], rightOf(w.btnPauseBulk), toggleSelectedIgnoreRule)
-	attachSimpleTooltip(w.btnIgnoreItem, L["Ignore"], L["Never post the selected item in bulk."])
-	panel.btnIgnoreItem = w.btnIgnoreItem
-	w.btnReserveItem = panelButton(panel, { 58, 20 }, L["Keep…"], rightOf(w.btnIgnoreItem), function()
-		Tradewright:ShowAuctionReservePrompt(Tradewright:GetSelectedAuctionPanelItemID())
+	w.btnProtectItem = panelButton(panel, { 58, 20 }, L["Protect"], rightOf(w.btnPauseBulk), function()
+		withSelectedItem(function(itemID) Tradewright:ToggleAuctionProtection(itemID) end)
 	end)
-	attachSimpleTooltip(w.btnReserveItem, L["Keep"], L["Keep a number of the selected item in your bags when posting in bulk."])
-	panel.btnReserveItem = w.btnReserveItem
-	w.btnClearRule = panelButton(panel, { 58, 20 }, L["Clear rule"], rightOf(w.btnReserveItem), clearSelectedItemRule)
-	attachSimpleTooltip(w.btnClearRule, L["Clear rule"], L["Remove the ignore or keep rule from the selected item."])
+	attachSimpleTooltip(w.btnProtectItem, L["Protect"],
+		L["Never post the selected item in bulk, on any character. Settings, Protected items lists every rule."])
+	panel.btnProtectItem = w.btnProtectItem
+	w.btnKeepItem = panelButton(panel, { 58, 20 }, L["Keep…"], rightOf(w.btnProtectItem), function()
+		Tradewright:ShowAuctionKeepPrompt(Tradewright:GetSelectedAuctionPanelItemID())
+	end)
+	attachSimpleTooltip(w.btnKeepItem, L["Keep"], L["Keep a number of the selected item in your bags when posting in bulk."])
+	panel.btnKeepItem = w.btnKeepItem
+	w.btnClearRule = panelButton(panel, { 58, 20 }, L["Clear rule"], rightOf(w.btnKeepItem), function()
+		withSelectedItem(function(itemID) Tradewright:ClearAuctionProtection(itemID) end)
+	end)
+	attachSimpleTooltip(w.btnClearRule, L["Clear rule"], L["Let the selected item be posted in bulk again."])
 	panel.btnClearRule = w.btnClearRule
 end
 
@@ -330,10 +316,10 @@ local function sellRowTooltipLines(pe, rowData)
 	if rowData.potentialROI then
 		lines[#lines + 1] = { L["Craft return"], pe:FormatPercent(rowData.potentialROI) }
 	end
-	if rowData.isIgnoredByRule then
-		lines[#lines + 1] = { "Rule", L["never posted in bulk"] }
-	elseif (tonumber(rowData.reserveQty) or 0) > 0 then
-		lines[#lines + 1] = { "Rule", string.format(L["keep %s"], pe:FormatNumberGrouped(rowData.reserveQty)) }
+	if rowData.isProtectedFromPosting then
+		lines[#lines + 1] = { L["Protected"], L["never posted in bulk"] }
+	elseif (tonumber(rowData.keepQuantity) or 0) > 0 then
+		lines[#lines + 1] = { L["Protected"], string.format(L["keep %s"], pe:FormatNumberGrouped(rowData.keepQuantity)) }
 	end
 	return lines
 end
@@ -463,8 +449,8 @@ local function collectSellControls(panel, ui, w)
 		w.btnPostProfitable,
 		w.btnPostAll,
 		w.btnPauseBulk,
-		w.btnIgnoreItem,
-		w.btnReserveItem,
+		w.btnProtectItem,
+		w.btnKeepItem,
 		w.btnClearRule,
 		w.search,
 		w.craftedOnly,

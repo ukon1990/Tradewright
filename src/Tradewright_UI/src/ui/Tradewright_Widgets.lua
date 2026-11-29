@@ -407,6 +407,20 @@ local function setItemCellDetail(cell, detail)
 	end
 end
 
+-- Many rows keep the name they had when built, which is "#id" for an item the client had not loaded
+-- yet. Such a name is looked up again on each redraw: that asks the client for the item, and the
+-- redraw once it has loaded shows the real name.
+local function shownItemName(pe, name, itemID)
+	if not itemID then
+		return name or "#?"
+	end
+	local placeholder = pe:ItemNamePlaceholder(itemID)
+	if name == nil or name:sub(1, #placeholder) == placeholder then
+		return pe:GetItemDisplayName(itemID)
+	end
+	return name
+end
+
 -- Table column: item icon + quality-coloured name, with an optional muted second line
 -- (`getDetail(row)`) when the table uses tall rows. `getItemID`, `getName` read the row.
 function Tradewright:CreateItemColumn(spec)
@@ -430,7 +444,7 @@ function Tradewright:CreateItemColumn(spec)
 		local itemID = spec.getItemID(row)
 		local _, color = pe:GetItemLook(itemID)
 		cell.icon:SetItem(itemID, spec.getIcon and spec.getIcon(row) or nil)
-		cell.name:SetText(spec.getName(row) or ("#" .. tostring(itemID or "?")))
+		cell.name:SetText(shownItemName(pe, spec.getName(row), itemID))
 		Tradewright:ColorText(cell.name, color)
 		setItemCellDetail(cell, spec.getDetail and spec.getDetail(row) or nil)
 	end

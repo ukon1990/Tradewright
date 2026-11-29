@@ -482,8 +482,8 @@ function Tradewright:BuildShoppingMailSendPlan()
 		if not itemID then
 			return
 		end
-		-- Only bag items can be attached; what sits in the bank shows as missing ("not in bags").
-		stock[itemID] = stock[itemID] or (self:GetItemCountByLocation(itemID))
+		-- Only bag items can be attached; the bank and what protection rules keep show as missing.
+		stock[itemID] = stock[itemID] or self:GetItemProtectionSpare(itemID, "mail", (self:GetItemCountByLocation(itemID)))
 		lines[#lines + 1] = {
 			itemID = itemID,
 			name = line.name or self:GetItemDisplayName(itemID),
@@ -508,7 +508,7 @@ function Tradewright:BuildShoppingMailSendPlan()
 			addLine(line, sources)
 		end
 	end
-	return self:SetMailRecipients(self.MailLogic.BuildMailPlan(lines, stock))
+	return self:MarkMailProtected(self:SetMailRecipients(self.MailLogic.BuildMailPlan(lines, stock)))
 end
 
 function Tradewright:FormatMailAllocationsShort(allocations, maxEntries)

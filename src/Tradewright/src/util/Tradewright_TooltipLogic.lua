@@ -218,12 +218,24 @@ local function ownSalesLines(lines, g, f)
 	end
 end
 
+-- "posting · mail, keep 60": what the protection rules keep the item from on this character.
+-- protection = { mail = keep, post = keep }, each nil (not protected), math.huge (every unit) or a number.
+local function protectionText(protection, f)
+	local parts = {}
+	for _, kind in ipairs({ { "post", L["posting"] }, { "mail", L["mail"] } }) do
+		local keep = protection[kind[1]]
+		if keep then
+			parts[#parts + 1] = keep == math.huge and kind[2] or string.format(L["%s, keep %s"], kind[2], f.number(keep))
+		end
+	end
+	return #parts > 0 and table.concat(parts, " · ") or nil
+end
+
 local function detailLines(lines, g, f)
 	craftLines(lines, g, f)
-	if g.rule and g.rule.ignore then
-		add(lines, "Rule", L["never posted in bulk"])
-	elseif g.rule and (tonumber(g.rule.reserveQty) or 0) > 0 then
-		add(lines, "Rule", string.format(L["keep %s"], f.number(g.rule.reserveQty)))
+	local protected = g.protection and protectionText(g.protection, f)
+	if protected then
+		add(lines, L["Protected from"], protected)
 	end
 	if g.vendor and not g.vendorBeatsAh then
 		add(lines, L["Vendor pays"], f.money(g.vendor))

@@ -118,6 +118,20 @@ local function characterStore(pe, name)
 	return all[key]
 end
 
+--- `bags` (GetBagItems) with each quantity cut to what protection rules let go by mail.
+function Tradewright:GetMailSpareBags(bags)
+	local spare = {}
+	for itemID, bag in pairs(bags) do
+		local copy = {}
+		for field, value in pairs(bag) do
+			copy[field] = value
+		end
+		copy.quantity = self:GetItemProtectionSpare(itemID, "mail", bag.quantity)
+		spare[itemID] = copy
+	end
+	return spare
+end
+
 --- What the bags hold, per item: { itemID, name, quantity, quality, sellable }. Sellable means it
 --- can change hands: not bound and not a quest item.
 function Tradewright:GetBagItems()
@@ -161,10 +175,12 @@ function Tradewright:SetMailSendOthers(enabled)
 	characterStore(self, "surplusByCharacter").sendOthers = enabled == true
 end
 
---- How many of an item this character keeps; nil or 0 clears the keep amount.
+--- How many of an item this character keeps from mail, saved as this character's protection rule;
+--- nil or 0 takes mail out of the rule (a rule that also protects from posting stays for that).
+--- Returns false when the rule could not take it (see SetItemProtectionKeep).
 function Tradewright:SetMailKeepAmount(itemID, quantity)
 	quantity = math.floor(tonumber(quantity) or 0)
-	characterStore(self, "keepByCharacter")[tonumber(itemID)] = quantity > 0 and quantity or nil
+	return self:SetItemProtectionKeep(nil, itemID, "mail", quantity > 0 and quantity or nil)
 end
 
 -- Materials this character still needs for its own queued crafts, plus everything the other mail
@@ -199,11 +215,20 @@ local function reviewDestination(pe, rows, dest)
 	return dest
 end
 
+-- Items protected from mail without a keep amount send nothing (reason "protected"); the ones with
+-- a keep amount are held back by it as a keep amount of the review rows.
+local function dropFullyProtected(pe, rows)
+	return pe.MailLogic.SendOnly(rows, function(itemID)
+		return pe:GetItemProtectionKeep(itemID, "mail") ~= pe.PROTECT_EVERY_UNIT
+	end, "protected")
+end
+
 -- The surplus row, shown on every character but the seller even when nothing goes.
 local function surplusDestination(pe, plan, bags, seller)
-	local rows = pe.MailLogic.BuildReviewRows(bags, characterStore(pe, "keepByCharacter"), heldQuantities(pe, plan),
+	local rows = pe.MailLogic.BuildReviewRows(bags, pe:GetItemProtectionKeepAmounts("mail"), heldQuantities(pe, plan),
 		pe:GetMailSendOthers(), pe:GetMailSkipped())
 	pe:NarrowSurplusToReagents(rows)
+	dropFullyProtected(pe, rows)
 	return reviewDestination(pe, rows, { kind = "surplus", reviewKey = "surplus", characterKey = seller })
 end
 
@@ -211,13 +236,14 @@ end
 -- the ones known to sell for more stay (reason "notProfitable"). nil when the bags hold none.
 local function destroyDestination(pe, plan, bags, action, destroyer)
 	local rows = pe.MailLogic.BuildDestroyRows(bags, function(itemID) return pe:CanDestroy(action, itemID) end,
-		characterStore(pe, "keepByCharacter"), heldQuantities(pe, plan), pe:GetMailSkipped())
+		pe:GetItemProtectionKeepAmounts("mail"), heldQuantities(pe, plan), pe:GetMailSkipped())
 	if #rows == 0 then
 		return nil
 	end
 	if pe:GetDestroyProfitableOnly(action) then
 		pe.MailLogic.SendOnly(rows, function(itemID) return pe:IsBestDestroyed(action, itemID) end, "notProfitable")
 	end
+	dropFullyProtected(pe, rows)
 	return reviewDestination(pe, rows, { kind = "destroy", reviewKey = action, action = action, characterKey = destroyer })
 end
 
@@ -243,14 +269,14 @@ local function addCraftsDestination(pe, plan, bags, seller)
 		local held = bags[itemID] and bags[itemID].quantity or 0
 		toSeller[itemID] = held > 0 and math.min(owed, held) or nil
 	end
-	for _, dest in ipairs(pe:SetMailRecipients(pe.MailLogic.BuildReturnToSellerPlan(toSeller, bags, seller))) do
+	for _, dest in ipairs(pe:SetMailRecipients(pe.MailLogic.BuildReturnToSellerPlan(toSeller, pe:GetMailSpareBags(bags), seller))) do
 		plan[#plan + 1] = dest
 	end
 end
 
 --- Everything the mailbox panel can send from this character: materials for crafters; items to
---- destroy to the disenchanter, prospector and miller; and on any character but the seller the
---- crafted items owed to it and the surplus above keep amounts. Each destination carries its `kind`;
+--- destroy to the disenchanter, prospector and miller; on any character but the seller the
+--- crafted items owed to it and the surplus above keep amounts; on the seller the restocks. Each destination carries its `kind`;
 --- the ones with a review panel (surplus, destroy) also a `reviewKey`. Rows take items in this order,
 --- what one sends being held back from the rows after; the rows to destroy are listed first.
 function Tradewright:BuildMailPanelPlan()
@@ -272,13 +298,18 @@ function Tradewright:BuildMailPanelPlan()
 	end
 	if toSeller then
 		listed[#listed + 1] = surplusDestination(self, listed, bags, seller)
+	elseif seller then
+		self:AddRestockDestinations(listed, bags, heldQuantities(self, listed))
 	end
 	return listed
 end
 
---- A parcel reached the mail server: crafted items in it are no longer owed to the seller.
+--- A parcel reached the mail server: crafted items in it are no longer owed to the seller, and
+--- restocks in it count as held by their character until they arrive.
 function Tradewright:OnMailParcelSent(parcel)
-	if parcel.kind ~= "crafts" then
+	if parcel.kind == "restock" then
+		return self:NoteMailRestockSent(parcel)
+	elseif parcel.kind ~= "crafts" then
 		return
 	end
 	local toSeller = characterStore(self, "toSellerByCharacter")
@@ -302,8 +333,14 @@ function Tradewright:ClearMailSkipped()
 	self._mailSkipped = nil
 end
 
+--- Takes mail out of this character's rules that keep an amount; rules protecting every unit stay.
 function Tradewright:ClearMailKeepAmounts()
-	wipe(characterStore(self, "keepByCharacter"))
+	for itemID in pairs(self:GetItemProtectionKeepAmounts("mail")) do
+		local rule = self:GetItemProtectionRule(nil, itemID)
+		if rule and rule.mail and rule.keep then
+			self:UpdateItemProtectionRule(nil, itemID, { mail = false })
+		end
+	end
 end
 
 --- Unit price for the review panel's Worth: the usual price, else the last scanned price.

@@ -14,7 +14,7 @@ local ATTACHMENTS_MAX = ATTACHMENTS_MAX_SEND or 12
 local AUTO_SEND_TIMEOUT = 6
 local MAIL_SUBJECTS = {
 	materials = L["Tradewright reagents"], crafts = L["Tradewright crafts"], surplus = L["Tradewright surplus"],
-	destroy = L["Tradewright to destroy"],
+	destroy = L["Tradewright to destroy"], restock = L["Tradewright restock"],
 }
 local MAIL_BODY = L["Sent with Tradewright."]
 
@@ -270,7 +270,7 @@ function Tradewright:StartMailSendQueue(destinations, auto)
 	return true
 end
 
---- On the bank character, mails every crafter whose materials are all in the bags.
+--- On the bank character, mails every crafter whose materials are all in the bags, and the restocks.
 --- Runs once per mailbox visit; incomplete sets wait for the Send buttons.
 function Tradewright:AutoSendReadyMaterials()
 	if not (self.IsSellerCharacter and self:IsSellerCharacter()) or self:GetSetting("mail.autoSendMaterials", true) == false
@@ -278,8 +278,8 @@ function Tradewright:AutoSendReadyMaterials()
 		return
 	end
 	local ready, names = {}, {}
-	for _, dest in ipairs(self:BuildShoppingMailSendPlan()) do
-		if dest.complete then
+	for _, dest in ipairs(self:BuildMailPanelPlan()) do
+		if dest.complete and (dest.kind == "materials" or dest.kind == "restock") then
 			ready[#ready + 1] = dest
 			names[#names + 1] = string.format("%s (%s)", self:GetMailCharacterLabel(dest.characterKey), self:FormatNumberGrouped(dest.totalQuantity))
 		end

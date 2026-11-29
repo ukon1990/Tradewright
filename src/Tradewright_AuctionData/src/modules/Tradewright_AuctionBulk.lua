@@ -15,11 +15,11 @@ local BULK_CONFIRMATION_POLL_SEC = 0.25
 local BULK_CONFIRMATION_TIMEOUT_SEC = 2.5
 local BULK_WAIT_FOR_SEARCH_SEC = 0.10 -- a queued search still owns the AH
 
--- A shown row the bulk job may post: something left to sell, not ignored or held back by a rule.
+-- A shown row the bulk job may post: something left to sell, not protected or held back by a keep amount.
 local function isPostableRow(row)
 	return row ~= nil and row.itemID ~= nil
 		and (tonumber(row.quantitySellable) or tonumber(row.quantityOwned) or 0) > 0
-		and row.isIgnoredByRule ~= true and row.canBulkPost ~= false
+		and row.isProtectedFromPosting ~= true and row.canBulkPost ~= false
 end
 
 function Tradewright:BuildAuctionBulkRows(mode)

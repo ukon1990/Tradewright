@@ -34,7 +34,7 @@ end
 local MAIL_PAD = 12
 local MAIL_ROW = 48
 local ROW_TITLES = {
-	crafts = L["Crafted items to %s"], surplus = L["Surplus to %s"],
+	crafts = L["Crafted items to %s"], surplus = L["Surplus to %s"], restock = L["Restock %s"],
 	disenchant = L["For %s to disenchant"], prospect = L["For %s to prospect"], mill = L["For %s to mill"],
 }
 
@@ -60,7 +60,10 @@ local function showDestTooltip(pe, row)
 	local muted = pe:GetTheme().textMuted
 	local danger = pe:GetTheme().danger
 	addItemLines(pe, row.dest.items, muted, { r = 1, g = 1, b = 1 }, "")
-	addItemLines(pe, row.dest.missing, danger, danger, L[" (not in bags)"])
+	for _, item in ipairs(row.dest.missing or {}) do
+		local held = item.protected and L[" (protected)"] or L[" (not in bags)"]
+		addItemLines(pe, { item }, danger, danger, held)
+	end
 	if row.dest.reviewKey then
 		GameTooltip:AddLine(L["Review… lists every item, what goes and what stays."], muted.r, muted.g, muted.b, true)
 	end

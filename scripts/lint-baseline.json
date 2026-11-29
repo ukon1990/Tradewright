@@ -392,7 +392,7 @@
   "src/Tradewright_AuctionData/src/modules/Tradewright_AuctionBags.lua": {
    "Tradewright:BuildAuctionInventoryRows": {
     "lines": [
-     75
+     74
     ],
     "ccn": [
      35
@@ -400,7 +400,7 @@
    },
    "Tradewright:GetAuctionRowProtectionState": {
     "ccn": [
-     18
+     14
     ]
    }
   },
@@ -570,11 +570,6 @@
    "Tradewright:RefreshAuctionPanelRules": {
     "ccn": [
      14
-    ]
-   },
-   "Tradewright:SetAuctionItemRule": {
-    "ccn": [
-     13
     ]
    }
   },

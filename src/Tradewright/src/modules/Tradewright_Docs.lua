@@ -75,7 +75,8 @@ SELL
   else the disenchant value less your margin. A row above it is passed over for the nearest one under it.
 • An item listed far under its market price warns before it is posted: someone may be baiting a low post.
 • The market price is read a quarter up the listings above the cheapest one. Settings, Auction house sets that mark and how far under warns.
-• Keep holds back a number of an item. Ignore leaves it out when posting many.
+• Keep holds back a number of an item. Protect leaves it out when posting many, on every character.
+  Both are protected item rules: Settings, Protected items lists them all.
 
 CART
 • The reagents your queued crafts still need. Find selected searches for one, Check all looks up every price, Buy cheapest buys the selected row.
@@ -94,7 +95,15 @@ AT THE MAILBOX
 • On the bank character: reagents your queued crafts need go to the crafters.
 • Attach fills one mail, Attach all fills them one after another. Press Send in the mailbox for each.
 • On other characters: crafted items and surplus go to the bank character.
-• Review lists every item, what goes and what stays. Keep sets how many stay on this character and is remembered.]=],
+• Review lists every item, what goes and what stays. Keep sets how many stay on this character and is remembered.
+
+PROTECTED ITEMS
+• Right-click an item in your bags or in Review and pick Protect… to keep it out of mail, the auction house or both.
+• A rule is for all characters or one. Keep empty protects every one; a number lets only what is above it go.
+• Protected items stay out of every mail: reagents for crafters, crafts, items to destroy and surplus.
+• Restock: on a character's rule with a keep amount, the bank character mails that character back up to it.
+  It counts what the character had when last played, and a restock on its way until it arrives.
+• Settings, Protected items lists every rule. Add an item there by name, item ID or link, or drop one on +.]=],
 	},
 	{
 		id = "bags",

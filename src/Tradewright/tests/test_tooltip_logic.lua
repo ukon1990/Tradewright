@@ -67,7 +67,7 @@ check("Block: own sales with Shift", find(TL.BuildLines({ avgSale = 50 }, opts(t
 local ore = {
 	price = 12000, priceAge = 3 * 3600, priceStale = false, average = 10500, low = 9000, high = 13000, trend = 14.3,
 	usualDays = 14, listed = 4210, sellsPerDay = 800, ownedAll = 280, listedByYou = 40, vendor = 1200, vendorBeatsAh = false,
-	craftCost = 9500, profit = 1900, margin = 20, avgSale = 11800, rule = { reserveQty = 20 },
+	craftCost = 9500, profit = 1900, margin = 20, avgSale = 11800, protection = { post = 20, mail = math.huge },
 	owners = { { name = "Maelis", bags = 200, bank = 0 }, { name = "Bånkey", bags = 0, bank = 80, warband = 5 } },
 	recipeUse = { usedCount = 6, professions = { "Alchemy", "Cooking" }, crafters = {} },
 }
@@ -116,14 +116,14 @@ check("Vendor: not repeated with Shift", count == 1)
 local detail = TL.BuildLines(ore, opts(true))
 check("Detail: craft cost and profit", find(detail, "Craft cost").value == "9500c"
 	and find(detail, "Profit after cut").value == "+1900c  +20%" and find(detail, "Profit after cut").tone == "success")
-check("Detail: rule", find(detail, "Rule").value == "keep 20")
+check("Detail: protection", find(detail, "Protected from").value == "posting, keep 20 · mail")
 check("Detail: vendor", find(detail, "Vendor pays").value == "1200c" and find(detail, "Vendor pays").tone == nil)
 check("Detail: used in", find(detail, "Used in").value == "6 recipes (Alchemy, Cooking)")
 check("Detail: no crafters, no line", not find(detail, "Crafted by"))
 check("Detail: average sale last", detail.lines[#detail.lines].label == "Your average sale")
-local loss = TL.BuildLines({ price = 100, craftCost = 150, profit = -55, margin = -36.7, rule = { ignore = true } }, opts(true))
+local loss = TL.BuildLines({ price = 100, craftCost = 150, profit = -55, margin = -36.7, protection = { post = math.huge } }, opts(true))
 check("Detail: loss is danger", find(loss, "Profit after cut").tone == "danger" and find(loss, "Profit after cut").value == "-55c  -37%")
-check("Detail: never-post rule", find(loss, "Rule").value == "never posted in bulk")
+check("Detail: protected from posting", find(loss, "Protected from").value == "posting")
 local many = { price = 100, ownedAll = 70, owners = {} }
 for i = 1, 7 do
 	many.owners[i] = { name = "Char" .. i, bags = 10, bank = 0 }

@@ -103,10 +103,10 @@ function Tradewright:BuildAuctionPanelColumns()
 			sortValue = function(row) return tonumber(row and row.quantityOwned) or 0 end,
 			getText = function(row)
 				local owned = pe:FormatNumberGrouped(row and row.quantityOwned or 0)
-				if row and row.isIgnoredByRule then
+				if row and row.isProtectedFromPosting then
 					return "0/" .. owned
 				end
-				if (tonumber(row and row.reserveQty) or 0) > 0 then
+				if (tonumber(row and row.keepQuantity) or 0) > 0 then
 					return pe:FormatNumberGrouped(tonumber(row.quantitySellable) or 0) .. "/" .. owned
 				end
 				return owned
@@ -147,9 +147,9 @@ function Tradewright:BuildAuctionPanelColumns()
 		},
 		{
 			id = "dumpAlert", label = L["Note"], width = 64, sortable = true, defaultSort = "desc",
-			tooltipTitle = L["Note"], tooltipText = L["Keep and Ignore rules, and prices that are unusually low."],
+			tooltipTitle = L["Note"], tooltipText = L["Protected items, keep amounts, and prices that are unusually low."],
 			sortValue = function(row)
-				return (row and row.isDumpedLow and 4 or 0) + (row and row.isIgnoredByRule and 2 or 0) + ((tonumber(row and row.reserveQty) or 0) > 0 and 1 or 0)
+				return (row and row.isDumpedLow and 4 or 0) + (row and row.isProtectedFromPosting and 2 or 0) + ((tonumber(row and row.keepQuantity) or 0) > 0 and 1 or 0)
 			end,
 			getText = function(row)
 				if not row then
@@ -158,11 +158,11 @@ function Tradewright:BuildAuctionPanelColumns()
 				if row.isDumpedLow then
 					return flagText(pe, "Low", "warning")
 				end
-				if row.isIgnoredByRule then
-					return flagText(pe, "Ignored", "textMuted")
+				if row.isProtectedFromPosting then
+					return flagText(pe, L["Protected"], "gold")
 				end
-				if (tonumber(row.reserveQty) or 0) > 0 then
-					return flagText(pe, string.format(L["Keep %s"], tostring(row.reserveQty)), "gold")
+				if (tonumber(row.keepQuantity) or 0) > 0 then
+					return flagText(pe, string.format(L["Keep %s"], tostring(row.keepQuantity)), "gold")
 				end
 				return ""
 			end,

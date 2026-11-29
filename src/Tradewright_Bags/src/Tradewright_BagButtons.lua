@@ -13,6 +13,20 @@ local live = {} -- [bag][slot] = button; a button keeps its bag and slot for lif
 local bagParents = {} -- [bag] = frame whose ID is the bag, as the item button template expects
 local readOnly = {}
 
+-- Protected from mail or posting: a small lock, top right.
+local function addLockMark(button)
+	button.ahLock = button:CreateTexture(nil, "OVERLAY", nil, 3)
+	button.ahLock:SetSize(12, 12)
+	button.ahLock:SetPoint("TOPRIGHT", -1, -1)
+	button.ahLock:SetTexture("Interface\\Buttons\\LockButton-Locked-Up")
+	button.ahLock:Hide()
+end
+
+-- Only on the logged-in character's own slots (they have a bag): the rules it checks are its rules.
+local function showLockMark(pe, button, item)
+	button.ahLock:SetShown(item.bag ~= nil and pe:IsItemProtected(item.itemID))
+end
+
 -- Flat look over any button: 1px outline, dark fill, cropped icon, count bottom right.
 local function addLook(button)
 	local name = button:GetName()
@@ -44,6 +58,7 @@ local function addLook(button)
 	button.ahNew:SetPoint("TOPLEFT", 1, -1)
 	Tradewright:ColorTexture(button.ahNew, "gold", 1)
 	button.ahNew:Hide()
+	addLockMark(button)
 	-- Starts a quest: the game's own yellow "!" over the icon, kept after the quest is accepted.
 	button.ahQuest = button:CreateTexture(nil, "OVERLAY", nil, 2)
 	button.ahQuest:SetAllPoints(button.ahIcon)
@@ -192,6 +207,7 @@ function Tradewright:SetBagSlotItem(button, item, look)
 	button.ahSelect:SetShown(look.selected == true)
 	button.ahNew:SetShown(item.isNew == true)
 	button.ahQuest:SetShown(item.startsQuest == true)
+	showLockMark(self, button, item)
 	button.ahItem = item
 	Tradewright:ColorTexture(button.ahBorder, color, 1)
 	button.ahFill:Show()
@@ -211,6 +227,7 @@ function Tradewright:SetBagSlotFree(button, freeCount)
 	button.ahSelect:Hide()
 	button.ahNew:Hide()
 	button.ahQuest:Hide()
+	button.ahLock:Hide()
 	Tradewright:ColorTexture(button.ahBorder, "borderStrong", 1)
 	button.ahFill:Show()
 	button.ahIcon:Hide()
