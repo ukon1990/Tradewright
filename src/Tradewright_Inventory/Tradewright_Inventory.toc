@@ -23,6 +23,7 @@ src\modules\Tradewright_MailProtection.lua
 src\modules\Tradewright_Holdings.lua
 src\modules\Tradewright_SalvageHoldings.lua
 src\modules\Tradewright_SalvageBuys.lua
+src\modules\Tradewright_SalvageLog.lua
 src\modules\Tradewright_ItemLogLogic.lua
 src\modules\Tradewright_ItemLog.lua
 src\modules\Tradewright_Inventory.lua

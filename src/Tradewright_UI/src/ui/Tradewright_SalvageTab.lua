@@ -81,6 +81,13 @@ local function buildDetail(pe, panel)
 	card.note = pe:CreateParagraph(card.body)
 	card.note:SetPoint("TOPLEFT", card.yields, "BOTTOMLEFT", 0, -8)
 	card.note:SetPoint("TOPRIGHT", card.yields, "BOTTOMRIGHT", 0, -8)
+	-- A view may add its own block under the note, such as the History bars.
+	card.extras = {}
+	for _, view in ipairs(pe.SalvageViews) do
+		if view.buildDetailExtra then
+			card.extras[view] = view.buildDetailExtra(pe, card.body, card.note)
+		end
+	end
 	buildSearch(pe, panel, card)
 	return card
 end
@@ -98,7 +105,8 @@ local function showYields(pe, panel, row)
 	card.yieldHeading:SetShown(rows ~= nil)
 	card.yieldHeading:SetText(YIELD_HEADING[panel.action])
 	fillList(card.yields, rows)
-	card.note:SetText(yield and pe.SalvageYield.source(pe, yield) or "")
+	local view = panel.shownView
+	card.note:SetText(yield and pe.SalvageYield.source(pe, yield) or (view.detailNote and view.detailNote(pe, row)) or "")
 end
 
 local function showDetail(pe, panel, row)
@@ -113,6 +121,12 @@ local function showDetail(pe, panel, row)
 	card.header:SetItem(row.itemID, pe:GetItemDisplayName(row.itemID), view.subtitle(pe, row))
 	fillList(card.facts, view.detailRows(pe, row, panel.action))
 	showYields(pe, panel, row)
+	for owner, extra in pairs(card.extras) do
+		extra:SetShown(owner == view)
+		if owner == view then
+			view.showDetailExtra(pe, extra, row)
+		end
+	end
 	local ahOpen = pe:IsAuctionHouseFrameOpen()
 	card.search:SetShown(view.canSearch == true)
 	card.search:SetEnabled(ahOpen)
@@ -175,6 +189,13 @@ local function buildChoices(pe, panel)
 		onChanged = function() SalvageTab:Refresh() end,
 	})
 	panel.marginChoice:SetPoint("RIGHT")
+	-- Views with dropdowns of their own build them here; they show only with their view.
+	panel.viewChoices = {}
+	for _, view in ipairs(pe.SalvageViews) do
+		if view.buildChoices then
+			panel.viewChoices[view] = view.buildChoices(pe, panel.viewRow, function() SalvageTab:Refresh() end)
+		end
+	end
 end
 
 -- One button per view, left to right.
@@ -235,15 +256,24 @@ local function showViewRow(pe, panel, view)
 	panel.actionChoice:RefreshText()
 	panel.marginChoice:SetShown(view.id == "buy")
 	panel.marginChoice:RefreshText()
+	for owner, choices in pairs(panel.viewChoices) do
+		for _, choice in ipairs(choices) do
+			choice:SetShown(owner == view and (not choice.shownWhen or choice.shownWhen()))
+			choice:RefreshText()
+		end
+	end
 end
 
--- A new view or action brings new columns. SetColumns redraws at once: drop the old rows first so
--- the new columns never draw them.
+-- A new view, action or layout brings new columns. SetColumns redraws at once: drop the old rows
+-- first so the new columns never draw them.
 local function useColumns(pe, panel, view, action)
-	if panel.shownView ~= view or panel.action ~= action then
+	local columnsKey = view.columnsKey and view.columnsKey(pe) or action
+	if panel.shownView ~= view or panel.columnsKey ~= columnsKey then
 		panel.table:SetRows({})
-		panel.shownView, panel.action, panel.selected = view, action, nil
-		panel.table:SetColumns(view.columns(pe, action))
+		panel.shownView, panel.action, panel.columnsKey, panel.selected = view, action, columnsKey, nil
+		local columns, sortKey = view.columns(pe, action)
+		panel.table:SetColumns(columns)
+		panel.table:SetSort(sortKey or view.sortKey, false)
 	end
 end
 
@@ -297,7 +327,11 @@ function SalvageTab:Refresh()
 			self:Refresh()
 		end
 	end)
-	pe.SalvageTiles.Show(pe, panel.tiles, check)
+	if view.tileSpecs then
+		pe.SalvageTiles.ShowSpecs(panel.tiles, view.tileSpecs(pe, check))
+	else
+		pe.SalvageTiles.Show(pe, panel.tiles, check)
+	end
 	panel.table:SetLoading(not rows and pe.MarketInsightsLoadingNote or nil)
 	rows = rows and showRows(pe, panel, view, rows, check) or {}
 	panel.table:SetRows(rows)

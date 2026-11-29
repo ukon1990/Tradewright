@@ -141,6 +141,9 @@ function Tradewright:FinishFullAuctionDump()
 	dump.status = "complete"
 	dump.finishedAt = Tradewright:Now()
 	self:SetLastFullAuctionScanAt(dump.finishedAt)
+	if self.RepriceSalvageLog then
+		self:RepriceSalvageLog(dump.finishedAt)
+	end
 	self:PrintMessage(string.format(L["Full scan done: %s items priced."], self:FormatNumberGrouped(tonumber(dump.persistTotal) or 0)))
 	self:RefreshAuctionHousePanel()
 	if self.RefreshMarketTab then

@@ -89,6 +89,11 @@ local function settle(pe)
 	local input = pe:GetSalvageInput(watch.action, change.inputItemID)
 	if input then
 		pe:RecordSalvageOutcome(watch.action, { input = input, inputCount = change.inputCount, results = change.results, casts = watch.casts })
+		-- The log lives in Tradewright_Inventory, which may be switched off.
+		if pe.RecordSalvageLogEntry then
+			pe:RecordSalvageLogEntry(watch.action, { inputItemID = change.inputItemID, inputCount = change.inputCount,
+				results = change.results, casts = watch.casts })
+		end
 	end
 	-- A cast still under way is watched from the bags as they are now.
 	watch = castUnderWay and newWatch(watch.action, now) or nil

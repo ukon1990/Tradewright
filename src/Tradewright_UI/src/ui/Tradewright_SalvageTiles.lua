@@ -163,7 +163,11 @@ function SalvageTiles.Show(pe, row, check)
 		end
 		return
 	end
-	local specs = { valuesTile(pe, check), scanTile(pe, check), materialsTile(pe, check), yieldsTile(pe, check) }
+	SalvageTiles.ShowSpecs(row, { valuesTile(pe, check), scanTile(pe, check), materialsTile(pe, check), yieldsTile(pe, check) })
+end
+
+--- Fills the tiles from four `{ label, value, note, colour, tooltip lines }`, for views with tiles of their own.
+function SalvageTiles.ShowSpecs(row, specs)
 	for index, spec in ipairs(specs) do
 		local tile = row.tiles[index]
 		tile:SetValues(spec[1], spec[2], spec[3], spec[4])
