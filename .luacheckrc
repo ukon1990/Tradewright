@@ -171,6 +171,7 @@ read_globals = {
 	"TEXTURE_ITEM_QUEST_BANG",
 	"ItemDB",
 	"ItemKeyMixin",
+	"Item",
 	"ItemLocation",
 	"ItemRefShoppingTooltip1",
 	"ItemRefShoppingTooltip2",

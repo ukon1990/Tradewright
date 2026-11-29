@@ -27,6 +27,7 @@ src\util\Tradewright_SalvageLogic.lua
 src\util\Tradewright_SalvageCheckLogic.lua
 src\util\Tradewright_SalvageLogLogic.lua
 src\util\Tradewright_SalvageQueueLogic.lua
+src\util\Tradewright_SalvageRecipeLogic.lua
 src\util\Tradewright_EnchantLogic.lua
 src\util\Tradewright_SkillUpLogic.lua
 src\util\Tradewright_LevelingRouteLogic.lua

@@ -163,10 +163,10 @@ local function setQuantityWhenOpen(pe, recipeID, amount)
 	end
 end
 
--- The largest stack of `itemID` in the bags that holds at least `minimum`: `bag, slot, count`, or nil.
-local function largestBagStack(pe, itemID, minimum)
+--- The largest stack of `itemID` in the bags that holds at least `minimum`: `bag, slot, count`, or nil.
+function Tradewright:FindLargestBagStack(itemID, minimum)
 	local bestBag, bestSlot, bestCount
-	pe:ForEachBagSlot(nil, function(bag, slot, info)
+	self:ForEachBagSlot(nil, function(bag, slot, info)
 		local count = info and info.itemID == itemID and tonumber(info.stackCount) or 0
 		if count >= minimum and count > (bestCount or 0) then
 			bestBag, bestSlot, bestCount = bag, slot, count
@@ -181,7 +181,7 @@ end
 local function craftSalvageRecipe(pe, row, amount)
 	local input = row.salvageInput or {}
 	local itemID, perCraft = tonumber(input.itemID), math.max(1, tonumber(input.quantityRequired) or 1)
-	local bag, slot, count = largestBagStack(pe, itemID, perCraft)
+	local bag, slot, count = pe:FindLargestBagStack(itemID, perCraft)
 	if bag and C_TradeSkillUI.CraftSalvage then
 		local crafts = math.min(amount, math.floor(count / perCraft))
 		return pcall(C_TradeSkillUI.CraftSalvage, row.salvageSpellID, crafts, ItemLocation:CreateFromBagAndSlot(bag, slot))

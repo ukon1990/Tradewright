@@ -29,6 +29,7 @@ for _, file in ipairs({
 	"/Tradewright/src/util/Tradewright_EnchantLogic.lua",
 	"/Tradewright/src/core/Tradewright_ProfessionScan.lua",
 	"/Tradewright_Professions/src/modules/Tradewright_CraftReagentPlan.lua",
+	"/Tradewright_Professions/src/modules/Tradewright_OpenProfessionRecipe.lua",
 }) do
 	local chunk, err = loadfile(addons .. file)
 	assert(chunk, err)
@@ -68,6 +69,55 @@ do
 		#plan == 1 and plan[1].itemID == TIN_ORE and plan[1].quantityRequired == 5, plan[1] and plan[1].itemID)
 	plan = pe:PickCheapestReagentsPerSlot(recipeData, function() return nil end)
 	check("Plan: no price known still names an item, so the cart can list it", #plan == 1 and plan[1].itemID == COPPER_ORE)
+end
+
+-- The item picked in the Recipe view is what the open recipe is evaluated and queued with
+do
+	local recipeData = savedRecipe(true)
+	local plannedWith
+	local stubs = {
+		IS_SUPPORTED = true, db = { characters = {} },
+		InitDB = function() end,
+		GetOpenProfessionRecipeID = function() return PROSPECTING end,
+		GetLiveOrScannedRecipeDataForOpenProfession = function() return recipeData, "live" end,
+		GetProfessionDescriptorForOpenRecipe = function() return { skillLineID = 755 } end,
+		GetCharacterKey = function() return "me" end,
+		GetOpenProfessionScenario = function() return "default" end,
+		GetSetting = function(_, _, default) return default end,
+		BuildLiveSelectedReagentPlanForOpenRecipe = function() return nil end,
+		FindCraftOpportunityRowForRecipe = function() return nil end,
+		GetDashboardSidebarCharacterLabel = function() return "me" end,
+		ResolveCraftConfidenceState = function() return "ok" end,
+		EvaluateCraftScenario = function(_, _, _, _, _, opts)
+			plannedWith = opts.reagentPlanOverride
+			return { outputItemID = PROSPECTING }
+		end,
+	}
+	for name, stub in pairs(stubs) do
+		pe[name] = stub
+	end
+	local prices = { [COPPER_ORE] = 40, [TIN_ORE] = 25, [IRON_ORE] = 90 }
+	local function priceOf(itemID) return prices[itemID] end
+
+	pe:EvaluateSelectedProfessionRecipe()
+	check("Pick: nothing picked leaves the plan to the cheapest item", plannedWith == nil)
+
+	pe:SetPickedSalvageInput(PROSPECTING, IRON_ORE)
+	pe:EvaluateSelectedProfessionRecipe()
+	local plan = pe:PickCheapestReagentsPerSlot(recipeData, priceOf, { reagentPlanOverride = plannedWith })
+	check("Pick: the picked item is planned, though another is cheaper",
+		#plan == 1 and plan[1].itemID == IRON_ORE and plan[1].quantityRequired == 5, plan[1] and plan[1].itemID)
+
+	pe:SetPickedSalvageInput(PROSPECTING + 1, IRON_ORE)
+	pe:EvaluateSelectedProfessionRecipe()
+	check("Pick: a pick for another recipe is not used", plannedWith == nil)
+
+	pe:SetPickedSalvageInput(PROSPECTING, 999)
+	pe:EvaluateSelectedProfessionRecipe()
+	check("Pick: an item the recipe does not take is not used", plannedWith == nil)
+
+	pe:SetPickedSalvageInput(PROSPECTING, nil)
+	check("Pick: forgotten", pe:GetPickedSalvageInput(PROSPECTING) == nil)
 end
 
 if failed > 0 then

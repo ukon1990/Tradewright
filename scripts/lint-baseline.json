@@ -1300,18 +1300,15 @@
    },
    "Tradewright:BuildProfessionRecipeQueueContext": {
     "lines": [
-     100
+     97
     ],
     "ccn": [
-     26
+     24
     ]
    },
    "Tradewright:EvaluateSelectedProfessionRecipe": {
     "lines": [
-     63
-    ],
-    "ccn": [
-     12
+     60
     ]
    },
    "Tradewright:GetLiveOrScannedRecipeDataForOpenProfession": {

@@ -37,6 +37,11 @@ local function recipeAction(spellID)
 	return ACTION_BY_PROFESSION[parentSkillLineID or skillLineID] or false
 end
 
+--- "prospect" or "mill" for a retail salvage recipe, nil for any other recipe.
+function Tradewright:GetSalvageRecipeAction(recipeSpellID)
+	return recipeAction(recipeSpellID) or nil
+end
+
 -- "disenchant", "prospect" or "mill" for a salvage spell, nil for any other. Remembered per spell,
 -- as every spell the player casts is asked about.
 local function actionOfSpell(spellID)

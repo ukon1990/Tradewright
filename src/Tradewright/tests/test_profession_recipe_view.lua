@@ -89,6 +89,7 @@ local function newAddon(isRetail, ctx)
 		FormatScanTimestamp = function(_, at) return "at" .. tostring(at) end,
 		LayoutEvenRow = function() end,
 		GetAuctionCut = function() return 0.05 end,
+		RenderSalvageRecipeView = function() end,
 		BuildAccountItemInventoryTotals = function(_, itemID) return { total = itemID == 10 and 4 or nil } end,
 	}
 	local chunk, err = loadfile(addons .. "/Tradewright_UI/src/ui/Tradewright_ProfessionCraftPanel.lua")
@@ -178,7 +179,8 @@ end
 
 do
 	local pe = newAddon(true, {})
-	local recipeID, order, transaction = 101, nil, nil
+	local recipeID, order, transaction, salvageSlotItemID = 101, nil, nil, nil
+	pe.GetSalvageSlotItemID = function() return salvageSlotItemID end
 	pe.GetOpenProfessionRecipeID = function() return recipeID end
 	pe.GetOpenProfessionScenario = function() return "best" end
 	pe.GetOpenCraftingOrder = function() return order end
@@ -194,6 +196,8 @@ do
 	check("Signature: concentration off", pe:GetProfessionCraftOperationSignature() == "101|best|7|conc0")
 	transaction = {}
 	check("Signature: transaction without concentration", pe:GetProfessionCraftOperationSignature() == "101|best|7")
+	salvageSlotItemID = 2770
+	check("Signature: the item in a salvage recipe's slot", pe:GetProfessionCraftOperationSignature() == "101|best|7|slot2770")
 	recipeID = nil
 	check("Signature: no recipe open", pe:GetProfessionCraftOperationSignature() == nil)
 	pe.IS_SUPPORTED, recipeID = false, 101

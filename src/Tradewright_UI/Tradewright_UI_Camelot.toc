@@ -35,6 +35,8 @@ src\ui\Tradewright_CraftsQueuePane.lua
 src\ui\Tradewright_CraftsDetails.lua
 src\ui\Tradewright_CraftsToolbar.lua
 src\ui\Tradewright_CraftPlanning.lua
+src\ui\Tradewright_SalvageSlot.lua
+src\ui\Tradewright_SalvageRecipeView.lua
 src\ui\Tradewright_ProfessionCraftPanel.lua
 src\ui\Tradewright_ProfessionCraftAction.lua
 src\ui\Tradewright_ProfessionQueueView.lua

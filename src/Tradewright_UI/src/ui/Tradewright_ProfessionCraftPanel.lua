@@ -13,7 +13,7 @@ local function openProfessionTransaction(pe)
 	return form and form.GetTransaction and form:GetTransaction() or nil
 end
 
--- "recipe|scenario|order[|conc0/conc1]": changes whenever the open craft would evaluate differently.
+-- "recipe|scenario|order[|conc0/conc1][|slot<item>]": changes whenever the open craft would evaluate differently.
 function Tradewright:GetProfessionCraftOperationSignature()
 	if not self.IS_SUPPORTED then
 		return nil
@@ -26,6 +26,11 @@ function Tradewright:GetProfessionCraftOperationSignature()
 	local transaction = openProfessionTransaction(self)
 	if transaction and type(transaction.IsApplyingConcentration) == "function" then
 		parts[#parts + 1] = transaction:IsApplyingConcentration() and "conc1" or "conc0"
+	end
+	-- Another item in a salvage recipe's Reagents slot shows other numbers.
+	local salvageSlotItemID = self:GetSalvageSlotItemID()
+	if salvageSlotItemID then
+		parts[#parts + 1] = "slot" .. salvageSlotItemID
 	end
 	return table.concat(parts, "|")
 end
@@ -325,6 +330,7 @@ local function createRecipeView(pe, f)
 	createRecipeSummary(pe, host)
 	createRecipeActions(pe, f, host)
 	createRecipeMaterials(pe, host)
+	pe:CreateSalvageRecipeView(f)
 	return host
 end
 
@@ -499,6 +505,7 @@ local function renderProfessionRecipe(pe, panel, ctx)
 	host.materials:Refresh()
 	host.materials:SetFooterText(L["Have counts all your characters"], ev.matCost and pe:FormatCopperShort(ev.matCost) or nil)
 	panel.footerText:SetText(string.format(L["%s scanned %s"], tostring(ev.professionName or "Profession"), pe:FormatScanTimestamp(ev.scanAt)))
+	pe:RenderSalvageRecipeView(panel, ctx)
 end
 
 local function renderProfessionEmpty(panel, message)

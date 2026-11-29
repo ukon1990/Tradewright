@@ -10,6 +10,7 @@
 - Smoother play: The game no longer stutters while you mill, craft or buy many auctions in a row.
 - Destroying: The History side pane lists what your destroys gave, per mill and per herb, with how often each material came.
 - Themes: Dropdowns, prices in lists and tooltip lines are now readable with the Parchment and Light themes.
+- Milling and prospecting: The recipe panel now lists every herb or ore with its profit and what one mill gives. Click one to put it in the Reagents slot.
 
 ## 1.0.6
 

@@ -101,6 +101,46 @@ function Tradewright:BuildLiveSelectedReagentPlanForOpenRecipe(recipeData)
 	return plan
 end
 
+--- Picks the item a salvage recipe (Prospecting, Milling) is shown and queued with, in place of the
+--- cheapest one. `itemID` nil forgets the pick.
+function Tradewright:SetPickedSalvageInput(recipeID, itemID)
+	self._pickedSalvageInput = itemID and { recipeID = tonumber(recipeID), itemID = tonumber(itemID) } or nil
+end
+
+--- The item picked for the salvage recipe `recipeID`, or nil when none is picked for that recipe.
+function Tradewright:GetPickedSalvageInput(recipeID)
+	local pick = self._pickedSalvageInput
+	return pick and pick.recipeID == tonumber(recipeID) and pick.itemID or nil
+end
+
+-- The picked item of a salvage recipe as a reagent plan for its one slot. nil when nothing is picked
+-- for the recipe, or the recipe no longer takes the item.
+local function pickedSalvagePlan(self, recipeID, recipeData)
+	local itemID = self:GetPickedSalvageInput(recipeID)
+	if not (itemID and self:PrepareSalvageRecipe(recipeData)) then
+		return nil
+	end
+	for _, slot in ipairs(self:RecipeDataSlots(recipeData)) do
+		for _, reagent in ipairs(slot.salvage and slot.reagents or {}) do
+			if reagent.itemID == itemID then
+				return { { itemID = itemID, quantityRequired = slot.quantityRequired, slotIndex = slot.slotIndex, liveSelected = true } }
+			end
+		end
+	end
+	return nil
+end
+
+-- The reagents to plan the open recipe with instead of the cheapest ones: the item picked for a
+-- salvage recipe, else what is placed in the profession window. nil when neither.
+local function openRecipeReagentOverride(self, recipeID, recipeData)
+	local pickedPlan = pickedSalvagePlan(self, recipeID, recipeData)
+	if pickedPlan then
+		return pickedPlan
+	end
+	local livePlan = self:BuildLiveSelectedReagentPlanForOpenRecipe(recipeData)
+	return livePlan and #livePlan > 0 and livePlan or nil
+end
+
 local function recipeDataHasUsableOutput(recipeData)
 	if not recipeData then
 		return false
@@ -292,10 +332,7 @@ function Tradewright:EvaluateSelectedProfessionRecipe()
 		costBasis = self:GetSetting("crafts.costBasis", "auto"),
 		saleBasis = self:GetSetting("crafts.saleBasis", "auto"),
 	}
-	local livePlan = self:BuildLiveSelectedReagentPlanForOpenRecipe(recipeData)
-	if livePlan and #livePlan > 0 then
-		opts.reagentPlanOverride = livePlan
-	end
+	opts.reagentPlanOverride = openRecipeReagentOverride(self, recipeID, recipeData)
 	local eval = self:EvaluateCraftScenario(ck, professionData, recipeID, recipeData, opts)
 	if not eval then
 		return nil, "no_eval"
@@ -371,10 +408,7 @@ function Tradewright:BuildProfessionRecipeQueueContext(recipeID, opts)
 		allowMissingOutput = true,
 	}
 	-- Keep live selections for mandatory mats, but forceEnchantingVellum strips target overrides.
-	local livePlan = self:BuildLiveSelectedReagentPlanForOpenRecipe(recipeData)
-	if livePlan and #livePlan > 0 then
-		evalOpts.reagentPlanOverride = livePlan
-	end
+	evalOpts.reagentPlanOverride = openRecipeReagentOverride(self, recipeID, recipeData)
 
 	local eval = self:EvaluateCraftScenario(ck, professionData, recipeID, recipeData, evalOpts)
 	if not eval then
