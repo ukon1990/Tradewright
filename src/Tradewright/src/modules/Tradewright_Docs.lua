@@ -106,6 +106,19 @@ PROTECTED ITEMS
 • Settings, Protected items lists every rule. Add an item there by name, item ID or link, or drop one on +.]=],
 	},
 	{
+		id = "destroying",
+		title = "Destroying",
+		body = [=[DISENCHANT WINDOW
+• Open it with /tw destroy, the Disenchant window button in the Destroying tab, or Add to the disenchant list in the bag menu.
+• In the Destroying tab, Owned: right-click an item in this character's bags to put it on the list, or to take it off.
+• An empty list is filled with every item in your bags that is worth more disenchanted than sold.
+• Each press of the big button disenchants the next item: the game does not let an addon disenchant by itself.
+  Bind a key to it in the game's Key Bindings, under Tradewright.
+• The button waits while a disenchant is under way, while loot is open and in combat.
+• Protected items and items the game refuses (skill too low) stay on the list and are passed over. Click a refused one to try it again.
+• The list lasts until you log out. What each disenchant gave shows in the History view, and the window adds up this session.]=],
+	},
+	{
 		id = "bags",
 		title = "Bags",
 		body = [=[Tradewright Bags is optional. Switch it in Settings, Bags, or with /tw bags on and /tw bags off.

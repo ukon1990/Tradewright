@@ -144,7 +144,9 @@ local function buildTable(pe, panel)
 			if not row then
 				return
 			end
-			local hint = panel.shownView.canSearch and L["Click for the sums · Right-click to search the auction house · Shift-click to link"]
+			local view = panel.shownView
+			local hint = view.rowHint and view.rowHint(pe, row, panel.action)
+				or view.canSearch and L["Click for the sums · Right-click to search the auction house · Shift-click to link"]
 				or L["Click for the sums · Shift-click to link"]
 			pe:ShowItemRowTooltip(rowFrame, row and row.itemID, panel.shownView.tooltipPairs(pe, row, panel.action), hint)
 		end,
@@ -157,7 +159,9 @@ local function buildTable(pe, panel)
 			end
 			tableWidget:SetSelectedRow(row)
 			showDetail(pe, panel, row)
-			if button == "RightButton" and panel.shownView.canSearch and pe:IsAuctionHouseFrameOpen() then
+			if button == "RightButton" and panel.shownView.onRightClick then
+				panel.shownView.onRightClick(pe, row, panel.action)
+			elseif button == "RightButton" and panel.shownView.canSearch and pe:IsAuctionHouseFrameOpen() then
 				pe:OpenItemInAuctionHouse(row.itemID)
 			end
 		end,
@@ -194,6 +198,11 @@ local function buildChoices(pe, panel)
 	for _, view in ipairs(pe.SalvageViews) do
 		if view.buildChoices then
 			panel.viewChoices[view] = view.buildChoices(pe, panel.viewRow, function() SalvageTab:Refresh() end)
+		end
+		-- The owned view's own button takes the right end; its action choice moves left of it.
+		if view.id == "owned" and panel.viewChoices[view] then
+			panel.actionChoice:ClearAllPoints()
+			panel.actionChoice:SetPoint("RIGHT", panel.viewChoices[view][1], "LEFT", -8, 0)
 		end
 	end
 end

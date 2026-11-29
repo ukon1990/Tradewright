@@ -223,7 +223,8 @@ local SLASH_HELP_LINES = {
 		.. " | /tw status: the last scan"
 		.. " | /tw bags on|off: Tradewright bags | /twfarm start|pause|stop: run a farm | /tw docs: open Help"
 		.. " | /tw intro: show Get started | /tw post: post the auction in the sell frame (for a macro)"
-		.. " | /tw buy: buy one auction of the listed item (for a macro)",
+		.. " | /tw buy: buy one auction of the listed item (for a macro)"
+		.. " | /tw destroy: the Disenchant window, one press per item",
 	"Advanced: /tw debug [on|off|toggle] | /tw settings spectree on|off | recipeoutput on|off | invbatch <n>"
 		.. " | /tw auction status|enable|disable|refresh [crafts]|dump [visible|full] | /tw sources [seal] | /tw intro reset",
 }
@@ -392,6 +393,11 @@ local SLASH_COMMANDS = {
 	auction = handleAuctionSlash, ah = handleAuctionSlash,
 	post = function(self) if self.PressAuctionPostKey then self:PressAuctionPostKey() end end,
 	buy = function(self) if self.PressAuctionBuyKey then self:PressAuctionBuyKey() end end,
+	destroy = function(self)
+		if self.ToggleSalvageWindow then
+			self:ToggleSalvageWindow()
+		end
+	end,
 	debug = handleDebugSlash,
 	scan = function(self) self:StartScan() end,
 	rescan = function(self) self:ScanOpenProfession() end,

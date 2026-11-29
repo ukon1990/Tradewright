@@ -252,7 +252,7 @@ read_globals = {
 	"SetBinding",
 	"SaveBindings",
 	"GetCurrentBindingSet",
-	"InCombatLockdown",
+	"InCombatLockdown", "IsPlayerSpell", "UnitAffectingCombat", "GetCVarBool",
 }
 
 -- Generated recipe/spec data: long table rows are fine.

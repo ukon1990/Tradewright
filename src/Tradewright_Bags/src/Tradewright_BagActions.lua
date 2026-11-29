@@ -169,6 +169,9 @@ function Tradewright:ShowBagActionMenu(items, place, anchor)
 		if pe.ShowProtectWindow then
 			addMenuLine(L["Protect…"], function() pe:ShowProtectWindow(distinctItemIDs(items), pe.ui and pe.ui.bagWindow) end)
 		end
+		if place == "bags" and pe.AddToSalvageQueue then
+			addMenuLine(L["Add to the disenchant list"], function() pe:AddToSalvageQueue(distinctItemIDs(items)) end)
+		end
 		addMenuLine(L["Destroy…"], function() pe:ArmBagDestroy(items) end)
 	end, "MENU")
 	ToggleDropDownMenu(1, nil, menu, anchor or "cursor", 0, 0)

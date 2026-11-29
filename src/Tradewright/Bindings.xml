@@ -8,4 +8,6 @@
 	<Binding name="TRADEWRIGHT_BUY_AUCTION">
 		if Tradewright.PressAuctionBuyKey then Tradewright:PressAuctionBuyKey() end
 	</Binding>
+	<Binding name="CLICK TradewrightSalvageButton:LeftButton">
+	</Binding>
 </Bindings>

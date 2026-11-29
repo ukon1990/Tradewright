@@ -116,6 +116,39 @@ local owned = {
 	selectHint = L["Click a row to compare selling and destroying it."],
 }
 
+-- Only what this character carries can be disenchanted from the Disenchant window.
+local function canQueue(pe, row, action)
+	return action == "disenchant" and row.where == "bags" and row.characterKey == pe:GetCharacterKey()
+end
+
+function owned.rowHint(pe, row, action)
+	if not canQueue(pe, row, action) then
+		return nil
+	end
+	return pe:IsInSalvageQueue(row.itemID) and L["Click for the sums · Right-click to take it off the disenchant list · Shift-click to link"]
+		or L["Click for the sums · Right-click to add it to the disenchant list · Shift-click to link"]
+end
+
+--- Right-click puts the row's item on the disenchant list, or takes it off.
+function owned.onRightClick(pe, row, action)
+	if not canQueue(pe, row, action) then
+		pe:PrintMessage(L["Only items in this character's bags can go on the disenchant list."])
+	elseif pe:IsInSalvageQueue(row.itemID) then
+		pe:RemoveFromSalvageQueue(row.itemID)
+	else
+		pe:AddToSalvageQueue({ row.itemID })
+	end
+end
+
+--- The Disenchant window button at the right end of the view row, for disenchanting only.
+function owned.buildChoices(pe, viewRow)
+	local button = pe:CreateButton(viewRow, L["Disenchant window"], function() pe:OpenSalvageWindow() end)
+	button:SetPoint("RIGHT")
+	button.RefreshText = function() end
+	button.shownWhen = function() return pe:GetSetting("salvage.action", "disenchant") == "disenchant" end
+	return { button }
+end
+
 function owned.getRows(pe, action)
 	return pe:GetSalvageHoldingRows(action)
 end
