@@ -39,13 +39,26 @@ function Tradewright:GetSalvageSlotItemID()
 	return ok and tonumber(itemID) or nil
 end
 
+local function canMakeItemByGUID()
+	return Item ~= nil and type(Item.CreateFromItemGUID) == "function"
+		and ItemLocation ~= nil and C_Item ~= nil and type(C_Item.GetItemGUID) == "function"
+end
+
 --- Whether this client lets an item be put in the Reagents slot from here.
 function Tradewright:CanFillSalvageSlot()
 	local form, transaction = salvageForm()
-	return form ~= nil and Item ~= nil and type(Item.CreateFromBagAndSlot) == "function"
+	return form ~= nil and canMakeItemByGUID()
 		and type(transaction.SetSalvageAllocation) == "function"
 		and form.salvageSlot ~= nil and type(form.salvageSlot.SetItem) == "function"
 		and type(form.TriggerEvent) == "function" and allocationsModifiedEvent() ~= nil
+end
+
+-- The stack in a bag slot as the game's item object, or nil for an empty slot. Made from the
+-- stack's GUID, as the game's own item list does: once the stack is used up the game asks the placed
+-- item for its GUID on every bag change, and an item made from a bag slot raises an error there.
+local function itemOfBagSlot(bag, slot)
+	local ok, itemGUID = pcall(C_Item.GetItemGUID, ItemLocation:CreateFromBagAndSlot(bag, slot))
+	return ok and itemGUID and Item:CreateFromItemGUID(itemGUID) or nil
 end
 
 --- Puts the largest bag stack of `itemID` that holds at least `minimum` in the game's Reagents
@@ -59,8 +72,8 @@ function Tradewright:FillSalvageSlot(itemID, minimum)
 		return false
 	end
 	local form, transaction = salvageForm()
-	local item = Item:CreateFromBagAndSlot(bag, slot)
-	return (pcall(function()
+	local item = itemOfBagSlot(bag, slot)
+	return item ~= nil and (pcall(function()
 		transaction:SetSalvageAllocation(item)
 		form.salvageSlot:SetItem(item)
 		form:TriggerEvent(allocationsModifiedEvent())
