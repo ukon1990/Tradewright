@@ -71,7 +71,9 @@ function Tradewright:DebugFormatShallowTable(tbl, maxPairs)
 			break
 		end
 		local vt = type(v)
-		if vt == "table" then
+		if self:IsSecret(v) then
+			table.insert(parts, string.format("%s=<secret>", tostring(k)))
+		elseif vt == "table" then
 			table.insert(parts, string.format("%s=<table>", tostring(k)))
 		elseif vt == "string" then
 			local s = v
@@ -86,6 +88,26 @@ function Tradewright:DebugFormatShallowTable(tbl, maxPairs)
 	return "{" .. table.concat(parts, ", ") .. "}"
 end
 
+-- One event argument for the debug line. Retail hands some event arguments over as secret values,
+-- which may not be measured or compared, so those are only named.
+local function describeEventArg(self, v)
+	if self:IsSecret(v) then
+		return "<secret>"
+	end
+	if type(v) == "table" then
+		local count = 0
+		for _ in pairs(v) do
+			count = count + 1
+		end
+		return string.format("<table keys=%d %s>", count, self:DebugFormatShallowTable(v, 6))
+	end
+	local s = tostring(v)
+	if #s > 120 then
+		s = s:sub(1, 120) .. "…"
+	end
+	return s
+end
+
 --- Serialize event arguments for one chat-friendly line (tables summarized).
 function Tradewright:DebugSerializeEventArgs(...)
 	local n = select("#", ...)
@@ -94,23 +116,7 @@ function Tradewright:DebugSerializeEventArgs(...)
 	end
 	local parts = {}
 	for i = 1, n do
-		local v = select(i, ...)
-		local t = type(v)
-		if t == "nil" then
-			table.insert(parts, string.format("[%d]=nil", i))
-		elseif t == "table" then
-			local count = 0
-			for _ in pairs(v) do
-				count = count + 1
-			end
-			table.insert(parts, string.format("[%d]=<table keys=%d %s>", i, count, self:DebugFormatShallowTable(v, 6)))
-		else
-			local s = tostring(v)
-			if #s > 120 then
-				s = s:sub(1, 120) .. "…"
-			end
-			table.insert(parts, string.format("[%d]=%s", i, s))
-		end
+		parts[#parts + 1] = string.format("[%d]=%s", i, describeEventArg(self, (select(i, ...))))
 	end
 	return table.concat(parts, " ")
 end
