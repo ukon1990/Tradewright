@@ -1,51 +1,74 @@
 # Tradewright
 
-Tradewright is an addon for managing auctions, professions and inventory in WoW forever and retail. It collects auction prices, and allows you to use them with your professions to show the crafting cost and potential profit.
+Tradewright is an addon for managing auctions, professions and inventory in WoW Forever and Retail. It collects auction prices and uses them across your professions, bags and mail to show what your crafts cost and earn, what to sell, what to destroy and where to farm.
 
-## Features
+Tradewright learns from what you see in game: auction prices come from your own scans, vendors and trainers from the ones you visit, and mobs and loot from what you kill and pick up. The more you play, the more it knows.
 
-**Auction house**
-- Lets you scan the whole auction house, and collects history, so that you easily can see the change over time.
-- Lets you check and search through the prices on the AH anywhere, based on the last time you did a full AH scan.
-- Lets you easily find potential flips, for items below vendor price etc.
-- Shopping cart, for the reagents you need for the crafts you've got queued up.
-- Uses the native UI for posting, with easy click to sell via the AH side-panel. You can also check if your auctions has been undercut.
+Open it with `/tw` and start with a full auction scan.
 
-**Professions**
-- Lets you see potential profit and crafting cost for your recipes.
-- Selects the cheapest option to get the reagent (AH, craft or vendor)
-- Lets you navigate to the vendor that sells a given trade reagent like `Fine thread` etc.
-- Suggests how many to make, and tracks cooldown crafts.
-- Craft queue, and a helper leveling crafting professions.
-- Crafting orders (retail): queue patron orders, buy all reagents from one cart, then craft them in order.
-- Reagent quality (retail): the cheapest reagents that reach the rank you want.
+## Auction house
 
-**Inventory and gold**
-- Bags and bank across your characters, with quantity history.
-- Ledger and income view: where your gold comes from and what sells.
-- Farm window that logs loot and values it at current prices.
-- Mail tools: send reagents to crafters, and crafts and surplus back to your bank character.
+*   Scan the whole auction house and keep up to two years of price history, so you can see how prices change over time.
+*   Look up prices from your last full scan anywhere, including in item tooltips.
+*   Find flips, items listed below vendor price and gear worth more disenchanted than it costs.
+*   Filter the market by expansion, from Classic to Midnight.
+*   Collect the reagents and supplies you need in a shopping cart.
+*   Post and cancel from a side panel next to the auction house, one click per item, and see when you've been undercut. _Post profitable_ compares each item with what you paid or what it costs to craft.
+*   Bind a key to post, buy or disenchant, one item per key press. Buying never goes above your max price.
 
-**Bag window (optional)**
-- Bags and bank grouped by item category, with your other characters as tabs.
-- Select several items at once to move, sell or destroy them.
-- Item log of what entered and left your bags.
-- Full bags: suggests the cheapest stack to destroy, or to swap for loot that does not fit. Nothing is destroyed until you confirm.
-- Turn it off with `/tw bags` or in Settings.
+## Professions
+
+*   See the crafting cost and profit for every recipe.
+*   Find the cheapest source for each reagent: auction house, crafting or vendor.
+*   See which vendors you've visited sell a reagent like `Fine Thread`, and get pointed to them. With Questie installed, Tradewright also knows vendors you haven't visited yet.
+*   Get suggestions for how many to craft, and track cooldown crafts.
+*   Queue your crafts and follow a leveling route for your professions.
+*   Milling and prospecting: every herb and ore with its profit and the average yield per mill or prospect.
+*   Crafting orders (Retail): queue patron orders, buy all reagents from one cart, then craft them in order.
+*   Reagent quality (Retail): find the cheapest reagents that reach the rank you want.
+
+## Destroying
+
+*   The Destroying tab lists the items on all your characters with their auction, vendor and disenchant values, and a suggested use for each.
+*   The Disenchant window disenchants the items you pick, one per click or key press (`/tw destroy`).
+*   The History view shows what you disenchanted, milled or prospected, and the profit from each.
+*   Expected yields start from published averages and adjust to your own results as you destroy more.
+*   Mail items worth destroying to your disenchanter, prospector or miller.
+
+## Inventory, mail and gold
+
+*   Bags and bank across your characters, with a history of how your stock has changed.
+*   Ledger and income view: see where your gold comes from and what sells.
+*   Mail tools: send reagents to your crafters, and crafts and surplus back to your bank character.
+*   Protected items: keep items, or a set number of them, out of mail and auction posting.
+*   Restock: your bank character tops up each character to the amounts you set.
+*   Supplies: request an item for one character, buy it on another and mail it over.
+
+## Farming
+
+*   A farm window that logs your loot and values it at current prices.
+*   A loot record of every item that sells, with drop counts and coin looted.
+*   Routes: a suggested route per zone for an item you've looted, valuing each mob or node by everything it drops, with a map and a waypoint arrow.
+*   Browse everything you've looted, sorted by average value per loot, to find something to farm.
+
+## Bag window (optional)
+
+*   Bags and bank grouped by item category, with your other characters as tabs.
+*   Select several items at once to move, sell or destroy them.
+*   An item log of what entered and left your bags.
+*   Full bags: Tradewright suggests the cheapest stack to destroy, or to swap for loot that doesn't fit. Nothing is destroyed until you confirm.
+*   Turn it off with `/tw bags` or in Settings.
+
+## And more
+
+*   Color themes, or your own base and highlight colors.
+*   An in-game Help tab, and `/tw help` for the commands.
 
 Tradewright is split into several addons, so you can turn off the parts you don't use.
 
-## Getting started in game
-
-1. Enable the five core addons, and `Tradewright_Bags` if you want the bag window.
-2. Type `/tw` or `/tradewright` to open the window.
-3. Open the auction house and run a full scan to fill in prices.
-4. Open each of your professions once; Tradewright saves the recipes.
-5. Open the Crafts tab to see which crafts are profitable.
-
-## Optional addons
-
-Tradewright works on its own. With Questie installed, it can show where vendors you have not visited stand. With TomTom installed, it can use TomTom's arrow when the game's own waypoint is unavailable.
+```
+Midnight profession specialization data is derived from CraftSim by genju, used under the MIT License.
+```
 
 ---
 
