@@ -1,5 +1,20 @@
 # Changelog
 
+## 1.1.1
+
+- Prices: Saved prices take up much less disk space, so the game keeps loading them as your history grows.
+- Prices: You can now keep prices for up to two years; days older than 90 days are kept as one price a week.
+- Prices: Hourly prices are kept for 7 days by default; older days stay as daily prices.
+- Market: The price chart can show a whole year.
+- Inventory: The item price graph now shows daily prices for the days before the hourly prices.
+- Saved data: Settings shows how full your saved prices are, and /tw storage lists every saved file.
+- Saved data: When saved prices come close to what the game can load, the oldest are removed and you are told.
+- Saved data: Scanned recipes take up about a third of the disk space they did, and saved data from earlier versions moves to the new format by itself.
+- Crafts: The table keeps its rows while profit is updated, and is only updated when the auction house shows a new price.
+- Crafts: The expansion filter now shows each recipe under its own expansion and lists every expansion, from Classic to Midnight.
+- Crafts: Recipes that make no item, such as profession skill entries, no longer show up as an unrelated item.
+- Market: You can now filter by expansion.
+
 ## 1.1.0
 
 - Protected items: You can now keep items, or a number of them, out of mail and auction posting, for all characters or one.
