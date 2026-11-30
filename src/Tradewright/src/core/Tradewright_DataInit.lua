@@ -121,14 +121,17 @@ function Tradewright:SyncLegacySettingAlias(path, value)
 	end
 end
 
+-- The client's own expansion: the interface version's major number is the expansion number plus one
+-- (120007 is Midnight, 11). Nil when unknown.
 local function currentExpansionTag()
 	local iface = tonumber((select(4, GetBuildInfo()))) or 0
-	return iface >= 120000 and "midnight" or iface >= 110200 and "tww" or iface >= 100000 and "df" or "legacy"
+	return Tradewright.ExpansionLogic.TagOf(math.floor(iface / 10000) - 1)
 end
 
 local function ensureExpansionSelection(t)
 	if t.selectedExpansions == nil then
-		t.selectedExpansions = { [currentExpansionTag()] = true }
+		local tag = currentExpansionTag()
+		t.selectedExpansions = tag and { [tag] = true } or {}
 	end
 end
 

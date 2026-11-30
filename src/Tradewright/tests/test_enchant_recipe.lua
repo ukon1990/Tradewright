@@ -87,6 +87,10 @@ do
 	check("Output: the list needs no answer from the game", #asked == 0)
 	check("Output: an unlisted enchant is what the game makes on a vellum", resolve(pe, NEWER_ENCHANT, recipe(NEWER_ENCHANT, ENCHANT_TYPE)) == NEWER_SCROLL)
 	check("Output: none when the game names no item", resolve(pe, BRACERS_RECIPE, recipe(BRACERS_RECIPE, ITEM_TYPE)) == nil)
+	-- Stored under its skill line ability ID; as a spell ID that is another profession's recipe.
+	asked = {}
+	resolve(pe, 56574, recipe(NEWER_ENCHANT, ENCHANT_TYPE))
+	check("Output: the game is asked by crafting spell ID, not the stored ID", asked[1] == NEWER_ENCHANT and asked[#asked] == NEWER_ENCHANT, asked[1])
 	rawset(_G, "C_TradeSkillUI", { GetRecipeOutputItemData = function() error("reagents not accepted") end })
 	check("Output: a refused call is no item, not an error", resolve(pe, NEWER_ENCHANT, recipe(NEWER_ENCHANT, ENCHANT_TYPE)) == nil)
 end

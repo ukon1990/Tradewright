@@ -199,9 +199,8 @@ function Tradewright:FilterAuctionPanelRows(rows)
 			keep = subclassSelection[tostring(row.itemSubclassLabel or "")] == true
 		end
 		if keep and not showAllExpansions then
-			local desc = row.itemID and self:ResolveItemDescriptor(row.itemID) or nil
-			local expTag = self:ExpansionLeToFilterTag(desc and desc.expansionID) or "legacy"
-			keep = expSel[expTag] == true
+			local expTag = row.itemID and self:GetItemExpansionTag(row.itemID)
+			keep = expTag ~= nil and expSel[expTag] == true
 		end
 		if keep then
 			out[#out + 1] = row

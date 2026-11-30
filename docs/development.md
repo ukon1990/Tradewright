@@ -146,6 +146,14 @@ npm run enchants:build
 
 Enchants with crafting quality (Dragonflight and later) are not in the list; the game reports their scrolls as recipe outputs.
 
+## Expansions of items and recipes
+
+The expansion filter (Crafts, Inventory, Market, auction sell tab) reads a shipped file built from the retail client's own tables on wago.tools: `ItemSparse.ExpansionID` for items, so an item has its expansion before the game has cached it, and `SkillLine.ParentTierIndex` for profession tiers ("Khaz Algar Alchemy"). A craft takes the tier its recipe's category sits under in the scanned category tree, as one scan keeps every tier of a profession; recipes outside a tier take the expansion of the item they make. Rebuild it when a patch adds items:
+
+```bash
+npm run expansions:build
+```
+
 ## Gear that cannot be disenchanted
 
 Some gear of uncommon quality or better cannot be disenchanted (the wands an enchanter makes, many PvP rank rewards). The tooltip does not say so, and no API tells; the game marks these items with a flag in its `ItemSparse` table. The Destroying tab, salvage buys and tooltips leave them out using a shipped list built from that flag (downloaded from wago.tools: Forever's tables, and Classic Era's for the items Forever's export lacks). Rebuild it when a patch adds items:

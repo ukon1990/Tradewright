@@ -59,7 +59,7 @@ local inv = {
 	{ id = 3, itemID = 3, name = "Mystery Box", roleKey = "tracked", characterKey = "A",
 		currentAhCopper = "12", profitCopperPerUnit = -4, bags = 0, bank = 0, warband = 2 },
 	{ id = 4, itemID = 4, name = "Account Ore", roleKey = "crafted_reagent", itemTypeLabel = "Tradeskill",
-		itemSubTypeLabel = "Metal & Stone", aggregatedInventory = true, characterKey = "C", expansionTag = "legacy" },
+		itemSubTypeLabel = "Metal & Stone", aggregatedInventory = true, characterKey = "C", expansionTag = "wrath" },
 }
 local function inventory(filters)
 	return pe:FilterInventoryRows(inv, filters)
@@ -79,7 +79,7 @@ expect("Inventory: character filter needs true", inventory({ characters = { B = 
 expect("Inventory: role filter", inventory({ role = { crafted = true, tracked = true } }), "2,3")
 expect("Inventory: type filter skips rows without a type", inventory({ itemType = { Tradeskill = true } }), "1,4")
 expect("Inventory: expansion filter", inventory({ expansions = { tww = true } }), "2")
-expect("Inventory: missing expansion counts as legacy", inventory({ expansions = { legacy = true } }), "3,4")
+expect("Inventory: unknown expansion never matches", inventory({ expansions = { wrath = true, classic = true } }), "1,4")
 expect("Inventory: has price (text numbers count)", inventory({ hasPrice = true }), "1,3")
 expect("Inventory: profitable", inventory({ profitable = true }), "2")
 expect("Inventory: location bags", inventory({ locations = { bags = true } }), "1")
@@ -180,6 +180,12 @@ check("Market: one info lookup per row", infoCalls == 4, infoCalls)
 infoCalls = 0
 marketRows({ maxPrice = 20, classes = { ["Trade Goods"] = true } })
 check("Market: price filters run before info lookups", infoCalls == 2, infoCalls)
+local marketExpansion = { [10] = "classic", [11] = "tww" }
+local function expansionOf(itemID) return marketExpansion[itemID] end
+expect("Market: expansion keeps matching items, hides unknown",
+	pe.MarketLogic.FilterMarketRows(market, { expansions = { tww = true, classic = true } }, getInfo, expansionOf), "10,11", "itemID")
+expect("Market: expansion without a lookup keeps none",
+	pe.MarketLogic.FilterMarketRows(market, { expansions = { tww = true } }, getInfo), "", "itemID")
 
 -- Search over several texts
 do

@@ -44,8 +44,9 @@ local function craftRowDetail(pe, row)
 	if row.bestCharacterKey then
 		parts[#parts + 1] = pe:GetCrafterName(row.bestCharacterKey)
 	end
-	if pe.IS_RETAIL and row.expansionTag and row.expansionTag ~= "" then
-		parts[#parts + 1] = row.expansionTag
+	local expansionName = pe.IS_RETAIL and pe:GetExpansionTagName(row.expansionTag)
+	if expansionName then
+		parts[#parts + 1] = expansionName
 	end
 	local queued = pe:GetCraftQueueQuantityForOpportunityRow(row)
 	if queued > 0 then

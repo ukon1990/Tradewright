@@ -235,7 +235,8 @@ end
 
 --- The item a recipe makes when its scan data names none, which is the case for enchants: the
 --- scroll from the shipped list, else what the game reports (enchants newer than the list). None
---- for an enchant cast on gear.
+--- for an enchant cast on gear. The game is asked by crafting spell ID: the stored recipeID is often
+--- the skill line ability ID, which as a spell ID is another profession's recipe.
 local function resolveCraftOutputItemID(self, recipeID, recipeData, opts)
 	opts = opts or {}
 	if enchantCastOnGear(recipeData) then
@@ -246,11 +247,10 @@ local function resolveCraftOutputItemID(self, recipeID, recipeData, opts)
 	if scrollItemID then
 		return scrollItemID
 	end
-	recipeID = tonumber(recipeID) or spellID
-	if not recipeID then
+	if not spellID then
 		return nil
 	end
-	return outputItemIDFromGame(recipeID, opts.forceEnchantingVellum or craftIsEnchantRecipe(recipeData))
+	return outputItemIDFromGame(spellID, opts.forceEnchantingVellum or craftIsEnchantRecipe(recipeData))
 end
 
 local function cloneReagentPlan(plan)

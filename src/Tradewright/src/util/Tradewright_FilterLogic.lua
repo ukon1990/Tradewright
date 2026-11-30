@@ -95,7 +95,7 @@ end
 
 --- Inventory rows matching `filters` = { text, characters, role, itemType, expansions, qualities,
 --- locations (bags / bank / warband), hasPrice, profitable }; empty sets match any. Account-wide rows
---- pass the character filter; rows without an expansion count as "legacy". getQuality(itemID) is
+--- pass the character filter; rows of an unknown expansion never match one. getQuality(itemID) is
 --- only asked when a quality filter is set, and an unknown quality never matches.
 function FilterLogic.FilterInventoryRows(rows, filters, getQuality)
 	filters = filters or {}
@@ -116,7 +116,7 @@ function FilterLogic.FilterInventoryRows(rows, filters, getQuality)
 			return types[row.itemTypeLabel] == true
 		end },
 		{ "expansion", not isEmpty(expansions), function(row)
-			return expansions[row.expansionTag or "legacy"] == true
+			return row.expansionTag ~= nil and expansions[row.expansionTag] == true
 		end },
 		{ "hasPrice", filters.hasPrice, function(row)
 			return positive(row.currentAhCopper)

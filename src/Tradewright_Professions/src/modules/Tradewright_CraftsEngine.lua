@@ -3,42 +3,18 @@ local _, Tradewright = ...
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- Craft basics the other Craft* files build on: expansion tags, AH cut, output quality ranks (Tradewright.CraftQuality), recommended crafter.
 
--- Expansion of a profession's skill line, for crafts whose output item has no expansion ID yet.
--- Each expansion's thirteen profession lines are one run of IDs (https://warcraft.wiki.gg/wiki/TradeSkillLineID).
--- IDs, not names: the names are translated by the client.
-local SKILL_LINE_RANGES = {
-	{ first = 2906, last = 2918, tag = "midnight" },
-	{ first = 2871, last = 2883, tag = "tww" },
-	{ first = 2822, last = 2834, tag = "df" },
-}
-
-local function skillLineExpansionTag(skillLineID)
-	for _, range in ipairs(SKILL_LINE_RANGES) do
-		if skillLineID >= range.first and skillLineID <= range.last then
-			return range.tag
-		end
+--- Expansion filter tag of a craft, nil when unknown. The recipe's own tier comes first: a scan keeps
+--- every tier of a profession in one record, and each recipe's category sits under its tier
+--- ("Khaz Algar Designs"). Recipes outside any tier fall back to the expansion of the item they make.
+function Tradewright:GetCraftExpansionTag(professionData, recipeData, outputItemID)
+	local info = recipeData and self:RecipeDataInfo(recipeData)
+	local categoryID = info and (info.categoryID or info.recipeCategoryID)
+	local tierLine = self.ExpansionLogic.RecipeTierLine(professionData, categoryID)
+	local expansion = tierLine and self.EXPANSION_DATA.tierLines[tierLine]
+	if expansion then
+		return self.ExpansionLogic.TagOf(expansion)
 	end
-	return nil
-end
-
-function Tradewright:GetCraftExpansionTag(professionData, _, outputItemID)
-	local desc = outputItemID and self:ResolveItemDescriptor(outputItemID) or nil
-	local expansionID = desc and tonumber(desc.expansionID) or nil
-	if expansionID then
-		return self:ExpansionLeToFilterTag(expansionID)
-	end
-
-	-- The open expansion tier first (child profession, specialization line), then the stored line itself.
-	local profession = type(professionData) == "table" and professionData or {}
-	local child = type(profession.childProfessionInfo) == "table" and profession.childProfessionInfo or {}
-	for _, id in ipairs({ child.professionID or 0, profession.primarySpecializationSkillLineID or 0, profession.skillLineID or professionData or 0 }) do
-		local tag = skillLineExpansionTag(tonumber(id) or 0)
-		if tag then
-			return tag
-		end
-	end
-
-	return "legacy"
+	return outputItemID and self:GetItemExpansionTag(outputItemID) or nil
 end
 
 function Tradewright:ApplyAhCutToSaleCopper(copper)

@@ -289,11 +289,12 @@ local function marketInfoMatches(info, filters)
 	return isEmptySelection(filters.qualities) or (info.quality ~= nil and filters.qualities[info.quality])
 end
 
---- Narrows Market rows. filters: classes, subclasses, qualities (sets keyed by label / quality number;
---- empty or nil = any), owned (set of item IDs, used when ownedOnly), minPrice / maxPrice (copper).
+--- Narrows Market rows. filters: classes, subclasses, qualities, expansions (sets keyed by label /
+--- quality number / expansion tag; empty or nil = any), owned (set of item IDs, used when ownedOnly), minPrice / maxPrice (copper).
 --- getInfo(itemID) returns { classLabel, subclassLabel, quality }, asked once per row after the price
---- and owned checks. A quality filter hides items whose quality is not known yet.
-function MarketLogic.FilterMarketRows(rows, filters, getInfo)
+--- and owned checks. A quality filter hides items whose quality is not known yet. getExpansion(itemID)
+--- returns the item's expansion tag, asked only under an expansion filter; unknown never matches.
+function MarketLogic.FilterMarketRows(rows, filters, getInfo, getExpansion)
 	filters = filters or {}
 	local minPrice, maxPrice = tonumber(filters.minPrice), tonumber(filters.maxPrice)
 	local needInfo = not (isEmptySelection(filters.classes) and isEmptySelection(filters.subclasses) and isEmptySelection(filters.qualities))
@@ -306,6 +307,10 @@ function MarketLogic.FilterMarketRows(rows, filters, getInfo)
 		end },
 		{ "owned", filters.ownedOnly, function(row)
 			return filters.owned and filters.owned[row.itemID]
+		end },
+		{ "expansion", not isEmptySelection(filters.expansions), function(row)
+			local tag = getExpansion and getExpansion(row.itemID)
+			return tag ~= nil and filters.expansions[tag] == true
 		end },
 		{ "itemInfo", needInfo, function(row)
 			return marketInfoMatches(getInfo and getInfo(row.itemID) or {}, filters)

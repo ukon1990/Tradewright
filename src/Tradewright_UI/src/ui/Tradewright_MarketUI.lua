@@ -346,7 +346,7 @@ function Tradewright:CreateMarketFilterDropdown(parent, key, config)
 	return self:CreateMultiSelectDropdown(parent, config)
 end
 
--- Row 1: search, item class, subclass, quality.
+-- Row 1: search, item class, subclass, expansion (retail), quality.
 function Tradewright:CreateMarketToolbar(panel)
 	local pe, filters = self, self:GetMarketFilters()
 	panel.toolbar = CreateFrame("Frame", nil, panel)
@@ -362,7 +362,15 @@ function Tradewright:CreateMarketToolbar(panel)
 			filters.classes = selection
 			filters.subclasses = {}
 		end })
-	self:ChainLeft({ panel.qualityDropdown, panel.subclassDropdown, panel.classDropdown }, 8)
+	local chain = { panel.qualityDropdown }
+	if self.IS_RETAIL then
+		panel.expansionDropdown = self:CreateMarketFilterDropdown(panel.toolbar, "expansions", {
+			width = 140, allLabel = L["All expansions"], getOptions = function() return pe:GetExpansionFilterOptions() end })
+		chain[#chain + 1] = panel.expansionDropdown
+	end
+	chain[#chain + 1] = panel.subclassDropdown
+	chain[#chain + 1] = panel.classDropdown
+	self:ChainLeft(chain, 8)
 	self.ui.marketSearchBox = self:CreateSearchBox(panel.toolbar, L["Search the last scan"], function()
 		pe:RefreshMarketTab()
 	end)
@@ -498,6 +506,7 @@ function Tradewright:GetMarketFilters()
 			classes = saved.classes or {},
 			subclasses = saved.subclasses or {},
 			qualities = saved.qualities or {},
+			expansions = saved.expansions or {},
 			ownedOnly = saved.ownedOnly == true,
 			minGold = tonumber(saved.minGold),
 			maxGold = tonumber(saved.maxGold),
@@ -512,7 +521,7 @@ end
 
 function Tradewright:ResetMarketFilters()
 	local panel = self.ui.marketPanel
-	self.ui.marketFilters = { classes = {}, subclasses = {}, qualities = {}, ownedOnly = false }
+	self.ui.marketFilters = { classes = {}, subclasses = {}, qualities = {}, expansions = {}, ownedOnly = false }
 	self:SaveMarketFilters()
 	if panel then
 		panel.minGold:SetText("")
@@ -600,6 +609,9 @@ function Tradewright:RefreshMarketFilterControls(panel, filters, allRows)
 	panel.classDropdown:SetOptions(classOptions)
 	panel.subclassDropdown:SetOptions(subclassOptions)
 	panel.qualityDropdown:RefreshText()
+	if panel.expansionDropdown then
+		panel.expansionDropdown:RefreshText()
+	end
 	panel.ownedOnly.check:SetChecked(filters.ownedOnly)
 	-- Restore a saved gold bound into an empty box, but never overwrite what the player is typing.
 	for _, key in ipairs({ "minGold", "maxGold" }) do
@@ -615,12 +627,15 @@ function Tradewright:FilterMarketBrowserRows(allRows, filters)
 		classes = filters.classes,
 		subclasses = filters.subclasses,
 		qualities = filters.qualities,
+		expansions = self.IS_RETAIL and filters.expansions or nil,
 		ownedOnly = filters.ownedOnly,
 		owned = filters.ownedOnly and self:GetOwnedItemSet() or nil,
 		minPrice = filters.minGold and filters.minGold * 10000 or nil,
 		maxPrice = filters.maxGold and filters.maxGold * 10000 or nil,
 	}, function(itemID)
 		return Tradewright:GetItemFilterInfo(itemID)
+	end, function(itemID)
+		return Tradewright:GetItemExpansionTag(itemID)
 	end)
 end
 

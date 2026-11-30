@@ -19,7 +19,7 @@ _G.time = function() return 1795400000 end
 _G.CreateFrame = function() return {} end
 
 local pe = {}
-for _, path in ipairs({ "/src/core/Tradewright.lua", "/src/core/Tradewright_DataInit.lua" }) do
+for _, path in ipairs({ "/src/core/Tradewright.lua", "/src/util/Tradewright_ExpansionLogic.lua", "/src/core/Tradewright_DataInit.lua" }) do
 	assert(loadfile(root .. path))("Tradewright", pe)
 end
 pe.BuildMergedRuntimeDB = function() return { settings = {} } end

@@ -117,37 +117,44 @@ function Tradewright:IsItemLikelyTradeableOnAuctionByStaticInfo(itemID)
 	return bindType == nil or not isUntradeableBindType(bindType)
 end
 
---- Map C_Item.GetItemInfo expansionID (LE_EXPANSION) to crafts/inventory filter bucket.
---- Retail: 9 DF, 10 TWW, 11 Midnight. Other values (incl. Classic client sentinel 254) → legacy.
-function Tradewright:ExpansionLeToFilterTag(expansionID)
-	local e = tonumber(expansionID)
-	if not e or e ~= e then
-		return nil
+--- Expansion filter tag of an item ("tww", "classic", ...), nil when unknown. The shipped data from
+--- the game's item table comes first, as it needs no cached item; the item API covers items newer
+--- than that data.
+function Tradewright:GetItemExpansionTag(itemID)
+	local ExpansionLogic = self.ExpansionLogic
+	local expansion = ExpansionLogic.ItemExpansion(self.EXPANSION_DATA, itemID)
+	if expansion == nil and tonumber(itemID) then
+		local desc = self:ResolveItemDescriptor(tonumber(itemID))
+		expansion = desc and desc.expansionID
 	end
-	local midnight = LE_EXPANSION_MIDNIGHT or 11
-	local tww = LE_EXPANSION_WAR_WITHIN or 10
-	local df = LE_EXPANSION_DRAGONFLIGHT or 9
-	if e == midnight then
-		return "midnight"
-	end
-	if e == tww then
-		return "tww"
-	end
-	if e == df then
-		return "df"
-	end
-	return "legacy"
+	return ExpansionLogic.TagOf(expansion)
 end
 
+-- English expansion names, for clients without the game's own EXPANSION_NAME<n> strings.
+local EXPANSION_NAMES = {
+	L["Classic"], L["The Burning Crusade"], L["Wrath of the Lich King"], L["Cataclysm"], L["Mists of Pandaria"],
+	L["Warlords of Draenor"], L["Legion"], L["Battle for Azeroth"], L["Shadowlands"], L["Dragonflight"],
+	L["The War Within"], L["Midnight"],
+}
+
+--- Display name of an expansion filter tag, nil for an unknown tag.
+function Tradewright:GetExpansionTagName(tag)
+	for index, known in ipairs(self.ExpansionLogic.TAGS) do
+		if known == tag then
+			return _G["EXPANSION_NAME" .. (index - 1)] or EXPANSION_NAMES[index]
+		end
+	end
+	return nil
+end
+
+--- Expansion filter choices, newest first.
 function Tradewright:GetExpansionFilterOptions()
-	return {
-		{ value = "all", label = L["All expansions"] },
-		-- The game's own expansion names where the client has them.
-		{ value = "midnight", label = EXPANSION_NAME11 or L["Midnight"] },
-		{ value = "tww", label = EXPANSION_NAME10 or L["The War Within"] },
-		{ value = "df", label = EXPANSION_NAME9 or L["Dragonflight"] },
-		{ value = "legacy", label = L["Older"] },
-	}
+	local options = { { value = "all", label = L["All expansions"] } }
+	local tags = self.ExpansionLogic.TAGS
+	for index = #tags, 1, -1 do
+		options[#options + 1] = { value = tags[index], label = self:GetExpansionTagName(tags[index]) }
+	end
+	return options
 end
 
 function Tradewright:ResolveCurrencyDescriptor(currencyID)
