@@ -49,6 +49,26 @@ pe.ui.marketTable = { sortKey = "qty" }
 key, asc = pe:GetMarketSort()
 check("table without direction uses saved direction", key == "qty" and asc == false)
 
+-- Chart ranges: each longer range shows once the history reaches past the next shorter one.
+chunk = assert(loadfile(root .. "/../Tradewright_UI/src/ui/Tradewright_MarketChart.lua"))
+chunk("Tradewright_UI", pe)
+local DAY, now = 86400, 1000 * 86400
+local function ranges(daysBack)
+	local shown = pe.MarketChartRanges(daysBack and now - daysBack * DAY, now)
+	local ids = {}
+	for _, id in ipairs({ "hours", "d14", "d90", "y1" }) do
+		if shown[id] then
+			ids[#ids + 1] = id
+		end
+	end
+	return table.concat(ids, ",")
+end
+check("no history: 48 hours only", ranges(nil) == "hours", ranges(nil))
+check("exactly 48 hours: no 14 days yet", ranges(2) == "hours", ranges(2))
+check("over 48 hours: 14 days", ranges(3) == "hours,d14", ranges(3))
+check("over 14 days: 90 days", ranges(15) == "hours,d14,d90", ranges(15))
+check("over 90 days: 1 year", ranges(91) == "hours,d14,d90,y1", ranges(91))
+
 if failed > 0 then
 	print(failed .. " market UI check(s) failed")
 	os.exit(1)
