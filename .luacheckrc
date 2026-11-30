@@ -87,6 +87,7 @@ read_globals = {
 	"DeleteCursorItem",
 	"DeleteInboxItem",
 	"date",
+	"debugstack",
 	"debugprofilestart",
 	"debugprofilestop",
 	"DEFAULT_CHAT_FRAME",

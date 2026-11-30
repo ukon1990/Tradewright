@@ -74,6 +74,17 @@ local function countAuctionPriceSource(state, priceState)
 	counts[source] = (counts[source] or 0) + 1
 end
 
+-- Takes the item's search result in and notes whether its price differs from before, so the craft
+-- profit is only worked out again when a refresh found something new.
+local function processRefreshedItem(self, state, itemID, scanKeyFields)
+	local before = tonumber(self:BuildAuctionPanelPriceState(itemID).currentPrice)
+	local priceState = self:ProcessAuctionRefreshItem(itemID, scanKeyFields)
+	if tonumber(priceState.currentPrice) ~= before then
+		state.auctionPricesChangedInRefresh = true
+	end
+	return priceState
+end
+
 function Tradewright:FinishQueuedAuctionRefreshItem(itemID)
 	itemID = normalizeItemID(itemID)
 	if not itemID then
@@ -87,7 +98,7 @@ function Tradewright:FinishQueuedAuctionRefreshItem(itemID)
 		state.auctionSearchContext = nil
 	end
 	self:MarkAuctionTargetSearched(itemID, scanKeyFields, "queue_finish", Tradewright:Now())
-	local priceState = self:ProcessAuctionRefreshItem(itemID, scanKeyFields)
+	local priceState = processRefreshedItem(self, state, itemID, scanKeyFields)
 	local currentPrice = tonumber(priceState.currentPrice)
 	self:DebugLog("AH", "refresh resolved", {
 		string.format(L["itemID=%d shown=%s source=%s native=%s fallback=%s"], itemID, tostring(currentPrice), tostring(priceState.currentPriceSource), tostring(priceState.nativePrice), tostring(priceState.fallbackPrice)),
@@ -121,6 +132,23 @@ function Tradewright:OnAuctionRefreshSearchTimeout(token)
 	self:FinishQueuedAuctionRefreshItem(ctx.itemID)
 end
 
+-- Works craft profit out again after a queue run, but only when the run found a different price.
+local function refreshCraftsAfterQueue(self, state)
+	local changed = state.auctionInvalidateCraftsAfterRefresh == true and state.auctionPricesChangedInRefresh == true
+	state.auctionInvalidateCraftsAfterRefresh = false
+	state.auctionPricesChangedInRefresh = false
+	if not changed or not self.InvalidateCraftOpportunityCaches then
+		return
+	end
+	self:InvalidateCraftOpportunityCaches()
+	if self.NotifyDashboardUpdate then
+		self:NotifyDashboardUpdate(true)
+	end
+	if self.RefreshCraftsTabIfVisible then
+		self:RefreshCraftsTabIfVisible()
+	end
+end
+
 function Tradewright:ContinueQueuedAuctionRefresh()
 	local state = self:GetState()
 	if not state.auctionRefreshRunning or state.auctionSearchContext then
@@ -144,17 +172,7 @@ function Tradewright:ContinueQueuedAuctionRefresh()
 		state.auctionRefreshPausedForBulk = false
 		state.auctionRefreshStartedAt = nil
 		self:MarkAuctionQueueScanCompleted()
-		local invCrafts = state.auctionInvalidateCraftsAfterRefresh == true
-		state.auctionInvalidateCraftsAfterRefresh = false
-		if invCrafts and self.InvalidateCraftOpportunityCaches then
-			self:InvalidateCraftOpportunityCaches()
-			if self.NotifyDashboardUpdate then
-				self:NotifyDashboardUpdate(true)
-			end
-			if self.RefreshCraftsTabIfVisible then
-				self:RefreshCraftsTabIfVisible()
-			end
-		end
+		refreshCraftsAfterQueue(self, state)
 		if not state.auctionRoiRunning then
 			state.auctionScanMode = "idle"
 			state.auctionScanTotal = 0

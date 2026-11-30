@@ -45,8 +45,14 @@ function Tradewright:BuildVisibleCraftsTabAuctionTargets()
 	return targets
 end
 
+-- The rows shown change when the craft profit is worked out, so the next batch waits for the final rows.
+local function canQueueCraftsRefresh(self)
+	local evaluating = self.GetCraftEvalProgress and self:GetCraftEvalProgress()
+	return self:CanStartFullAuctionSideActions(false) and not evaluating
+end
+
 function Tradewright:QueueVisibleCraftsTabAuctionRefresh(force)
-	if not self:CanStartFullAuctionSideActions(false) then
+	if not canQueueCraftsRefresh(self) then
 		return 0
 	end
 	local ui = self.ui or {}

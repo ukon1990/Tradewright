@@ -640,10 +640,10 @@
   "src/Tradewright_AuctionData/src/modules/Tradewright_AuctionRefreshQueue.lua": {
    "Tradewright:ContinueQueuedAuctionRefresh": {
     "lines": [
-     75
+     65
     ],
     "ccn": [
-     19
+     15
     ]
    },
    "Tradewright:FinishQueuedAuctionRefreshItem": {

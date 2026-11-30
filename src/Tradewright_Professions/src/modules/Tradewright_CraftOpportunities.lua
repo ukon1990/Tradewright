@@ -264,9 +264,23 @@ local function runCraftOpportunityFullSync(self, settings, cacheKey)
 	return rows
 end
 
-local function abortCraftEvalAsyncBuild(state)
+-- Who called, for the debug log. debugstack is the game's own; the Lua debug library is not there.
+local function callerChain()
+	local stack = debugstack and debugstack(3, 3, 0) or ""
+	return (stack:gsub("\n", " < "))
+end
+
+-- Names why a running evaluation was thrown away, so repeated recalculation can be traced from the debug log.
+local function logCraftEvalDropped(self, reason, detail)
+	self:DebugLog("CRAFTS", "craft evaluation thrown away: " .. reason, { detail })
+end
+
+local function abortCraftEvalAsyncBuild(state, self, reason, detail)
 	if not state.craftEvalInProgress then
 		return
+	end
+	if reason then
+		logCraftEvalDropped(self, reason, detail)
 	end
 	state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
 	state.craftEvalInProgress = false
@@ -277,14 +291,23 @@ local function abortCraftEvalAsyncBuild(state)
 	state.craftEvalIdx = nil
 end
 
+-- The rows shown while they are worked out again, so the table does not empty out on every price refresh.
+local function rememberStaleCraftRows(state)
+	state.craftOpportunityRowsStale = state.craftOpportunityRows or state.craftOpportunityRowsStale
+end
+
 function Tradewright:InvalidateCraftOpportunityCaches()
 	local state = self:GetState()
+	if self:IsDebugEnabled() then -- the caller chain is only worth reading the stack for when it is shown
+		self:DebugLog("CRAFTS", "craft caches invalidated", { callerChain() })
+	end
 	abortCraftEvalAsyncBuild(state)
 	self:InvalidateLevelingRoute()
 	state.craftsEvaluationCacheKey = nil
 	state.craftOpportunityRowsCacheKey = nil
 	state.craftOpportunityCostIndexCacheKey = nil
 	state.craftOpportunityRoiIndexCacheKey = nil
+	rememberStaleCraftRows(state)
 	state.craftOpportunityRows = nil
 	state.craftOpportunityCostIndex = nil
 	state.craftOpportunityRoiIndex = nil
@@ -326,15 +349,15 @@ function Tradewright:CraftEvalProcessNextChunk(gen)
 	local curSettings = getCraftEvaluationSettings(self)
 	local curKey = getCraftEvaluationCacheKey(self, curSettings)
 	if curKey ~= targetKey then
-		abortCraftEvalAsyncBuild(state)
+		abortCraftEvalAsyncBuild(state, self, "inputs changed before it finished", targetKey .. " -> " .. curKey)
 		C_Timer.After(0, function()
 			Tradewright:BuildCraftOpportunityRows()
 		end)
 		return
 	end
-
 	local rows, costIndex, roiFinal = finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, roiIndex)
 	commitCraftOpportunityCache(self, settings, targetKey, rows, costIndex, roiFinal)
+	self:DebugLog("CRAFTS", "craft evaluation done", { string.format("%d rows, key %s", #rows, targetKey) })
 	state.craftEvalInProgress = false
 	state.craftEvalWorkList = nil
 	state.craftEvalByKey = nil
@@ -366,21 +389,21 @@ function Tradewright:BuildCraftOpportunityRows(opts)
 	end
 
 	if state.craftEvalInProgress then
+		logCraftEvalDropped(self, "inputs changed while it ran", tostring(state.craftEvalTargetCacheKey) .. " -> " .. cacheKey)
 		state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
 	end
-
 	local workList = collectCraftEvalWorkList(self)
 	state.craftEvalInProgress = true
 	state.craftEvalTargetCacheKey = cacheKey
 	state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
 	local gen = state.craftEvalAsyncGen
-	state.craftOpportunityRowsStale = state.craftOpportunityRows
+	rememberStaleCraftRows(state)
 	state.craftEvalWorkList = workList
 	state.craftEvalByKey = {}
 	state.craftEvalRoiIndex = {}
 	state.craftEvalIdx = 1
 	state.craftEvalSettings = settings
-
+	self:DebugLog("CRAFTS", "craft evaluation starts", { string.format("%d recipes, key %s", #workList, cacheKey) })
 	if #workList == 0 then
 		abortCraftEvalAsyncBuild(state)
 		return runCraftOpportunityFullSync(self, settings, cacheKey)

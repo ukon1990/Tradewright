@@ -132,6 +132,7 @@ local AUCTION_STATE_KEYS = {
 	"auctionScanHoldTimer", -- a timer to end that hold is scheduled
 	"auctionSourceCounts", -- this run's row prices by source (native, snapshot, fallback)
 	"auctionInvalidateCraftsAfterRefresh", -- rebuild craft caches when the run ends
+	"auctionPricesChangedInRefresh", -- a refresh found a different price (craft profit is worked out again only then)
 	"auctionLastQueueScanCompletedAt", -- when a queue run last finished
 	"auctionSearchedTargets", -- item keys searched this AH visit
 	"auctionSearchedTargetsMeta", -- when and why each of those was searched

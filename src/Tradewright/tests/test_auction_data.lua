@@ -135,6 +135,8 @@ pe.UpdateAuctionPanelRowPrice = function() end
 pe.ContinueQueuedAuctionRefresh = function() end
 local refreshState = pe:GetState()
 refreshState.auctionSourceCounts = nil
+local priceBefore = nil
+pe.BuildAuctionPanelPriceState = function() return { currentPrice = priceBefore } end
 local function finishWith(priceState)
 	pe.ProcessAuctionRefreshItem = function() return priceState end
 	pe:FinishQueuedAuctionRefreshItem(2589)
@@ -149,6 +151,18 @@ check("Native price counts as native even when its source says snapshot", counts
 check("Snapshot price counts as snapshot", counts.snapshot == 1, counts.snapshot)
 check("Any other or missing source counts as fallback", counts.fallback == 2, counts.fallback)
 check("Unpriced item is not counted and the last price stays", refreshState.auctionLivePriceByItem[2589] == 100)
+
+-- A refresh only counts as a change (and so works out craft profit again) when an item's price differs.
+refreshState.auctionPricesChangedInRefresh = false
+priceBefore = 100
+finishWith({ currentPrice = 100, currentPriceSource = "snapshot" })
+check("Same price as before is no change", refreshState.auctionPricesChangedInRefresh == false)
+finishWith({ currentPrice = 120, currentPriceSource = "snapshot" })
+check("A different price is a change", refreshState.auctionPricesChangedInRefresh == true)
+refreshState.auctionPricesChangedInRefresh = false
+priceBefore = nil
+finishWith({ currentPrice = 120, currentPriceSource = "snapshot" })
+check("A price where there was none is a change", refreshState.auctionPricesChangedInRefresh == true)
 
 -- Bulk post: a post from either button (Post next or the game's Create Auction) moves the job on
 _G.GetTime = _G.GetTime or function() return 100 end
@@ -206,6 +220,19 @@ pe:PressAuctionPostKey()
 check("Post key: does nothing with the auction house closed", clicks == 2)
 pe:GetState().auctionBulk = nil
 timers = {}
+
+-- Crafts tab prices: no batch is queued while craft profit is worked out, since the rows shown are about to change.
+local queuedBatches = 0
+pe.CanStartFullAuctionSideActions = function() return true end
+pe.BuildVisibleCraftsTabAuctionTargets = function() return { { itemID = 2589 } } end
+pe.HasAuctionTargetBeenSearchedThisSession = function() return false end
+pe.IsItemAuctionScanStale = function() return true end
+pe.QueueAuctionScanTargets = function() queuedBatches = queuedBatches + 1 end
+pe.ui = {}
+pe.GetCraftEvalProgress = function() return 100, 2432 end
+check("Crafts tab queues no prices while craft profit is worked out", pe:QueueVisibleCraftsTabAuctionRefresh(false) == 0 and queuedBatches == 0)
+pe.GetCraftEvalProgress = function() return nil end
+check("Crafts tab queues its prices once craft profit is done", pe:QueueVisibleCraftsTabAuctionRefresh(false) == 1 and queuedBatches == 1)
 
 if failed > 0 then
 	print(failed .. " test(s) failed")
