@@ -363,9 +363,8 @@ local function craftReadiness(pe, entry, quantity)
 end
 
 local function queueRecipeRow(pe, entry, index)
-	local snapshot = entry.snapshot or {}
 	local quantity = tonumber(entry.quantity) or 0
-	local perProfit = tonumber(snapshot.profit)
+	local perProfit = pe:GetCraftQueueLineProfit(entry)
 	local orderID = tonumber(entry.orderID)
 	local detail = {}
 	if orderID then

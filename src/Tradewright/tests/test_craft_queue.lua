@@ -456,6 +456,46 @@ do
 	bags, prices = {}, {}
 end
 
+-- Crafting order profit: the commission, not a sale
+
+do
+	local pe = newAddon(true)
+	local OrderProfit = pe.MaterialLogic.OrderProfit
+	local unitPrices = { [900] = 50, [901] = 10, [950] = 30 }
+	local function priceOf(itemID)
+		return unitPrices[itemID]
+	end
+	local crafterReagents = { { itemID = 900, quantityRequired = 4 }, { itemID = 901, quantityRequired = 1 } }
+	check("Order profit: commission above reagent cost", OrderProfit({ tipAmount = 500 }, crafterReagents, priceOf) == 290)
+	check("Order profit: commission below reagent cost", OrderProfit({ tipAmount = 100 }, crafterReagents, priceOf) == -110)
+	check("Order profit: the game's cut comes off the commission",
+		OrderProfit({ tipAmount = 500, consortiumCut = 25 }, crafterReagents, priceOf) == 265)
+	check("Order profit: unknown when a reagent has no price",
+		OrderProfit({ tipAmount = 500 }, { { itemID = 902, quantityRequired = 1 } }, priceOf) == nil)
+	local rewards = { { itemLink = "|Hitem:950::|h[Priced]|h", count = 2 }, { itemLink = "|Hitem:951::|h[Bound]|h", count = 1 },
+		{ currencyType = 3008, count = 50 } }
+	check("Order profit: only reward items with a price count",
+		OrderProfit({ tipAmount = 500, npcOrderRewards = rewards }, crafterReagents, priceOf) == 350)
+
+	prices = { [900] = 50, [901] = 10 }
+	local order = sampleOrder(90)
+	order.tipAmount, order.consortiumCut = 500, 25
+	pe:AddCraftingOrderToQueue(order)
+	local orderLine = pe:GetCraftQueueStorage()[pe:CraftQueueMakeOrderKey(90)]
+	check("Order profit: queue line uses the stored order", pe:GetCraftQueueLineProfit(orderLine) == 265,
+		pe:GetCraftQueueLineProfit(orderLine))
+	pe:AddCraftingOrderToQueue({ orderID = 91, spellID = 22, itemID = 501, tipAmount = 300, testMats = {} })
+	local providedLine = pe:GetCraftQueueStorage()[pe:CraftQueueMakeOrderKey(91)]
+	check("Order profit: customer-provided reagents cost nothing", pe:GetCraftQueueLineProfit(providedLine) == 300)
+	addCraft(pe, 11, 100, 2, { profit = 40 })
+	check("Order profit: summed with craft profits", pe:BuildCraftQueueSummary().totalProfit == 645,
+		pe:BuildCraftQueueSummary().totalProfit)
+	prices[901] = nil
+	check("Order profit: queue total unknown when an order reagent has no price",
+		pe:BuildCraftQueueSummary().totalProfit == nil and pe:GetCraftQueueLineProfit(orderLine) == nil)
+	bags, prices = {}, {}
+end
+
 if failed > 0 then
 	print(failed .. " craft queue checks failed")
 	os.exit(1)

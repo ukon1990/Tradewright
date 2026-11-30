@@ -246,4 +246,38 @@ function MaterialLogic.ToBuyAfterQueuedCrafts(needed, have, queuedOutput)
 	return missing - fromQueue, fromQueue
 end
 
+--- Copper the reward items of a crafting order are worth; rewards without a price (bound items,
+--- currencies) count as nothing.
+local function orderRewardValue(rewards, priceOf)
+	local value = 0
+	for _, reward in ipairs(type(rewards) == "table" and rewards or {}) do
+		local itemID = type(reward.itemLink) == "string" and tonumber(reward.itemLink:match("item:(%d+)"))
+		local unitPrice = itemID and tonumber(priceOf(itemID))
+		if unitPrice and unitPrice > 0 then
+			value = value + unitPrice * (tonumber(reward.count) or 1)
+		end
+	end
+	return value
+end
+
+--- Profit of filling a crafting order: the commission after the game's cut, plus reward items that
+--- have a price, minus the reagents the crafter supplies. `order` is { tipAmount, consortiumCut,
+--- npcOrderRewards }, `crafterReagents` is { { itemID, quantityRequired }, … } (what the customer
+--- provides is not in it) and `priceOf(itemID)` gives a unit price or nil. Nil when a reagent has
+--- no price.
+function MaterialLogic.OrderProfit(order, crafterReagents, priceOf)
+	local profit = (tonumber(order.tipAmount) or 0) - (tonumber(order.consortiumCut) or 0)
+	for _, slot in ipairs(crafterReagents or {}) do
+		local need = tonumber(slot.quantityRequired) or 0
+		if need > 0 then
+			local unitPrice = tonumber(priceOf(tonumber(slot.itemID)))
+			if not unitPrice or unitPrice <= 0 then
+				return nil
+			end
+			profit = profit - unitPrice * need
+		end
+	end
+	return profit + orderRewardValue(order.npcOrderRewards, priceOf)
+end
+
 return MaterialLogic

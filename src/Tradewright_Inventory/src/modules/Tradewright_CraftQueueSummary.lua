@@ -30,11 +30,29 @@ local function knownTotal(totals, name)
 	return totals[name .. "Known"] and totals[name] or nil
 end
 
-local function addEntryTotals(totals, entry)
+--- Profit of one craft of a queue line, or nil when unknown. A queued crafting order earns its
+--- commission instead of a sale, at today's reagent prices.
+function Tradewright:GetCraftQueueLineProfit(entry)
+	local orderID = tonumber(entry.orderID)
+	local stored = orderID and self.GetCraftingOrderQueueStorage and self:GetCraftingOrderQueueStorage()[tostring(orderID)]
+	if type(stored) ~= "table" then
+		return tonumber(entry.snapshot and entry.snapshot.profit)
+	end
+	local payload = type(stored.orderPayload) == "table" and stored.orderPayload or {}
+	return MaterialLogic.OrderProfit({
+		tipAmount = stored.tipAmount or payload.tipAmount,
+		consortiumCut = payload.consortiumCut,
+		npcOrderRewards = payload.npcOrderRewards,
+	}, entry.reagentPlan, function(itemID)
+		return (resolveQueueReagentUnitPrice(self, itemID))
+	end)
+end
+
+local function addEntryTotals(self, totals, entry)
 	local quantity = tonumber(entry.quantity) or 0
 	local outputQty = math.max(1, tonumber(entry.outputQty) or 1)
 	local snapshot = entry.snapshot or {}
-	local matCost, saleNet, profit = tonumber(snapshot.matCost), tonumber(snapshot.saleNet), tonumber(snapshot.profit)
+	local matCost, saleNet, profit = tonumber(snapshot.matCost), tonumber(snapshot.saleNet), self:GetCraftQueueLineProfit(entry)
 	addKnownTotal(totals, "mat", matCost and matCost * quantity)
 	addKnownTotal(totals, "sale", saleNet and saleNet * outputQty * quantity)
 	addKnownTotal(totals, "profit", profit and profit * quantity)
@@ -164,7 +182,7 @@ function Tradewright:BuildCraftQueueSummary()
 	local currentCharacterKey = self:GetCharacterKey()
 	local totals, reagentTotals, queuedOutput = newSummaryTotals(), {}, {}
 	for _, entry in ipairs(rows) do
-		addEntryTotals(totals, entry)
+		addEntryTotals(self, totals, entry)
 		addEntryReagents(self, reagentTotals, entry, currentCharacterKey)
 		addEntryOutput(queuedOutput, entry, currentCharacterKey)
 	end

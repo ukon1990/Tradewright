@@ -39,7 +39,7 @@ function Tradewright:GetCraftQueueColumns()
 		{ id = "qty", label = L["Qty"], width = 34, justifyH = "RIGHT", getText = function(entry) return tostring(entry.quantity or 0) end },
 		{ id = "profit", label = L["Profit"], width = 76, justifyH = "RIGHT",
 			getText = function(entry)
-				local profit = entry.snapshot and tonumber(entry.snapshot.profit)
+				local profit = pe:GetCraftQueueLineProfit(entry)
 				return profit and pe:FormatSignedMoney(profit * (tonumber(entry.quantity) or 0)) or "-"
 			end },
 		{ id = "remove", label = "", width = 30,
