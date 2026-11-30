@@ -148,6 +148,16 @@ local function addMenuLine(text, onClick, isTitle)
 end
 
 
+-- Entries that open a window of another Tradewright module, when that module is loaded.
+local function addOtherWindowLines(pe, items)
+	if pe.ShowSupplyWindow then
+		addMenuLine(L["Add to supplies…"], function() pe:ShowSupplyWindow(items[1].itemID) end)
+	end
+	if pe.ShowProtectWindow then
+		addMenuLine(L["Protect…"], function() pe:ShowProtectWindow(distinctItemIDs(items), pe.ui and pe.ui.bagWindow) end)
+	end
+end
+
 --- Menu of what can be done with `items`, which all sit in `place` ("bags", "bank" or "warband").
 --- Opens at `anchor`, or at the mouse.
 function Tradewright:ShowBagActionMenu(items, place, anchor)
@@ -166,9 +176,7 @@ function Tradewright:ShowBagActionMenu(items, place, anchor)
 		if place == "bags" and pe:IsMerchantOpen() then
 			addMenuLine(L["Sell to the vendor"], function() pe:RunBagSell(items) end)
 		end
-		if pe.ShowProtectWindow then
-			addMenuLine(L["Protect…"], function() pe:ShowProtectWindow(distinctItemIDs(items), pe.ui and pe.ui.bagWindow) end)
-		end
+		addOtherWindowLines(pe, items)
 		if place == "bags" and pe.AddToSalvageQueue then
 			addMenuLine(L["Add to the disenchant list"], function() pe:AddToSalvageQueue(distinctItemIDs(items)) end)
 		end

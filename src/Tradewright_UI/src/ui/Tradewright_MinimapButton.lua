@@ -31,6 +31,20 @@ local iconSettings = setmetatable({}, {
 	end,
 })
 
+-- The supply list at a glance, while anything on it is still open.
+local function addSupplyLines(tooltip, muted)
+	local summary = Tradewright.GetSupplySummary and Tradewright:GetSupplySummary()
+	if not (summary and summary.open > 0) then
+		return
+	end
+	tooltip:AddLine(" ")
+	tooltip:AddDoubleLine(L["Supplies still needed"], tostring(summary.open), muted.r, muted.g, muted.b, 1, 1, 1)
+	tooltip:AddDoubleLine(L["Ready to mail from here"], tostring(summary.readyHere), muted.r, muted.g, muted.b, 1, 1, 1)
+	if summary.inMailbox > 0 then
+		tooltip:AddDoubleLine(L["Waiting in this mailbox"], tostring(summary.inMailbox), muted.r, muted.g, muted.b, 1, 1, 1)
+	end
+end
+
 local function addTooltipLines(tooltip)
 	local theme = Tradewright:GetTooltipTheme()
 	local muted = theme.textMuted
@@ -38,6 +52,7 @@ local function addTooltipLines(tooltip)
 	for _, pair in ipairs(TOOLTIP_LINES) do
 		tooltip:AddDoubleLine(pair[1], pair[2], muted.r, muted.g, muted.b, 1, 1, 1)
 	end
+	addSupplyLines(tooltip, muted)
 end
 
 local function createLauncher()

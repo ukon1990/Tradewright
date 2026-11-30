@@ -106,6 +106,27 @@ PROTECTED ITEMS
 • Settings, Protected items lists every rule. Add an item there by name, item ID or link, or drop one on +.]=],
 	},
 	{
+		id = "supplies",
+		title = "Supplies",
+		body = [=[ASK FOR AN ITEM ON ANY CHARACTER
+• Shift-Ctrl-click an item anywhere, pick Add to supplies… in the bag menu, use Add item in the Supplies tab,
+  or type /tw supplies add <item link or ID> [count] [character].
+• Say how many and which character needs them. The same item for the same character adds to its row.
+
+GET IT ON ANOTHER CHARACTER
+• Supplies join the auction house cart and the vendor window, marked with the character they are for.
+• The Supplies tab shows the best place for each: your bags, another character, a vendor or the auction house.
+• Items in a mailbox (on Forever, what you buy at the auction house comes by mail) get a Take row in the mail panel.
+
+MAIL IT BACK
+• At a mailbox, the mail panel has a "Supplies for" row for each character. Attach sends only what is still needed.
+• Protected items stay out of these mails. Keep amounts and reagents for your own crafts do not hold them back.
+• When that character logs in holding the items, the row is Stocked up. Stocked-up rows go after 7 days.
+
+RESTOCK
+• A Restock rule the bank character cannot fill shows in the Supplies tab as a restock row, so you know to buy the rest.]=],
+	},
+	{
 		id = "destroying",
 		title = "Destroying",
 		body = [=[DISENCHANT WINDOW

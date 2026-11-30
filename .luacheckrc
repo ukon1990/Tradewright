@@ -40,6 +40,7 @@ globals = {
 
 -- WoW client API, frames and constants, plus optional third-party addons.
 read_globals = {
+	"ATTACHMENTS_MAX_RECEIVE",
 	"ATTACHMENTS_MAX_SEND",
 	"AUCTION_EXPIRED_MAIL_SUBJECT",
 	"AUCTION_REMOVED_MAIL_SUBJECT",

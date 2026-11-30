@@ -14,7 +14,7 @@ local ATTACHMENTS_MAX = ATTACHMENTS_MAX_SEND or 12
 local AUTO_SEND_TIMEOUT = 6
 local MAIL_SUBJECTS = {
 	materials = L["Tradewright reagents"], crafts = L["Tradewright crafts"], surplus = L["Tradewright surplus"],
-	destroy = L["Tradewright to destroy"], restock = L["Tradewright restock"],
+	destroy = L["Tradewright to destroy"], restock = L["Tradewright restock"], supplies = L["Tradewright supplies"],
 }
 local MAIL_BODY = L["Sent with Tradewright."]
 
@@ -138,8 +138,11 @@ end
 local function fillParcel(pe, parcel, queueState)
 	clearMailAttachments()
 	for _, item in ipairs(parcel.items or {}) do
-		if not attachItemQuantity(item.itemID, item.quantity) then
+		local attachedAll, attached = attachItemQuantity(item.itemID, item.quantity)
+		if not attachedAll then
 			pe:PrintMessage(string.format(L["Could not attach all of %s for %s."], tostring(item.name or item.itemID), tostring(parcel.mailName)))
+			-- What is noted as sent once the mail goes (supply counts, restocks) is what is in it.
+			item.quantity = attached
 		end
 	end
 	local subject = string.format("%s %d/%d", MAIL_SUBJECTS[parcel.kind] or MAIL_SUBJECTS.materials, queueState.index, queueState.total)
@@ -289,11 +292,12 @@ function Tradewright:AutoSendReadyMaterials()
 	end
 end
 
---- Materials and crafted items; the surplus and items to destroy only go from their review panel.
+--- Materials and crafted items; the surplus and items to destroy only go from their review panel,
+--- and the Take row sends nothing.
 function Tradewright:GetReadyMailDestinations(plan)
 	local ready = {}
 	for _, dest in ipairs(plan) do
-		if not dest.reviewKey and (tonumber(dest.totalQuantity) or 0) > 0 then
+		if not dest.reviewKey and dest.kind ~= "take" and (tonumber(dest.totalQuantity) or 0) > 0 then
 			ready[#ready + 1] = dest
 		end
 	end

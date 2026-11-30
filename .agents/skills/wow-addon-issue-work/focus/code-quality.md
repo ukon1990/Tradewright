@@ -61,6 +61,7 @@ Existing debt is frozen in `scripts/lint-baseline.json` (a ratchet). Lint fails 
 | What one salvaged item gives on average | yield | drop rate, loot table |
 | Auction house price seen in game | AH price | native, live, current price |
 | Item identity with bonus ids | item key (`itemKey`) | key fields, scan key |
+| Single items one character asks for, got and mailed by another | supply list (`SupplyList`); a row is stocked up once the character holds all of it | shopping list, wish list, wanted list; arrived |
 
 Words in text the player sees (labels, tooltips, chat, Help). Code identifiers may differ (`matCost`, `seller`, `StartAuctionDump`):
 
@@ -68,6 +69,7 @@ Words in text the player sees (labels, tooltips, chat, Help). Code identifiers m
 | --- | --- | --- |
 | What a craft uses | reagents | materials, mats |
 | Reagents the queue still needs to buy | cart | shopping cart, shopping list, To buy |
+| Items a character asked for on the supply list | Supplies; Stocked up | shopping list, wish list, wanted; arrived |
 | Estimated sales | Sales a day | Sells a day, sale rate |
 | Character that sells and holds reagents | bank character | auction house / bank character, seller |
 | Looking up some prices at the AH | check prices | scan, refresh, price all ("scan" is a full scan or a profession scan) |

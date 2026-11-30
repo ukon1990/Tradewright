@@ -1,4 +1,5 @@
--- The cart of reagents to buy for queued crafts: its rows and columns, and purchases credited until the bags catch up.
+-- The cart of reagents to buy for queued crafts and of supplies: its rows and columns, and purchases credited
+-- until the bags catch up.
 local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
@@ -188,13 +189,35 @@ local function dropBoughtCartExtras(pe)
 	return extras
 end
 
+-- Supplies join the cart; their source names who needs them ("Brannoc's supplies").
+local function mergeSupplyItems(pe, merged, resolveName)
+	if not pe.GetSupplyCartNeeds then
+		return
+	end
+	for itemID, need in pairs(pe:GetSupplyCartNeeds()) do
+		local sources = {}
+		for _, characterKey in ipairs(need.forCharacters) do
+			local name = tostring(characterKey):match("^[^%-]+") or tostring(characterKey)
+			sources[#sources + 1] = { recipeName = string.format(L["%s's supplies"], name) }
+		end
+		AL.MergeCartReagentLine(merged, {
+			itemID = itemID, quantityNeeded = need.quantity, sources = sources,
+			estimatedUnitPrice = pe.GetNativeAhPrice and pe:GetNativeAhPrice(itemID) or nil,
+		}, nil, resolveName)
+	end
+end
+
 function Tradewright:BuildAuctionCraftCartRows()
 	self:ClearSettledAuctionCartPurchaseCredits()
 	local summary = self:BuildCraftQueueSummary()
 	local orderSummary = self.BuildCraftingOrderQueueSummary and self:BuildCraftingOrderQueueSummary() or { reagentLines = {} }
 	local merged = AL.MergeCartReagents(summary.reagentLines, orderSummary.reagentLines, self:GetCraftQueueRows(),
 		function(itemID) return self:GetItemDisplayName(itemID) end)
-	AL.MergeCartExtras(merged, dropBoughtCartExtras(self), function(itemID) return self:GetItemDisplayName(itemID) end)
+	local function resolveName(itemID)
+		return self:GetItemDisplayName(itemID)
+	end
+	AL.MergeCartExtras(merged, dropBoughtCartExtras(self), resolveName)
+	mergeSupplyItems(self, merged, resolveName)
 	local rows = {}
 	for itemID, reagent in pairs(merged) do
 		rows[#rows + 1] = self:BuildAuctionCraftCartRow(itemID, reagent)

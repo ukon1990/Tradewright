@@ -244,6 +244,18 @@ local function detailLines(lines, g, f)
 	ownSalesLines(lines, g, f)
 end
 
+-- "20 for Brannoc · 5 for Tindra": who still waits for the item on the supply list.
+local function suppliesLine(lines, g, f)
+	local parts = {}
+	for _, waiting in ipairs(g.supplies or {}) do
+		local name = tostring(waiting.characterKey):match("^[^%-]+") or tostring(waiting.characterKey)
+		parts[#parts + 1] = string.format(L["%s for %s"], f.number(waiting.quantity), name)
+	end
+	if #parts > 0 then
+		add(lines, L["Supplies"], table.concat(parts, SEP), "info")
+	end
+end
+
 local SALVAGE_LABEL = { disenchant = L["Disenchant value"], prospect = L["Prospecting value"], mill = L["Milling value"] }
 -- A prospect or mill destroys several items; the label says for how many the value is.
 local SALVAGE_LABEL_FOR_SEVERAL = { prospect = L["Prospecting value, for %d"], mill = L["Milling value, for %d"] }
@@ -301,9 +313,12 @@ local function heldOutOfReach(g)
 	return false
 end
 
+local function hasNumbers(g)
+	return (g.price or g.estimate or g.craftCost or g.avgSale or g.saleRate or g.salvage or g.salvageSources) ~= nil
+end
+
 local function hasData(g)
-	return g ~= nil and ((g.price or g.estimate or g.craftCost or g.avgSale or g.saleRate or g.salvage or g.salvageSources) ~= nil
-		or heldOutOfReach(g) or g.routeHint == true)
+	return g ~= nil and (hasNumbers(g) or heldOutOfReach(g) or g.routeHint == true or (g.supplies ~= nil and #g.supplies > 0))
 end
 
 --- The Tradewright block for an item summary (BuildItemGoldSummary), or nil when there is
@@ -320,6 +335,7 @@ function TooltipLogic.BuildLines(g, opts)
 	listedLine(lines, g, opts)
 	ownedLine(lines, g, opts)
 	ownerLines(lines, g, opts)
+	suppliesLine(lines, g, opts)
 	if g.vendorBeatsAh then
 		add(lines, L["Vendor pays"], opts.money(g.vendor) .. SEP .. L["more than the AH"], "warning")
 	end

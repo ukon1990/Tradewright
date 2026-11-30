@@ -63,6 +63,11 @@ do
 	local block = TL.BuildLines({ routeHint = true }, opts())
 	check("Block: an item looted somewhere says how to get its routes", block ~= nil and block.lines[#block.lines].label == "Ctrl-click for a route")
 end
+do
+	local block = TL.BuildLines({ supplies = { { characterKey = "Brannoc-Stone", quantity = 20 }, { characterKey = "Tindra", quantity = 5 } } }, opts())
+	local line = block and find(block, "Supplies")
+	check("Block: an item on the supply list says who waits for how many", line ~= nil and line.value == "20 for Brannoc · 5 for Tindra")
+end
 check("Block: sale rate with Shift", find(TL.BuildLines({ saleRate = 0.625 }, opts(true)), "You sold").value == "62% of posted")
 check("Block: sale rate hidden without Shift", TL.BuildLines({ saleRate = 0.5 }, opts()) == nil)
 check("Block: own sales with Shift", find(TL.BuildLines({ avgSale = 50 }, opts(true)), "Your average sale").value == "50c")

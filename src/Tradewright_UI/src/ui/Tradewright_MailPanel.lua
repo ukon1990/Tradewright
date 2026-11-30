@@ -36,6 +36,7 @@ local MAIL_ROW = 48
 local ROW_TITLES = {
 	crafts = L["Crafted items to %s"], surplus = L["Surplus to %s"], restock = L["Restock %s"],
 	disenchant = L["For %s to disenchant"], prospect = L["For %s to prospect"], mill = L["For %s to mill"],
+	supplies = L["Supplies for %s"], take = L["Supplies in this mailbox"],
 }
 
 --- "Surplus to Bånkey", "For Elra to disenchant": what a mailbox row or the review panel is titled.
@@ -56,7 +57,8 @@ local function showDestTooltip(pe, row)
 		return
 	end
 	GameTooltip:SetOwner(row, "ANCHOR_RIGHT")
-	GameTooltip:SetText("To " .. pe:GetMailCharacterLabel(row.dest.characterKey), 1, 1, 1)
+	local takeRow = row.dest.kind == "take"
+	GameTooltip:SetText(takeRow and pe:GetMailDestinationTitle(row.dest) or string.format(L["To %s"], pe:GetMailCharacterLabel(row.dest.characterKey)), 1, 1, 1)
 	local muted = pe:GetTooltipTheme().textMuted
 	local danger = pe:GetTooltipTheme().danger
 	addItemLines(pe, row.dest.items, muted, { r = 1, g = 1, b = 1 }, "")
@@ -66,6 +68,8 @@ local function showDestTooltip(pe, row)
 	end
 	if row.dest.reviewKey then
 		GameTooltip:AddLine(L["Review… lists every item, what goes and what stays."], muted.r, muted.g, muted.b, true)
+	elseif takeRow then
+		GameTooltip:AddLine(L["Take moves one of them into your bags, so it can be sent on."], muted.r, muted.g, muted.b, true)
 	end
 	GameTooltip:Show()
 end
@@ -130,24 +134,38 @@ local function destItemsText(pe, items)
 	return table.concat(parts, ", ")
 end
 
+local function rowButtonLabel(dest, open)
+	if dest.kind == "take" then
+		return L["Take"]
+	elseif dest.reviewKey then
+		return open and L["Hide review"] or L["Review…"]
+	end
+	return L["Attach"]
+end
+
+local function onRowButton(pe, dest)
+	if dest.kind == "take" then
+		pe:TakeSupplyMailItem()
+	elseif dest.reviewKey then
+		pe:ToggleMailReviewPanel(nil, dest.reviewKey)
+	else
+		pe:StartMailSendQueue({ dest })
+	end
+end
+
 -- Fills one destination row: title, count and state, the first three items, and its button:
--- Attach for materials and crafts, Review… for the surplus and the items to destroy.
+-- Attach for materials and crafts, Review… for the surplus and the items to destroy, Take for
+-- supplies in the mailbox. Supplies rows carry the gold fill.
 local function fillMailRow(pe, row, dest)
 	local review = dest.reviewKey ~= nil
 	row.dest = dest
 	row.name:SetText(destTitle(pe, dest))
 	row.items:SetText(review and surplusText(pe, dest.summary) or destItemsText(pe, dest.items or {}))
 	local open = review and pe:IsMailReviewPanelShown(dest.reviewKey)
-	pe:SetButtonLabel(row.send, open and L["Hide review"] or (review and L["Review…"] or L["Attach"]), true)
+	pe:SetButtonLabel(row.send, rowButtonLabel(dest, open), true)
 	row.send:SetEnabled(review or not pe:EnsureMailSendQueueState().running)
-	row.send:SetScript("OnClick", function()
-		if review then
-			pe:ToggleMailReviewPanel(nil, dest.reviewKey)
-		else
-			pe:StartMailSendQueue({ dest })
-		end
-	end)
-	row.openFill:SetShown(open)
+	row.send:SetScript("OnClick", function() onRowButton(pe, dest) end)
+	row.openFill:SetShown(open or dest.kind == "supplies" or dest.kind == "take")
 	row:Show()
 end
 

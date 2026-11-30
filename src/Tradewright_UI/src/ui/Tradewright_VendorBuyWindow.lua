@@ -1,9 +1,9 @@
 local addonName, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
--- Vendor buy window: opens beside the merchant window when this vendor sells reagents the cart still
--- needs. Each row has the amount to buy (the missing amount by default) and a Buy button; nothing is
--- bought without a click.
+-- Vendor buy window: opens beside the merchant window when this vendor sells reagents or
+-- supplies the cart still needs. Each row has the amount to buy (the missing amount by default) and a
+-- Buy button; nothing is bought without a click.
 
 local PAD = 10
 local WIDTH = 320
@@ -110,8 +110,13 @@ local function fillRow(pe, row, offer)
 	end
 	row.icon:SetItem(offer.itemID, offer.icon)
 	row.name:SetText(offer.name or pe:GetItemDisplayName(offer.itemID))
-	row.detail:SetText(string.format(L["Need %s · %s each%s"], pe:FormatNumberGrouped(offer.need),
-		pe:FormatCopperShort(math.ceil(offer.price)), offer.stock and (" · " .. string.format(L["%s in stock"], offer.stock)) or ""))
+	local detail = string.format(L["Need %s · %s each%s"], pe:FormatNumberGrouped(offer.need),
+		pe:FormatCopperShort(math.ceil(offer.price)), offer.stock and (" · " .. string.format(L["%s in stock"], offer.stock)) or "")
+	-- What the item is for ("Wanted by Brannoc", a recipe), as the cart shows it.
+	if offer.sourceText and offer.sourceText ~= "—" then
+		detail = detail .. " · " .. offer.sourceText
+	end
+	row.detail:SetText(detail)
 	-- Keep what the player is typing; otherwise follow the amount still missing.
 	if not row.amount:HasFocus() then
 		row.amount:SetText(tostring(offer.need))
@@ -136,7 +141,7 @@ end
 
 local merchantOpen = false
 
---- Shows the queue materials this merchant sells, or hides the window when there are none.
+--- Shows the cart items this merchant sells, or hides the window when there are none.
 function Tradewright:RefreshVendorBuyWindow()
 	local offers = merchantOpen and self.GetMerchantCartOffers and self:GetMerchantCartOffers() or {}
 	if #offers == 0 then

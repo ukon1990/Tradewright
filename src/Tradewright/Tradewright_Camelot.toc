@@ -43,6 +43,7 @@ src\util\Tradewright_RouteBrowseLogic.lua
 src\util\Tradewright_MapTileLogic.lua
 src\util\Tradewright_WeekdayPattern.lua
 src\util\Tradewright_TooltipLogic.lua
+src\util\Tradewright_SupplyListLogic.lua
 src\util\Tradewright_FilterLogic.lua
 src\util\Tradewright_ExpansionLogic.lua
 src\util\Tradewright_StartLogic.lua

@@ -80,6 +80,7 @@ local function fillExtras(pe, out, itemID, summary)
 	local unit = out.price or out.estimate
 	out.vendorBeatsAh = out.vendor ~= nil and unit ~= nil and out.vendor > unit * (1 - out.cut)
 	out.protection = { mail = pe:GetItemProtectionKeep(itemID, "mail"), post = pe:GetItemProtectionKeep(itemID, "post") }
+	out.supplies = pe.GetSupplyForItem and pe:GetSupplyForItem(itemID) or nil
 	out.avgSale = tonumber(summary.avgSale)
 end
 

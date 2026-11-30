@@ -6,7 +6,6 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- link, or by dropping one on the + button. The rules are ProtectionLogic's; the Protect window
 -- edits the same ones.
 
-local SUGGESTIONS = 6
 local FROM_CHOICES = {
 	{ value = "mail", label = L["Mail"] }, { value = "post", label = L["Auction house"] },
 	{ value = "both", label = L["Mail and auction house"] }, { value = "none", label = L["Not protected"] },
@@ -190,122 +189,21 @@ local function createTable(pe, view)
 	})
 end
 
--- Every item the search can name: items any character holds, every item of the last auction
--- house scan, and the items that have rules. Names come from the game's item cache when searched.
-local function searchableItemIDs(pe)
-	local ids, seen = {}, {}
-	local function add(itemID)
-		if itemID and not seen[itemID] then
-			seen[itemID] = true
-			ids[#ids + 1] = itemID
-		end
-	end
-	for _, held in pairs(pe:GetItemHoldings()) do
-		for _, counts in ipairs({ held.bags or {}, held.bank or {} }) do
-			for itemID in pairs(counts) do add(itemID) end
-		end
-	end
-	local snapshot = pe:InitAuctionDB().snapshot
-	for _, root in ipairs({ snapshot.commodities, snapshot.items }) do
-		for storageKey in pairs(root) do add(pe.ForeverLogic.ParseItemIDFromStorageKey(storageKey)) end
-	end
-	for _, row in ipairs(pe:ListItemProtectionRules()) do
-		add(row.itemID)
-	end
-	return ids
-end
-
 -- A new rule is for the characters the table shows, and protects from both until changed.
 local function addItem(pe, view, itemID)
-	if not itemID then
-		return
-	end
 	local scope = view.filter == EVERY_CHARACTER and pe.PROTECT_ALL or view.filter
 	if not pe:GetItemProtectionRule(scope, itemID) then
 		pe:SetItemProtectionRule(scope, itemID, { mail = true, post = true })
 	end
-	view.search:SetText("")
-	view.search:ClearFocus()
-	view.suggestions:Hide()
 end
 
-local function createSuggestions(pe, view)
-	local list = CreateFrame("Frame", nil, view, "BackdropTemplate")
-	list:SetFrameStrata("DIALOG")
-	list:SetPoint("TOPLEFT", view.search, "BOTTOMLEFT", -4, -2)
-	list:SetPoint("TOPRIGHT", view.search, "BOTTOMRIGHT", 4, -2)
-	pe:StyleWindow(list)
-	list.buttons = {}
-	for index = 1, SUGGESTIONS do
-		local button = CreateFrame("Button", nil, list)
-		button:SetHeight(20)
-		button:SetPoint("TOPLEFT", 4, -4 - (index - 1) * 20)
-		button:SetPoint("TOPRIGHT", -4, -4 - (index - 1) * 20)
-		button:SetHighlightTexture("Interface\\Buttons\\WHITE8X8")
-		button:GetHighlightTexture():SetVertexColor(1, 1, 1, 0.08)
-		button.text = pe:CreateText(button, "GameFontHighlightSmall")
-		button.text:SetPoint("LEFT", 4, 0)
-		button.text:SetPoint("RIGHT", -4, 0)
-		button:SetScript("OnClick", function(self) addItem(pe, view, self.itemID) end)
-		list.buttons[index] = button
+-- The items that have rules are offered too, so a rule's item can be found again.
+local function ruleItemIDs(pe)
+	local ids = {}
+	for _, row in ipairs(pe:ListItemProtectionRules()) do
+		ids[#ids + 1] = row.itemID
 	end
-	list:Hide()
-	view.suggestions = list
-end
-
-local function showSuggestions(pe, view, text)
-	local list = view.suggestions
-	local matches = pe.ProtectionLogic.MatchItems(view.searchIDs or {}, function(itemID)
-		local name = pe:GetItemDisplayName(itemID, true)
-		return name ~= pe:ItemNamePlaceholder(itemID) and name or nil
-	end, text, SUGGESTIONS)
-	view.firstMatch = matches[1] and matches[1].itemID
-	for index, button in ipairs(list.buttons) do
-		local match = matches[index]
-		button.itemID = match and match.itemID
-		button.text:SetText(match and string.format("%s  %s", match.name, pe:Colorize(tostring(match.itemID), "textMuted")) or "")
-		button:SetShown(match ~= nil)
-	end
-	list:SetHeight(8 + #matches * 20)
-	list:SetShown(#matches > 0)
-end
-
--- An item dropped on the + button (or clicked onto it while on the cursor) is added.
-local function createDropButton(pe, view)
-	local function take()
-		local kind, itemID = GetCursorInfo()
-		if kind == "item" then
-			ClearCursor()
-			addItem(pe, view, tonumber(itemID))
-		end
-	end
-	local drop = pe:CreateButton(view, "+", take, { width = 26, tooltip = L["Drop an item from your bags here to add it."] })
-	drop:SetScript("OnReceiveDrag", take)
-	view.drop = drop
-end
-
--- Typing searches names; Enter adds the typed item ID or link, else the first match. A Shift-click
--- on an item link while the box has focus pastes the link in.
-local function createSearch(pe, view)
-	view.search = pe:CreateSearchBox(view, L["Add an item: name, item ID or Shift-click a link"], function(text)
-		showSuggestions(pe, view, text)
-	end, 0.2)
-	view.search:HookScript("OnEditFocusGained", function() view.searchIDs = searchableItemIDs(pe) end)
-	-- Replaces the search box's own Enter (which only drops focus): nothing found keeps the text to fix.
-	view.search:SetScript("OnEnterPressed", function(box)
-		addItem(pe, view, pe.ProtectionLogic.ParseItemInput(box:GetText()) or view.firstMatch)
-	end)
-	view.search:HookScript("OnEditFocusLost", function()
-		C_Timer.After(0.2, function() view.suggestions:Hide() end)
-	end)
-	if ChatEdit_InsertLink then
-		hooksecurefunc("ChatEdit_InsertLink", function(link)
-			if view.search:HasFocus() and link then
-				view.search:SetText(link)
-			end
-		end)
-	end
-	createSuggestions(pe, view)
+	return ids
 end
 
 local function createFilter(pe, view)
@@ -338,15 +236,18 @@ function Tradewright:CreateProtectedItemsView(parent)
 	view.intro:SetPoint("RIGHT", view, "RIGHT")
 	view.intro:SetJustifyH("LEFT")
 	view.intro:SetText(INTRO)
-	createDropButton(self, view)
-	view.drop:SetPoint("TOPLEFT", view.intro, "BOTTOMLEFT", 0, -10)
+	local picker = self:CreateItemPicker(view, {
+		placeholder = L["Add an item: name, item ID or Shift-click a link"],
+		onPick = function(itemID) addItem(self, view, itemID) end,
+		extraIDs = function() return ruleItemIDs(self) end,
+	})
+	picker.drop:SetPoint("TOPLEFT", view.intro, "BOTTOMLEFT", 0, -10)
 	createFilter(self, view)
 	view.filterDropdown:SetPoint("TOPRIGHT", view.intro, "BOTTOMRIGHT", 0, -10)
-	createSearch(self, view)
-	view.search:SetPoint("LEFT", view.drop, "RIGHT", 12, 0)
-	view.search:SetPoint("RIGHT", view.filterDropdown, "LEFT", -12, 0)
+	picker.search:SetPoint("LEFT", picker.drop, "RIGHT", 12, 0)
+	picker.search:SetPoint("RIGHT", view.filterDropdown, "LEFT", -12, 0)
 	createTable(self, view)
-	view.table.frame:SetPoint("TOPLEFT", view.drop, "BOTTOMLEFT", 0, -10)
+	view.table.frame:SetPoint("TOPLEFT", picker.drop, "BOTTOMLEFT", 0, -10)
 	view.table.frame:SetPoint("BOTTOMRIGHT")
 	view:SetScript("OnShow", function() Tradewright:RefreshProtectedItemsView() end)
 	self.ui.protectedItemsView = view

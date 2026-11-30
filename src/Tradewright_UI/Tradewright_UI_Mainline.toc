@@ -45,7 +45,10 @@ src\ui\Tradewright_MailPanel.lua
 src\ui\Tradewright_MailSendQueue.lua
 src\ui\Tradewright_MailReviewPanel.lua
 src\ui\Tradewright_ProtectWindow.lua
+src\ui\Tradewright_ItemPicker.lua
 src\ui\Tradewright_ProtectedItemsView.lua
+src\ui\Tradewright_SupplyWindow.lua
+src\ui\Tradewright_SuppliesTab.lua
 src\ui\Tradewright_GoldDashboard.lua
 src\ui\Tradewright_SalesDashboard.lua
 src\ui\Tradewright_IncomeDashboard.lua

@@ -183,20 +183,23 @@ function Tradewright:SetMailKeepAmount(itemID, quantity)
 	return self:SetItemProtectionKeep(nil, itemID, "mail", quantity > 0 and quantity or nil)
 end
 
+-- What the rows in `plan` already take from the bags, per item.
+local function takenByRows(plan)
+	local taken = {}
+	for _, dest in ipairs(plan) do
+		for _, item in ipairs(dest.items) do
+			taken[item.itemID] = (taken[item.itemID] or 0) + (tonumber(item.quantity) or 0)
+		end
+	end
+	return taken
+end
+
 -- Materials this character still needs for its own queued crafts, plus everything the other mail
 -- rows already take: none of it is surplus.
 local function heldQuantities(pe, plan)
-	local held = {}
-	local function hold(itemID, quantity)
-		held[itemID] = (held[itemID] or 0) + (tonumber(quantity) or 0)
-	end
+	local held = takenByRows(plan)
 	for itemID, quantity in pairs(pe:GetOwnQueueNeeds()) do
-		hold(itemID, quantity)
-	end
-	for _, dest in ipairs(plan) do
-		for _, item in ipairs(dest.items) do
-			hold(item.itemID, item.quantity)
-		end
+		held[itemID] = (held[itemID] or 0) + (tonumber(quantity) or 0)
 	end
 	return held
 end
@@ -276,7 +279,8 @@ end
 
 --- Everything the mailbox panel can send from this character: materials for crafters; items to
 --- destroy to the disenchanter, prospector and miller; on any character but the seller the
---- crafted items owed to it and the surplus above keep amounts; on the seller the restocks. Each destination carries its `kind`;
+--- crafted items owed to it and the surplus above keep amounts; on the seller the restocks. Supplies,
+--- and the supplies waiting in the mailbox, come first. Each destination carries its `kind`;
 --- the ones with a review panel (surplus, destroy) also a `reviewKey`. Rows take items in this order,
 --- what one sends being held back from the rows after; the rows to destroy are listed first.
 function Tradewright:BuildMailPanelPlan()
@@ -296,6 +300,7 @@ function Tradewright:BuildMailPanelPlan()
 			listed[#listed + 1] = dest
 		end
 	end
+	self:AddSupplyDestinations(listed, bags, takenByRows(listed))
 	if toSeller then
 		listed[#listed + 1] = surplusDestination(self, listed, bags, seller)
 	elseif seller then
@@ -304,11 +309,13 @@ function Tradewright:BuildMailPanelPlan()
 	return listed
 end
 
---- A parcel reached the mail server: crafted items in it are no longer owed to the seller, and
---- restocks in it count as held by their character until they arrive.
+--- A parcel reached the mail server: crafted items in it are no longer owed to the seller,
+--- restocks in it count as held by their character until they arrive, and supplies as sent.
 function Tradewright:OnMailParcelSent(parcel)
 	if parcel.kind == "restock" then
 		return self:NoteMailRestockSent(parcel)
+	elseif parcel.kind == "supplies" then
+		return self:NoteSupplyMailSent(parcel)
 	elseif parcel.kind ~= "crafts" then
 		return
 	end

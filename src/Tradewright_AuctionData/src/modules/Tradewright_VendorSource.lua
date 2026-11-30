@@ -256,13 +256,14 @@ function Tradewright:ShowVendorWaypoint(itemID)
 	return marked
 end
 
--- Materials the craft queue still misses on this character: { [itemID] = { name, need } }.
+-- What the cart still has to buy on this character, queued crafts and supplies together:
+-- { [itemID] = { name, need } }.
 local function queueNeeds(pe)
 	local needs = {}
-	for _, line in ipairs(pe:BuildCraftQueueSummary().reagentLines or {}) do
-		local need = tonumber(line.quantityToBuy) or 0
-		if line.itemID and need > 0 then
-			needs[tonumber(line.itemID)] = { name = line.name, need = need }
+	for _, row in ipairs((pe:BuildAuctionCraftCartRows())) do
+		local need = tonumber(row.quantityToBuy) or 0
+		if need > 0 then
+			needs[row.itemID] = { name = row.itemName, need = need, sourceText = row.sourceText }
 		end
 	end
 	return needs
@@ -276,12 +277,13 @@ local function merchantOffer(item, entry, wanted)
 	end
 	return {
 		index = item.index, itemID = item.itemID, name = wanted.name, need = math.min(wanted.need, stock or wanted.need),
+		sourceText = wanted.sourceText,
 		stock = stock, price = entry.price, stack = math.max(1, tonumber(item.stack) or 1),
 		maxStack = GetMerchantItemMaxStack and GetMerchantItemMaxStack(item.index) or 1,
 	}
 end
 
---- Queue materials the open merchant sells: `{ { index, itemID, name, need, stock, price, stack, maxStack } }`,
+--- Cart items (queued crafts' materials, supplies) the open merchant sells: `{ { index, itemID, name, need, sourceText, stock, price, stack, maxStack } }`,
 --- by name. `price` is for one unit; `stock` is what a vendor with limited supply has left (nil when
 --- endless), and `need` never exceeds it.
 function Tradewright:GetMerchantCartOffers()
