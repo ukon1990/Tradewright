@@ -42,6 +42,63 @@ local function tallies()
 	return mergedTallies
 end
 
+-- ---------- Creature names the client knows ----------
+
+-- Inside instances the client keeps a unit's name secret, so a dungeon mob is looted without one.
+-- Its id is known from the loot, and a tooltip for a creature link built from that id names it once
+-- the client has the creature cached, which it does after meeting it. The cache fills from the
+-- server: a first look can come back empty and a later one find the name. A failed look is tried
+-- again after a while, not on every redraw.
+local NAME_RETRY_SECONDS = 30
+local creatureNames = {}
+local nameTriedAt = {}
+
+-- A tooltip line holds no name while the client still waits for the server.
+local function isWaitingText(text)
+	return text == RETRIEVING_DATA or text == RETRIEVING_ITEM_INFO
+end
+
+-- The first tooltip line of the creature link, or nil. Every step may be missing, empty or secret.
+local function readCreatureName(npcID)
+	local data = C_TooltipInfo.GetHyperlink(string.format("unit:Creature-0-0-0-0-%d-0000000000", npcID))
+	local line = type(data) == "table" and not Tradewright:IsSecret(data.lines) and type(data.lines) == "table"
+		and data.lines[1]
+	local text = type(line) == "table" and line.leftText
+	if Tradewright:IsSecret(text) or type(text) ~= "string" or text == "" or isWaitingText(text) then
+		return nil
+	end
+	return text
+end
+
+--- The name the client knows for creature `npcID`, or nil when it has none (yet) or the client
+--- lacks the lookup. Never raises: a lookup that fails counts as no name.
+function Tradewright:GetCreatureName(npcID)
+	if type(npcID) ~= "number" or not (C_TooltipInfo and C_TooltipInfo.GetHyperlink) then
+		return nil
+	end
+	if creatureNames[npcID] then
+		return creatureNames[npcID]
+	end
+	local now = self:Now()
+	if nameTriedAt[npcID] and now - nameTriedAt[npcID] < NAME_RETRY_SECONDS then
+		return nil
+	end
+	nameTriedAt[npcID] = now
+	local ok, name = pcall(readCreatureName, npcID)
+	creatureNames[npcID] = ok and name or nil
+	return creatureNames[npcID]
+end
+
+local NPC_SOURCE_KINDS = { kill = true, gather = true, pickpocket = true }
+
+-- A creature source looted without its name (in a dungeon) gets the one the client knows.
+local function nameCreatureSource(pe, source)
+	if not source.name and NPC_SOURCE_KINDS[source.kind] then
+		source.name = pe:GetCreatureName(source.id)
+	end
+	return source
+end
+
 --- What one `input` gives on average when disenchanted, prospected or milled, from the player's own
 --- outcomes, shipped ones and researched tables: see SalvageLogic.Yield for the answer and `input`.
 function Tradewright:GetSalvageYield(action, input)
@@ -179,7 +236,11 @@ end
 
 --- Where `itemID` has been looted, the likeliest source first; see SourceLogic.DropSources.
 function Tradewright:GetDropSources(itemID)
-	return SourceLogic.DropSources(stores(), tonumber(itemID), tallies())
+	local sources = SourceLogic.DropSources(stores(), tonumber(itemID), tallies())
+	for _, source in ipairs(sources) do
+		nameCreatureSource(self, source)
+	end
+	return sources
 end
 
 -- ---------- How many mobs the player meets (see Tradewright_DensityLogic.lua) ----------
@@ -280,9 +341,19 @@ function Tradewright:GetLootTallies()
 	return tallies()
 end
 
+--- The dungeon each NPC was looted in, by name: `{ [npcID] = dungeonName }`. Inside instances the
+--- client hides where the player stands, so a dungeon mob has no zone but this one.
+function Tradewright:GetDungeonNamesByNpc()
+	local all, names = stores(), {}
+	for npcID, instanceID in pairs(DensityLogic.DungeonByNpc(all)) do
+		names[npcID] = DensityLogic.DungeonName(all, instanceID)
+	end
+	return names
+end
+
 --- What a loot source key points at: `{ kind, id, name, places }`; see SourceLogic.DescribeSource.
 function Tradewright:DescribeLootSource(sourceKey)
-	return SourceLogic.DescribeSource(stores(), sourceKey)
+	return nameCreatureSource(self, SourceLogic.DescribeSource(stores(), sourceKey))
 end
 
 --- Where the item that teaches `recipeName` comes from: `{ itemID, sellers, drops }`, or nil when

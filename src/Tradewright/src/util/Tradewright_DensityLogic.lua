@@ -293,6 +293,54 @@ function DensityLogic.Dungeon(stores, instanceID)
 	return { instanceID = instanceID, name = total.name, runs = total.runs, byNpc = byNpc }
 end
 
+-- How often each NPC was looted in each dungeon, over `stores` and every epoch:
+-- `{ [npcID] = { [instanceID] = loots } }`.
+local function lootsByNpcAndDungeon(stores)
+	local loots = {}
+	for _, store in ipairs(stores) do
+		for _, bucket in pairs(store.dungeons) do
+			for instanceID, record in pairs(bucket) do
+				for npcID, count in pairs(record.looted or {}) do
+					loots[npcID] = loots[npcID] or {}
+					loots[npcID][instanceID] = (loots[npcID][instanceID] or 0) + count
+				end
+			end
+		end
+	end
+	return loots
+end
+
+-- The dungeon with the most loots; the lower id wins a tie, so the answer does not hang on table order.
+local function mostLooted(lootsByDungeon)
+	local best, bestLoots
+	for instanceID, loots in pairs(lootsByDungeon) do
+		if not best or loots > bestLoots or (loots == bestLoots and instanceID < best) then
+			best, bestLoots = instanceID, loots
+		end
+	end
+	return best
+end
+
+--- The dungeon each NPC was looted in: `{ [npcID] = instanceID }`. An NPC looted in more than one
+--- (a mob some dungeons share) goes with the one where it was looted most. Inside instances the
+--- client hides where the player stands, so this is the only place a dungeon mob's loot knows.
+function DensityLogic.DungeonByNpc(stores)
+	local dungeonOf = {}
+	for npcID, lootsByDungeon in pairs(lootsByNpcAndDungeon(stores)) do
+		dungeonOf[npcID] = mostLooted(lootsByDungeon)
+	end
+	return dungeonOf
+end
+
+--- The name of dungeon `instanceID` as a run recorded it, or nil.
+function DensityLogic.DungeonName(stores, instanceID)
+	local name
+	for _, store in ipairs(stores) do
+		name = store.instances[instanceID] or name
+	end
+	return name
+end
+
 --- Every dungeon run, by name: `{ { instanceID, name }, … }`.
 function DensityLogic.Dungeons(stores)
 	local seen, list = {}, {}
@@ -304,11 +352,7 @@ function DensityLogic.Dungeons(stores)
 		end
 	end
 	for instanceID in pairs(seen) do
-		local name
-		for _, store in ipairs(stores) do
-			name = store.instances[instanceID] or name
-		end
-		list[#list + 1] = { instanceID = instanceID, name = name or ("#" .. instanceID) }
+		list[#list + 1] = { instanceID = instanceID, name = DensityLogic.DungeonName(stores, instanceID) or ("#" .. instanceID) }
 	end
 	table.sort(list, function(a, b) return a.name < b.name end)
 	return list

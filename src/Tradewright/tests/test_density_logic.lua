@@ -116,6 +116,22 @@ do
 	check("Dungeon: a mob looted but never seen has no seen count", dungeon.byNpc[CRAWLER].seenPerRun == nil
 		and dungeon.byNpc[CRAWLER].lootedPerRun == 0.5)
 	check("Dungeons: listed by name", DL.Dungeons({ store })[1].name == "Scarlet Monastery")
+	check("Dungeon name: as the run recorded it", DL.DungeonName({ store }, MONASTERY) == "Scarlet Monastery"
+		and DL.DungeonName({ store }, 1) == nil)
+
+	-- A mob two dungeons share goes with the one it was looted most in; the lower id wins a tie.
+	local GRAVEYARD, LIBRARY = 1001, 1002
+	local other = SL.EnsureStore(nil, "other")
+	for _ = 1, 3 do
+		DL.RecordLooted(other, GRAVEYARD, CRAWLER)
+	end
+	DL.RecordLooted(other, LIBRARY, HUNTRESS)
+	DL.RecordLooted(other, GRAVEYARD, HUNTRESS)
+	local dungeonOf = DL.DungeonByNpc({ store, other })
+	check("Dungeon of a mob: where it was looted", dungeonOf[MONK] == MONASTERY)
+	check("Dungeon of a mob: most loots win over stores", dungeonOf[CRAWLER] == GRAVEYARD)
+	check("Dungeon of a mob: a tie goes to the lower id", dungeonOf[HUNTRESS] == GRAVEYARD)
+	check("Dungeon of a mob: never looted in one", DL.DungeonByNpc({ SL.EnsureStore(nil, "x") })[MONK] == nil)
 
 	check("Seal: an epoch with only dungeon counts is closed", SL.Seal(store) == 1)
 	local shipped = SL.ShipStore(nil, store)

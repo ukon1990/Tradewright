@@ -105,7 +105,7 @@ end
 local function seenOnlyEntry(pe, npcID, name, mapID)
 	local entry = {
 		target = { key = "npc:" .. npcID, type = "npc", id = npcID, parts = {}, perLoot = 0, loots = 0 },
-		name = name or nil, kind = "mob", places = {}, loots = 0, perLoot = 0, drops = {}, rating = "seen", seenOnly = true,
+		name = name or pe:GetCreatureName(npcID), kind = "mob", places = {}, loots = 0, perLoot = 0, drops = {}, rating = "seen", seenOnly = true,
 	}
 	entry.mapID = mapID
 	addSeen(pe, entry)
@@ -148,6 +148,15 @@ local function addDensity(pe, entry, dungeon)
 	end
 end
 
+-- The zone a row is shown under: its map, else the dungeon its mob was looted in (a dungeon hides
+-- where the player stands, so its mobs have no map), else unknown. `dungeonNames` as
+-- GetDungeonNamesByNpc gives them.
+local function zoneOf(pe, entry, dungeonNames)
+	local mapName = entry.mapID and pe:GetMapName(entry.mapID)
+	local dungeonName = entry.target.type == "npc" and dungeonNames[entry.target.id]
+	return mapName or dungeonName or L["Unknown zone"]
+end
+
 --- What kind of item it is for the browse filter: "junk" (grey), "gear" (can be worn), "trade"
 --- (trade goods) or "other".
 function Tradewright:ItemBrowseType(itemID)
@@ -165,10 +174,10 @@ end
 --- keeps one zone (nil: all), `dungeon` (GetDungeon) one dungeon's mobs, `kind` "mob", "node" or
 --- "chest" one kind (nil: all).
 function Tradewright:GetBrowseTargets(filters)
-	local rows = {}
+	local rows, dungeonNames = {}, self:GetDungeonNamesByNpc()
 	for _, entry in ipairs(RouteLogic.BrowseTargets(browseInput(self, filters))) do
 		if not filters.kind or entry.kind == filters.kind then
-			entry.zone = entry.mapID and self:GetMapName(entry.mapID) or L["Unknown zone"]
+			entry.zone = zoneOf(self, entry, dungeonNames)
 			addDensity(self, entry, filters.dungeon)
 			entry._rowIdentity = entry.target.key
 			rows[#rows + 1] = entry
@@ -179,9 +188,9 @@ function Tradewright:GetBrowseTargets(filters)
 end
 
 -- An item's place as its side pane shows it: zone (the dungeon's name in a dungeon) and seen places.
-local function describeItemEntry(pe, entry, dungeon)
+local function describeItemEntry(pe, entry, dungeon, dungeonNames)
 	entry.seenPlaces = entry.kind == "mob" and pe:GetSeenPlaces(entry.target.id) or nil
-	entry.zone = dungeon and dungeon.name or entry.mapID and pe:GetMapName(entry.mapID) or L["Unknown zone"]
+	entry.zone = dungeon and dungeon.name or zoneOf(pe, entry, dungeonNames)
 	entry._rowIdentity = entry.target.key
 end
 
@@ -189,10 +198,10 @@ end
 --- with `usual` (its usual price, nil when not known to sell) and `vendor`. `filters` as for
 --- GetBrowseTargets, plus `type` ("trade", "gear" or "junk"; nil: all).
 function Tradewright:GetBrowseItems(filters)
-	local rows = {}
+	local rows, dungeonNames = {}, self:GetDungeonNamesByNpc()
 	for _, item in ipairs(RouteLogic.BrowseItems(browseInput(self, filters))) do
 		for _, entry in ipairs(item.entries) do
-			describeItemEntry(self, entry, filters.dungeon)
+			describeItemEntry(self, entry, filters.dungeon, dungeonNames)
 		end
 		if not filters.type or self:ItemBrowseType(item.itemID) == filters.type then
 			local price = self:GetFarmItemPrice(item.itemID)
