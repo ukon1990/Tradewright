@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.2.0
+
+- Supplies: A new Supplies tab lets you ask for an item for any character, buy it on another and mail it over.
+- Supplies: You can add an item with Shift-Ctrl-click, the bag menu or /tw supplies add.
+- Supplies: The auction cart, the vendor window and the mail panel offer what each character still needs, and item tooltips show it.
+- Protected items: Typing in the item search no longer lags after a large auction house scan.
+- Market: The price history buttons no longer cover the heading and show only the ranges an item has prices for.
+- Routes: Mobs looted in a dungeon now show the dungeon as their zone, with their name.
+
 ## 1.1.1
 
 - Prices: Saved prices take up much less disk space, so the game keeps loading them as your history grows.
