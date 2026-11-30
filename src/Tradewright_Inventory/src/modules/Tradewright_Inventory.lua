@@ -294,32 +294,29 @@ function Tradewright:_InventorySnapshotProcessChunk()
 	end)
 end
 
---- Build and attach inventorySnapshot to characterData (mutates in place).
+-- Items counted per frame when the setting is left on Automatic. A crafter tracks a few thousand
+-- items, three count calls each: all in one frame is a visible hitch after every craft.
+local AUTOMATIC_BATCH_SIZE = 100
+
+--- Build and attach inventorySnapshot to characterData (mutates in place). The items are counted a
+--- batch per frame unless `forceImmediate`, for callers that read the snapshot right after.
 --- opts: { forceImmediate = bool, onComplete = function }
 function Tradewright:UpdateInventorySnapshot(characterData, opts)
-	if not characterData then
-		if opts and opts.onComplete then
-			opts.onComplete()
-		end
-		return
-	end
-
 	opts = opts or {}
-	self:InitDB()
-	local batchSize = tonumber(self:GetSetting("capture.inventorySnapshotBatchSize", 0)) or 0
-	local forceImmediate = opts.forceImmediate == true or batchSize <= 0
-
-	if forceImmediate then
-		self:_UpdateInventorySnapshotImmediate(characterData)
-		self:BumpDataRevision()
+	if not characterData then
 		if opts.onComplete then
 			opts.onComplete()
 		end
 		return
 	end
 
+	self:InitDB()
+	local batchSize = tonumber(self:GetSetting("capture.inventorySnapshotBatchSize", 0)) or 0
+	if batchSize <= 0 then
+		batchSize = AUTOMATIC_BATCH_SIZE
+	end
 	local ids = self:CollectTrackedItemIdsFromCharacterData(characterData)
-	if #ids <= batchSize then
+	if opts.forceImmediate == true or #ids <= batchSize then
 		self:_UpdateInventorySnapshotImmediate(characterData)
 		self:BumpDataRevision()
 		if opts.onComplete then

@@ -414,3 +414,49 @@ function Tradewright:BuildCraftOpportunityRows(opts)
 	end)
 	return state.craftOpportunityRowsStale or {}
 end
+
+local function rowOfRecipe(rows, recipeID, outputItemID)
+	for _, row in ipairs(rows) do
+		if tonumber(row.outputItemID) == outputItemID
+			and (tonumber(row.recipeID) == recipeID or tonumber(row.recipeSpellID) == recipeID) then
+			return row
+		end
+	end
+	return nil
+end
+
+-- One work item per character that can craft the recipe.
+local function collectRecipeWorkList(self, recipeID)
+	local list = {}
+	for characterKey, characterData in pairs(self.db.characters or {}) do
+		for _, professionData in pairs(characterData.professions or {}) do
+			local storageKey, recipeData = self:FindStoredRecipe(professionData, recipeID)
+			if recipeData and recipeCanBeCrafted(self, professionData, recipeData) then
+				list[#list + 1] = { characterKey, professionData, tonumber(storageKey) or storageKey, recipeData }
+			end
+		end
+	end
+	return list
+end
+
+--- The craft row of one recipe's output, as the Crafts tab would show it (best crafter, each
+--- character's evaluation), or nil. Taken from the Crafts rows while those are up to date. Otherwise
+--- only this recipe is evaluated: the profession window asks on every redraw, and evaluating every
+--- recipe of every character there froze the game after each bag change.
+function Tradewright:FindCraftOpportunityRowForRecipe(recipeID, outputItemID)
+	recipeID, outputItemID = tonumber(recipeID), tonumber(outputItemID)
+	if not recipeID or not outputItemID then
+		return nil
+	end
+	self:InitDB()
+	local state = self:GetState()
+	local settings = getCraftEvaluationSettings(self)
+	if state.craftOpportunityRowsCacheKey == getCraftEvaluationCacheKey(self, settings) and type(state.craftOpportunityRows) == "table" then
+		return rowOfRecipe(state.craftOpportunityRows, recipeID, outputItemID)
+	end
+	local byKey, roiIndex = {}, {}
+	for _, workItem in ipairs(collectRecipeWorkList(self, recipeID)) do
+		applyCraftEvalWorkItem(self, settings, workItem, byKey, roiIndex)
+	end
+	return rowOfRecipe(finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, roiIndex), recipeID, outputItemID)
+end

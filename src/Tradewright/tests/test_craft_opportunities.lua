@@ -48,6 +48,42 @@ check("The new rows are worked out in the background", state.craftEvalInProgress
 pe:InvalidateCraftOpportunityCaches()
 check("A second invalidation before the first finished still shows the earlier rows", pe:BuildCraftOpportunityRows() == shownRows)
 
+-- The profession window asks for one recipe's row on every redraw: only that recipe is evaluated,
+-- on the characters that know it, and the best of them is the row's crafter.
+local evaluated = {}
+pe.db.characters = {
+	["Me-Realm"] = { professions = { ["171"] = { recipes = { ["10"] = { profit = 50 }, ["11"] = { profit = 5 } } } } },
+	["Alt-Realm"] = { professions = { ["171"] = { recipes = { ["10"] = { profit = 80 } } } } },
+	["Other-Realm"] = { professions = { ["171"] = { recipes = { ["12"] = { profit = 900 } } } } },
+}
+function pe:GetProfessionRecipes(professionData) return professionData.recipes or {} end
+function pe:FindStoredRecipe(professionData, recipeID)
+	local key = tostring(recipeID)
+	return professionData.recipes[key] and key, professionData.recipes[key]
+end
+function pe:EvaluateCraftScenario(characterKey, _, recipeID, recipeData)
+	evaluated[#evaluated + 1] = characterKey .. ":" .. recipeID
+	return { recipeID = recipeID, outputItemID = 500, qualityIndex = 1, profit = recipeData.profit, saleGross = 100 }
+end
+function pe:GetItemDisplayName() return "Flask" end
+function pe:GetItemHistoryStatsMemo() return { count = 5 } end
+function pe:ResolveCraftConfidenceState() return "ok" end
+
+state.craftEvalInProgress = false
+pe:InvalidateCraftOpportunityCaches()
+local row = pe:FindCraftOpportunityRowForRecipe(10, 500)
+table.sort(evaluated)
+check("Only the asked recipe is evaluated, once per character that knows it",
+	table.concat(evaluated, ",") == "Alt-Realm:10,Me-Realm:10", table.concat(evaluated, ","))
+check("The row names the character with the best profit", row and row.bestCharacterKey == "Alt-Realm" and row.profit == 80)
+check("No row for an output the recipe does not make", pe:FindCraftOpportunityRowForRecipe(10, 501) == nil)
+
+evaluated = {}
+state.craftOpportunityRows = { { recipeID = 10, outputItemID = 500, bestCharacterKey = "Cached-Realm" } }
+state.craftOpportunityRowsCacheKey = "0|default|owned_first|auto|auto|0.05|30d|1"
+row = pe:FindCraftOpportunityRowForRecipe(10, 500)
+check("Crafts rows that are up to date are used as they are", row and row.bestCharacterKey == "Cached-Realm" and #evaluated == 0)
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

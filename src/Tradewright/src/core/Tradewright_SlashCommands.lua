@@ -128,7 +128,7 @@ local setRecipeOutputCapture = onOffSetting("capture.includeRecipeOutputItemData
 local function setInventoryBatchSize(self, arg)
 	local size = tonumber(arg)
 	if not size or size < 0 then
-		self:PrintMessage("Usage: /tw settings invbatch <n>  (0 = one frame; 50–100 spreads GetItemCount work)")
+		self:PrintMessage("Usage: /tw settings invbatch <n>  (items counted per frame; 0 = automatic)")
 		return
 	end
 	self:SetSetting("capture.inventorySnapshotBatchSize", math.floor(size))

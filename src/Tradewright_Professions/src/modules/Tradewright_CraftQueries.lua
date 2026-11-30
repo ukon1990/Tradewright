@@ -153,18 +153,3 @@ function Tradewright:ResolveCraftConfidenceState(eval, dataSource)
 	end
 	return "ok"
 end
-
-function Tradewright:FindCraftOpportunityRowForRecipe(recipeID, outputItemID)
-	if not recipeID or not outputItemID then
-		return nil
-	end
-	local rows = self:BuildCraftOpportunityRows({ forceSync = true })
-	for _, row in ipairs(rows) do
-		if tonumber(row.outputItemID) == tonumber(outputItemID)
-			and (tonumber(row.recipeID) == tonumber(recipeID)
-				or tonumber(row.recipeSpellID) == tonumber(recipeID)) then
-			return row
-		end
-	end
-	return nil
-end

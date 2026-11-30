@@ -863,10 +863,7 @@
    },
    "Tradewright:UpdateInventorySnapshot": {
     "lines": [
-     51
-    ],
-    "ccn": [
-     12
+     43
     ]
    },
    "Tradewright:_InventorySnapshotProcessChunk": {
