@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.1
+
+- Craft queue: Queued crafting orders now show their profit.
+- Craft queue: The cart no longer lists reagents a patron order already comes with.
+- Professions: The profession window no longer freezes when you open it or after a craft.
+- Prospecting and milling: Using up a stack you placed in the Reagents slot no longer shows an error.
+
 ## 1.2.0
 
 - Supplies: A new Supplies tab lets you ask for an item for any character, buy it on another and mail it over.
