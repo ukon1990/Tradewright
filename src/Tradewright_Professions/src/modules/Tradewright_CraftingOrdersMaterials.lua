@@ -137,16 +137,18 @@ local function addProvidedReagent(providedBySlot, slotIndex, reagent)
 	end
 end
 
-local function isCustomerReagent(entry)
-	local customer = ReagentSource and ReagentSource.Customer
-	return type(entry) == "table" and customer ~= nil and entry.source == customer
+-- An order lists the reagents it comes with. Patron orders mark theirs with source Any, not
+-- Customer, so only the ones the crafter put in himself are left out.
+local function isProvidedReagent(entry)
+	local crafter = ReagentSource and ReagentSource.Crafter
+	return type(entry) == "table" and crafter ~= nil and entry.source ~= crafter
 end
 
 -- Customer-provided quantity and items per schematic slot.
 local function collectCustomerProvidedBySlot(order, slotSchematicLookup, itemToSlotLookup)
 	local providedBySlot = {}
 	for _, entry in ipairs(type(order.reagents) == "table" and order.reagents or {}) do
-		if isCustomerReagent(entry) then
+		if isProvidedReagent(entry) then
 			local reagent = OrderReagents.Describe(entry)
 			local slotIndex = findSchematicSlotKeyForProvidedReagent(slotSchematicLookup, itemToSlotLookup, reagent)
 			if slotIndex and reagent.quantity > 0 then
@@ -158,7 +160,7 @@ local function collectCustomerProvidedBySlot(order, slotSchematicLookup, itemToS
 end
 
 --- Reagents the crafter may need to supply.
---- Only Customer-provided reagents reduce the buy need; Crafter/Any entries in
+--- Reagents the order comes with reduce the buy need; the crafter's own entries in
 --- order.reagents must not be treated as already supplied (that under-counts).
 function Tradewright:ExtractCrafterShoppingReagentsFromOrder(order)
 	if type(order) ~= "table" then

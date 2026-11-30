@@ -14,7 +14,8 @@ local function check(name, cond, detail)
 	end
 end
 
-local CUSTOMER, CRAFTER = 1, 2
+-- The values of the game's Enum.CraftingOrderReagentSource.
+local ANY, CUSTOMER, CRAFTER = 0, 1, 2
 local BASIC, MODIFYING = 1, 2
 local schematics = {}
 local clock = 1000
@@ -24,7 +25,7 @@ local wowGlobals = {
 		return clock
 	end,
 	Enum = {
-		CraftingOrderReagentSource = { Customer = CUSTOMER, Crafter = CRAFTER, Any = 3 },
+		CraftingOrderReagentSource = { Any = ANY, Customer = CUSTOMER, Crafter = CRAFTER },
 		CraftingReagentType = { Basic = BASIC, Modifying = MODIFYING },
 	},
 	C_TradeSkillUI = {
@@ -237,6 +238,21 @@ checkTotals("Shopping: fully provided slot drops out",
 	shopping({ { source = CUSTOMER, reagent = { itemID = 201, quantity = 5 } } }), { [301] = 2 })
 checkTotals("Shopping: crafter-sourced entries do not count as provided",
 	shopping({ { source = CRAFTER, reagent = { itemID = 201, quantity = 5 } } }), { [201] = 5, [301] = 2 })
+-- A patron order as the game hands it out: provided reagents have source Any and the reagentInfo shape.
+schematics[1230458] = {
+	reagentSlotSchematics = {
+		{ slotIndex = 1, dataSlotIndex = 1, quantityRequired = 1, reagentType = BASIC, required = true, reagents = { { itemID = 242611 } } },
+		{ slotIndex = 2, dataSlotIndex = 2, quantityRequired = 1, reagentType = BASIC, required = true, reagents = { { itemID = 251285 } } },
+		{ slotIndex = 3, dataSlotIndex = 3, quantityRequired = 3, reagentType = BASIC, required = true, reagents = { { itemID = 236952 } } },
+		{ slotIndex = 4, dataSlotIndex = 4, quantityRequired = 5, reagentType = BASIC, required = true,
+			reagents = { { itemID = 242620 }, { itemID = 242621 } } },
+	},
+}
+checkTotals("Shopping: reagents a patron order comes with are not bought",
+	shopping({
+		{ isBasicReagent = true, slotIndex = 2, source = ANY, reagentInfo = { reagent = { itemID = 251285 }, dataSlotIndex = 2, quantity = 1 } },
+		{ isBasicReagent = true, slotIndex = 4, source = ANY, reagentInfo = { reagent = { itemID = 242621 }, dataSlotIndex = 2, quantity = 5 } },
+	}, 1230458), { [242611] = 1, [236952] = 3 })
 checkTotals("Shopping: slot found by data slot index and type",
 	shopping({ { source = CUSTOMER, reagent = { dataSlotIndex = 1, dataSlotType = 2, quantity = 1 } } }), { [201] = 5, [301] = 1 })
 checkTotals("Shopping: shared data slot index without type matches nothing",
