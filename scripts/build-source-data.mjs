@@ -16,6 +16,7 @@ import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { wtfDirsFromArgs } from "./migrate-saved-data.mjs";
+import { assertLuaCompiles } from "./check-lua.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LUA = process.env.LUA || "lua5.1";
@@ -36,4 +37,7 @@ if (!files.length) {
   process.exit(1);
 }
 const result = spawnSync(LUA, [path.join(ROOT, "scripts", "build-source-data.lua"), ...files], { cwd: ROOT, stdio: "inherit" });
+if (result.status === 0) {
+  assertLuaCompiles(path.join(ROOT, "src", "Tradewright", "src", "data", "Tradewright_SourceData.lua"));
+}
 process.exit(result.status ?? 1);

@@ -12,12 +12,16 @@ Bootstrap.lua
 src\core\Tradewright.lua
 src\core\Tradewright_Locale.lua
 src\util\Tradewright_ForeverLogic.lua
+src\util\Tradewright_SavedFormatLogic.lua
 src\util\Tradewright_AuctionLogic.lua
 src\util\Tradewright_IncomeLogic.lua
 src\util\Tradewright_MailLogic.lua
 src\util\Tradewright_ProtectionLogic.lua
+src\util\Tradewright_DailyPackLogic.lua
 src\util\Tradewright_MarketSignals.lua
 src\util\Tradewright_MarketLogic.lua
+src\util\Tradewright_AuctionFormatLogic.lua
+src\util\Tradewright_InventoryFormatLogic.lua
 src\util\Tradewright_FlipLogic.lua
 src\util\Tradewright_MaterialLogic.lua
 src\util\Tradewright_ReagentStashLogic.lua
@@ -51,6 +55,8 @@ src\core\Tradewright_ExportBuild.lua
 src\core\Tradewright_CopyBox.lua
 src\core\Tradewright_SlashCommands.lua
 src\core\Tradewright_DataInit.lua
+src\core\Tradewright_SavedFormat.lua
+src\core\Tradewright_SavedSize.lua
 src\util\Tradewright_CoreHelpers.lua
 src\util\Tradewright_Util.lua
 src\util\Tradewright_JsonCodec.lua

@@ -144,6 +144,9 @@ function Tradewright:FinishFullAuctionDump()
 	if self.RepriceSalvageLog then
 		self:RepriceSalvageLog(dump.finishedAt)
 	end
+	if self.GuardAuctionStorage then
+		self:GuardAuctionStorage()
+	end
 	self:PrintMessage(string.format(L["Full scan done: %s items priced."], self:FormatNumberGrouped(tonumber(dump.persistTotal) or 0)))
 	self:RefreshAuctionHousePanel()
 	if self.RefreshMarketTab then

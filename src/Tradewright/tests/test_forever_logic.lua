@@ -165,8 +165,8 @@ do
 end
 
 local hist = MarketLogic.BuildMarketHistorySeries({
-	["3600"] = { m = 10, x = 20, l = 15, n = 2, q = 5, w = 75, t = 3600 },
-	["7200"] = { m = 12, x = 18, l = 16, n = 1, q = 2, w = 32, t = 7200 },
+	["3600"] = { m = 10, x = 20, l = 15, n = 2, q = 5, a = 15, t = 3600 },
+	["7200"] = { m = 12, x = 18, l = 16, n = 1, q = 2, a = 16, t = 7200 },
 })
 check("History series sorted", #hist == 2 and hist[1].at == 3600 and hist[2].last == 16)
 check("History series avg", hist[1].avg == 15)
@@ -198,10 +198,10 @@ check("AHLUA1 rejects non-table", bad == nil and type(badErr) == "string")
 do
 	local now = 1000 * 3600
 	local hourly = {
-		[tostring(now - 3600)] = { n = 2, q = 40, w = 4000, l = 100, m = 90, x = 110 }, -- avg 100, qty 20
-		[tostring(now - 2 * 3600)] = { n = 1, q = 10, w = 2000, l = 200, m = 200, x = 200 }, -- avg 200, qty 10
-		[tostring(now - 48 * 3600)] = { n = 1, q = 30, w = 9000, l = 300, m = 300, x = 300 }, -- avg 300, qty 30
-		[tostring(now - 8 * 24 * 3600)] = { n = 1, q = 1, w = 99999, l = 99999 }, -- outside 7 days
+		[tostring(now - 3600)] = { n = 2, q = 40, a = 100, l = 100, m = 90, x = 110 }, -- avg 100, qty 20
+		[tostring(now - 2 * 3600)] = { n = 1, q = 10, a = 200, l = 200, m = 200, x = 200 }, -- avg 200, qty 10
+		[tostring(now - 48 * 3600)] = { n = 1, q = 30, a = 300, l = 300, m = 300, x = 300 }, -- avg 300, qty 30
+		[tostring(now - 8 * 24 * 3600)] = { n = 1, q = 1, a = 99999, l = 99999 }, -- outside 7 days
 	}
 	local s = MarketLogic.SummarizeHourlyHistory(hourly, now)
 	check("Summary hours in 7 days", s.hours == 3)

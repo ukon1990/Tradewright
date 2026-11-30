@@ -151,7 +151,7 @@ function Tradewright:BuildCompactProfessionRecord(professionData)
 		return nil
 	end
 	local recipes = {}
-	for recipeID, recipeData in pairs(professionData.recipes or {}) do
+	for recipeID, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 		recipes[#recipes + 1] = self:BuildCompactRecipeRecord(recipeID, recipeData)
 	end
 	table.sort(recipes, function(a, b) return tostring(a.i) < tostring(b.i) end)
@@ -216,7 +216,7 @@ function Tradewright:BuildCompactAuctionHistoryExport()
 				tonumber(hourKey) or 0,
 				tonumber(bucket and bucket.n) or 0,
 				tonumber(bucket and bucket.q) or 0,
-				tonumber(bucket and bucket.w) or 0,
+				self.MarketLogic.HourWeightedSum(bucket),
 				tonumber(bucket and bucket.l) or 0,
 				tonumber(bucket and bucket.m) or 0,
 				tonumber(bucket and bucket.x) or 0,

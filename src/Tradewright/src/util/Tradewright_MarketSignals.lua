@@ -39,15 +39,14 @@ function MarketSignals.DayStart(ts)
 	return math.floor((tonumber(ts) or 0) / DAY) * DAY
 end
 
---- How many different days have a saved price for any item in `dailyByItem`
---- (`auction.history.daily`: item -> day -> entry). Counting stops at `limit`, when given.
-function MarketSignals.CountHistoryDays(dailyByItem, limit)
+--- How many different days have a saved price for any item in `dailyPacked`
+--- (`auction.history.dailyPacked`: item -> packed days, see DailyPackLogic). Weeks are left out:
+--- which of their days had scans is not kept. Counting stops at `limit`, when given.
+function MarketSignals.CountHistoryDays(dailyPacked, limit)
 	local seen, count = {}, 0
-	for _, byDay in pairs(dailyByItem or {}) do
-		for dayKey in pairs(byDay) do
-			-- A day is a number when written and may come back as a string from older saved data.
-			local day = tonumber(dayKey)
-			if day and not seen[day] then
+	for _, text in pairs(dailyPacked or {}) do
+		for _, day in ipairs(Tradewright.DailyPackLogic.DayStarts(text)) do
+			if not seen[day] then
 				seen[day] = true
 				count = count + 1
 				if limit and count >= limit then
@@ -152,7 +151,7 @@ local function pricesSince(dailyByDay, cutoff)
 	return prices
 end
 
---- The usual price over the last `windowDays` of `auction.history.daily[storageKey]`:
+--- The usual price over the last `windowDays` of an item's days (`GetDailyPriceHistory`):
 --- `{ usual = median, mad = median absolute deviation, low, high = quartiles, days }`, or nil without history.
 function MarketSignals.UsualPrice(dailyByDay, now, windowDays)
 	local cutoff = MarketSignals.DayStart(now) - (tonumber(windowDays) or 14) * DAY

@@ -9,17 +9,16 @@ local shallowCopy = shared.shallowCopy
 
 local AUCTION_TX_MAX_EVENTS = 3000
 
-local function auctionHistoryBucketCount(bucket)
-	return tonumber(bucket and (bucket.n or bucket.count)) or 0
+local function hourQuantity(bucket)
+	return tonumber(bucket.q) or 0
 end
 
-local function auctionHistoryBucketWeightedQty(bucket)
-	return tonumber(bucket and (bucket.q or bucket.weightedQty)) or 0
+local function hourScans(bucket)
+	return tonumber(bucket.n) or 0
 end
-
-local function auctionHistoryBucketWeightedSum(bucket)
-	return tonumber(bucket and (bucket.w or bucket.weightedSum)) or 0
-end
+local DAY = 24 * 3600
+-- Trimming walks all history, and it is asked for after every scanned item.
+local TRIM_INTERVAL_SEC = 600
 
 function Tradewright:InitAuctionDB()
 	local db = self.db or self:BuildMergedRuntimeDB(self.baseDb or {}, self.professionsDb or {}, self.inventoryDb or {}, self.auctionStorageDb or {})
@@ -34,28 +33,17 @@ function Tradewright:InitAuctionDB()
 	auction.snapshot.items = auction.snapshot.items or {}
 	auction.history = auction.history or {}
 	auction.history.hourly = auction.history.hourly or {}
-	auction.history.daily = auction.history.daily or {}
+	auction.history.dailyPacked = auction.history.dailyPacked or {}
 	auction.transactions = auction.transactions or {}
 	auction.transactions.events = auction.transactions.events or {}
 	auction.indexes = auction.indexes or {}
-	auction.indexes.byItemID = auction.indexes.byItemID or {}
 	auction.indexes.byBagItem = auction.indexes.byBagItem or {}
 	auction.indexes.byRecipeOutput = auction.indexes.byRecipeOutput or {}
-	auction.indexes.byCharacterAuction = auction.indexes.byCharacterAuction or {}
 	auction.rules = auction.rules or {}
 	auction.rules.byItemID = auction.rules.byItemID or {}
 	auction.itemLastScanAt = auction.itemLastScanAt or {}
 	auction.itemDepositPerUnit = auction.itemDepositPerUnit or {}
-	-- Version 2: item entries saved under a table address ("…:table: 0x…") are moved to real item keys.
-	if (tonumber(auction.storageKeyVersion) or 1) < 2 and self.ForeverLogic and self.ForeverLogic.RepairAuctionStorageKeys then
-		local moved = self.ForeverLogic.RepairAuctionStorageKeys(auction, function(itemID)
-			return self:BuildAuctionStorageKey(itemID, "item")
-		end)
-		auction.storageKeyVersion = 2
-		if moved > 0 then
-			self:DebugLog("AH", "repaired auction storage keys", { string.format("moved=%d", moved) })
-		end
-	end
+	auction.indexes.byItemID = auction.indexes.byItemID or self.AuctionFormatLogic.BuildItemIndex(auction, FL.ParseItemIDFromStorageKey)
 	return auction
 end
 
@@ -118,6 +106,15 @@ function Tradewright:CompactAuctionStorageData()
 	compactSnapshotRoot(auction.snapshot and auction.snapshot.items or nil)
 	auction.history = auction.history or {}
 	self:TrimAuctionHistory()
+end
+
+--- At logout: the item index is rebuilt from the listing keys at the next load, so it stays out of
+--- the saved file, where it would only repeat them.
+function Tradewright:PrepareAuctionDataForSave()
+	local auction = self.db and self.db.auction
+	if type(auction) == "table" and type(auction.indexes) == "table" then
+		auction.indexes.byItemID = nil
+	end
 end
 
 function Tradewright:GetAuctionRegionKey()
@@ -200,86 +197,47 @@ function Tradewright:UpdateAuctionHistoryFromObservation(storageKey, entry)
 	if not itemHistory then
 		return
 	end
-	local bucketKey = tostring(hourBucketTs)
-	local bucket = itemHistory[bucketKey] or {}
 	if fields then
-		local price = fields.price
-		local qty = math.max(1, fields.sampleSize)
-		bucket.m = bucket.m and math.min(bucket.m, price) or bucket.min and math.min(bucket.min, price) or price
-		bucket.x = bucket.x and math.max(bucket.x, price) or bucket.max and math.max(bucket.max, price) or price
-		bucket.l = price
-		bucket.n = auctionHistoryBucketCount(bucket) + 1
-		bucket.q = auctionHistoryBucketWeightedQty(bucket) + qty
-		bucket.w = auctionHistoryBucketWeightedSum(bucket) + (price * qty)
-		bucket.t = seenAt
-		bucket.min = nil
-		bucket.max = nil
-		bucket.last = nil
-		bucket.count = nil
-		bucket.weightedQty = nil
-		bucket.weightedSum = nil
-		bucket.avg = nil
-		bucket.lastSeenAt = nil
-		itemHistory[bucketKey] = bucket
+		local bucketKey = tostring(hourBucketTs)
+		itemHistory[bucketKey] = MarketLogic.AddScanToHour(itemHistory[bucketKey] or {}, fields.price, math.max(1, fields.sampleSize), seenAt)
 	end
 	self:TrimAuctionHistory()
 end
 
-function Tradewright:TrimAuctionHistory()
-	-- Called per observation; walking all history each time made full dumps quadratic.
-	local state = self:GetState()
-	if state.auctionHistoryTrimmedAt and Tradewright:Now() - state.auctionHistoryTrimmedAt < 600 then
-		return
-	end
-	state.auctionHistoryTrimmedAt = Tradewright:Now()
-	local auction = self:InitAuctionDB()
-	local settings = self.db and self.db.settings and self.db.settings.auction or nil
-	local retentionDays = tonumber(settings and settings.historyRetentionDays) or 30
-	retentionDays = math.max(1, retentionDays)
-	local cutoffTs = Tradewright:Now() - retentionDays * 24 * 3600
-	for storageKey, historyByHour in pairs(auction.history.hourly or {}) do
-		for hourTs in pairs(historyByHour) do
-			if tonumber(hourTs) and tonumber(hourTs) < cutoffTs then
-				historyByHour[hourTs] = nil
-			else
-				local bucket = historyByHour[hourTs]
-				if type(bucket) == "table" then
-					local compact = {
-						n = auctionHistoryBucketCount(bucket),
-						q = auctionHistoryBucketWeightedQty(bucket),
-						w = auctionHistoryBucketWeightedSum(bucket),
-						l = tonumber(bucket.l or bucket.last),
-						m = tonumber(bucket.m or bucket.min),
-						x = tonumber(bucket.x or bucket.max),
-						t = tonumber(bucket.t or bucket.lastSeenAt),
-					}
-					if compact.n <= 0 and compact.q <= 0 and not compact.l then
-						historyByHour[hourTs] = nil
-					else
-						historyByHour[hourTs] = compact
-					end
-				end
+local function trimHourlyHistory(hourly, cutoffTs)
+	for storageKey, historyByHour in pairs(hourly) do
+		for hourKey in pairs(historyByHour) do
+			if (tonumber(hourKey) or 0) < cutoffTs then
+				historyByHour[hourKey] = nil
 			end
 		end
 		if next(historyByHour) == nil then
-			auction.history.hourly[storageKey] = nil
+			hourly[storageKey] = nil
 		end
 	end
-	local function pruneSnapshotRoot(root)
-		for storageKey, entry in pairs(root or {}) do
-			local fields = MarketLogic.NormalizeMarketSnapshotFields(entry)
-			if not fields or not fields.seenAt or fields.seenAt < cutoffTs then
-				root[storageKey] = nil
-			else
-				root[storageKey] = self:BuildCompactAuctionSnapshotEntry(entry)
-			end
+end
+
+local function pruneSnapshotRoot(pe, root, cutoffTs)
+	for storageKey, entry in pairs(root or {}) do
+		local fields = MarketLogic.NormalizeMarketSnapshotFields(entry)
+		if not fields or not fields.seenAt or fields.seenAt < cutoffTs then
+			root[storageKey] = nil
+		else
+			root[storageKey] = pe:BuildCompactAuctionSnapshotEntry(entry)
 		end
 	end
-	pruneSnapshotRoot(auction.snapshot and auction.snapshot.commodities or nil)
-	pruneSnapshotRoot(auction.snapshot and auction.snapshot.items or nil)
+end
+
+local function hasListing(auction, storageKey)
+	local snapshot, history = auction.snapshot, auction.history
+	return snapshot.commodities[storageKey] or snapshot.items[storageKey] or history.hourly[storageKey] or history.dailyPacked[storageKey]
+end
+
+-- Index entries whose listing has no snapshot row, hourly or daily prices left.
+local function pruneItemIndex(auction)
 	for itemKey, storageKeys in pairs(auction.indexes.byItemID or {}) do
 		for storageKey in pairs(storageKeys or {}) do
-			if not (auction.snapshot.commodities[storageKey] or auction.snapshot.items[storageKey] or auction.history.hourly[storageKey]) then
+			if not hasListing(auction, storageKey) then
 				storageKeys[storageKey] = nil
 			end
 		end
@@ -287,6 +245,36 @@ function Tradewright:TrimAuctionHistory()
 			auction.indexes.byItemID[itemKey] = nil
 		end
 	end
+end
+
+--- Days of hourly prices kept (Settings › Auction house).
+function Tradewright:GetHourlyRetentionDays()
+	local settings = self.db and self.db.settings and self.db.settings.auction or nil
+	return math.max(1, tonumber(settings and settings.historyRetentionDays) or self.HOURLY_RETENTION_DEFAULT_DAYS)
+end
+
+--- Drops hourly prices older than the hourly retention and latest prices (snapshot rows) older than
+--- LATEST_PRICE_RETENTION_DAYS. An hour the daily rollup has not folded into its day yet (from
+--- `history.dailyThrough` on) is kept, so no day is lost.
+function Tradewright:TrimAuctionHistory()
+	local state = self:GetState()
+	if state.auctionHistoryTrimmedAt and Tradewright:Now() - state.auctionHistoryTrimmedAt < TRIM_INTERVAL_SEC then
+		return
+	end
+	state.auctionHistoryTrimmedAt = Tradewright:Now()
+	local auction = self:InitAuctionDB()
+	local hourlyCutoff = Tradewright:Now() - self:GetHourlyRetentionDays() * DAY
+	trimHourlyHistory(auction.history.hourly, math.min(hourlyCutoff, tonumber(auction.history.dailyThrough) or 0))
+	local latestCutoff = Tradewright:Now() - self.LATEST_PRICE_RETENTION_DAYS * DAY
+	pruneSnapshotRoot(self, auction.snapshot.commodities, latestCutoff)
+	pruneSnapshotRoot(self, auction.snapshot.items, latestCutoff)
+	pruneItemIndex(auction)
+end
+
+--- Trims at once, after the player shortened how long hourly prices are kept.
+function Tradewright:TrimAuctionHistoryNow()
+	self:GetState().auctionHistoryTrimmedAt = nil
+	self:TrimAuctionHistory()
 end
 
 --- Per-hour aggregated AH sample quantity (`weightedQty` in history buckets) for graph overlays.
@@ -309,8 +297,8 @@ function Tradewright:GetAuctionHistoryQuantitySeriesForItem(itemID, rangeKey)
 			for hourKey, bucket in pairs(hist) do
 				local at = tonumber(hourKey)
 				if at and at > 0 and (not cutoff or at >= cutoff) and type(bucket) == "table" then
-					local weightedQty = auctionHistoryBucketWeightedQty(bucket)
-					local sampleCount = auctionHistoryBucketCount(bucket)
+					local weightedQty = hourQuantity(bucket)
+					local sampleCount = hourScans(bucket)
 					if weightedQty > 0 or sampleCount > 0 then
 						local hourTotals = merge[at] or { weightedQty = 0, obsCount = 0 }
 						hourTotals.weightedQty = hourTotals.weightedQty + weightedQty
@@ -357,15 +345,6 @@ function Tradewright:RecordAuctionTransaction(event)
 	while #auction.transactions.events > AUCTION_TX_MAX_EVENTS do
 		table.remove(auction.transactions.events, 1)
 	end
-	local charIdx = auction.indexes.byCharacterAuction
-	charIdx[entry.characterKey] = charIdx[entry.characterKey] or {}
-	table.insert(charIdx[entry.characterKey], {
-		ts = entry.ts,
-		itemID = entry.itemID,
-		kind = entry.kind,
-		quantity = entry.quantity,
-		unitCopper = entry.unitCopper,
-	})
 	return true
 end
 

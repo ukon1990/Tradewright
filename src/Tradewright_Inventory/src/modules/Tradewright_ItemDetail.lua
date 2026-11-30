@@ -21,7 +21,7 @@ function Tradewright:GetItemRecipeRelationships(itemID, selectedCharacters)
 			local meta = characterData.meta or {}
 			local characterLabel = (meta.name and meta.realm) and (tostring(meta.name) .. " - " .. tostring(meta.realm)) or characterKey
 			for _, professionData in pairs(characterData.professions or {}) do
-				for recipeID, recipeData in pairs(professionData.recipes or {}) do
+				for recipeID, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 					local info = self:RecipeDataInfo(recipeData) or {}
 					local outputs = recipeData.outputs or {}
 					local primaryItemID = self:RecipeOutputsPrimaryItemId(outputs)

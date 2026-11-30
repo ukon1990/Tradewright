@@ -10,6 +10,7 @@
 ## SavedVariables: TradewrightProfessionsDB
 
 Bootstrap.lua
+src\util\Tradewright_RecipeFormatLogic.lua
 src\modules\Tradewright_SpecCatalog.lua
 src\data\spec_catalog\midnight\Tradewright_SpecCatalog_Midnight_Alchemy.lua
 src\data\spec_catalog\midnight\Tradewright_SpecCatalog_Midnight_Blacksmithing.lua

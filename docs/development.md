@@ -69,9 +69,10 @@ To release a version:
 
 1. Add its entry (`## 1.0.1`) at the top of `CHANGELOG.md`. That entry becomes the release notes.
 2. `npm run release -- 1.0.1` sets the version, runs `npm test`, commits the version files with the changelog and creates the tag `v1.0.1`. Other uncommitted work is left alone. Without a version it releases the one `package.json` already has. Nothing is pushed.
-3. Smoke test in game on Forever and on retail: loads without errors, full scan, profession scan, Crafts tab, one post and one cancel. Repeat the Crafts tab and a mailbox visit with the client set to another language.
-4. `git push origin HEAD v1.0.1`. The Release workflow tests, packages and attaches the zip to a GitHub release.
-5. Upload the zip on CurseForge, or let the workflow do it (below).
+3. Run `npm run storage:report -- --migrate "<WoW folder>/WTF/Account/<account>/SavedVariables"` on a retail and a Forever account with real data (see [Saved data](#saved-data)): every file must load and nothing may differ.
+4. Smoke test in game on Forever and on retail: loads without errors, full scan, profession scan, Crafts tab, one post and one cancel. Repeat the Crafts tab and a mailbox visit with the client set to another language.
+5. `git push origin HEAD v1.0.1`. The Release workflow tests, packages and attaches the zip to a GitHub release.
+6. Upload the zip on CurseForge, or let the workflow do it (below).
 
 If the smoke test fails before the push: `git tag -d v1.0.1`, fix, and run the release command again.
 
@@ -81,6 +82,33 @@ One-time CurseForge setup:
 - Credit and link CraftSim in the description: the Midnight specialization data is derived from it (see `src/Tradewright_Professions/THIRD-PARTY-NOTICES.md`).
 - Add `## X-Curse-Project-ID: <id>` to the four `Tradewright*.toc` files of the core addon, so the CurseForge app recognises an installed copy.
 - For automatic uploads, set the repository secrets `CF_API_KEY` and `CF_PROJECT_ID`. Until then the workflow skips the upload. The file is marked for the live retail and Forever patch from `package.json` (`scripts/curseforge-versions.mjs`). The repository variable `CF_GAME_VERSION_IDS` (comma-separated ids) replaces the lookup.
+
+## Saved data
+
+A SavedVariables file is Lua code, and the game compiles each one as a single chunk. A chunk holds at most 262 143 different constants (every different string and number, the global's name included). Past that the game refuses the whole file with "constant table overflow" and the addon starts empty. The same value used many times costs one constant, a number and a string with the same digits cost two, and a string costs one however long it is. That is why prices are whole copper, daily prices are one packed string per item (`Tradewright_DailyPackLogic.lua`), and the item index is rebuilt at load instead of saved.
+
+### Format versions
+
+Each saved global (`TradewrightDB`, `TradewrightSourcesDB`, `TradewrightAuctionDB`, `TradewrightProfessionsDB`, `TradewrightInventoryDB`) has a `formatVersion` and a list of steps in `SavedFormatLogic.STEPS[name]`, filled by the Logic file that owns the shape (`SavedFormatLogic`, `AuctionFormatLogic`, `InventoryFormatLogic`, `RecipeFormatLogic`). When an addon loads, `Tradewright_SavedFormat.lua` runs every step after the saved version, in order, before anything reads the data. A file without a version is version 0 and goes through all of them; a new file is marked as the newest version.
+
+To change a saved shape:
+
+1. Add a step at the end of the file's list. Never change, remove or reorder a released step: a player who skipped versions goes through every step in between.
+2. Keep the step pure (no WoW API) and safe to run twice. Readers then read only the new shape.
+3. Add a test that runs the step on a saved table from before it (see `tests/test_saved_format.lua`).
+4. If the step changes what a view shows, add the comparison to `scripts/storage-report/migrate.lua`.
+
+### Storage report
+
+```bash
+npm run storage:report -- "<SavedVariables folder>"
+npm run storage:report -- --migrate "<SavedVariables folder>"
+npm run storage:report -- --project 365 "<SavedVariables folder>"
+```
+
+The report reads the folder (never writes it) and prints, per file, its size, how many constants it holds against the limit, the format version of each global, the sections that cost the most and whether `luac5.1` compiles it (it fails exactly where the game does). `--migrate` runs the steps on a copy, compares prices, usual prices, price steps, recipes and inventory history before and after, writes the copy to a temporary folder (or `--out <folder>`) and compiles it. The report reads numbers the way the Windows client does (`tonumber` with a base stops at 2^32 − 1 there), so the check fails where the game would. `--project <days>` adds generated scan days to the auction file with the addon's own store, rollup and trim code, and reports how full it gets; how often a scan brings a new price is measured from the file itself.
+
+In game, `/tw storage` prints how full each file is, and the auction module trims the oldest prices when its file passes 80 % (`Tradewright_AuctionStorageGuard.lua`).
 
 ## Coming from AuctionHelper
 

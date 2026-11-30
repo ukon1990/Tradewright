@@ -20,6 +20,7 @@ local pe = { db = { characters = { Tester = { professions = { ["165"] = { recipe
 	[tostring(SPELL_ID)] = { recipeSpellID = 9999, outputs = { itemID = OTHER_ITEM } },
 } } } } } } }
 function pe:GetRecipeSpellID(recipeData) return recipeData.recipeSpellID end
+function pe:GetProfessionRecipes(professionData) return professionData.recipes end
 function pe:GetRankMarkup() return "" end
 local chunk, err = loadfile(root .. "/../Tradewright_UI/src/ui/Tradewright_ProfessionQueueView.lua")
 assert(chunk, err)

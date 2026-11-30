@@ -105,7 +105,6 @@ check("Compact row floors the listing count", pe:BuildCompactAuctionSnapshotEntr
 -- A saved auction table from an older build, with a long and a compact snapshot row.
 pe.db = {
 	auction = {
-		storageKeyVersion = 2,
 		snapshot = {
 			items = {
 				["3:1084:2589"] = { p = 150, q = 10, n = 3, t = NOW - 60, s = "classic_full" },
@@ -117,7 +116,7 @@ pe.db = {
 		},
 		history = {
 			hourly = {
-				["3:1084:2589"] = { [HOUR] = { n = 1, q = 10, w = 1500, l = 150, m = 150, x = 150, t = NOW - 60 } },
+				["3:1084:2589"] = { [HOUR] = { n = 1, q = 10, a = 150, l = 150, m = 150, x = 150, t = NOW - 60 } },
 			},
 		},
 		indexes = {
@@ -158,7 +157,8 @@ pe:RecordAuctionObservation({ itemID = 2589, itemKey = plainKey, marketLow = 170
 local saved = pe.db.auction.snapshot.items["3:1084:2589"]
 check("Observation replaces the saved row with a compact one", saved.p == 170 and saved.q == 5 and saved.t == NOW and saved.marketLow == nil)
 local bucket = pe.db.auction.history.hourly["3:1084:2589"][HOUR]
-check("Observation adds to the saved hourly bucket", bucket.n == 2 and bucket.q == 15 and bucket.w == 1500 + 170 * 5
+-- Average weighted by quantity, whole copper: (150 × 10 + 170 × 5) / 15 = 156.7.
+check("Observation adds to the saved hourly bucket", bucket.n == 2 and bucket.q == 15 and bucket.a == 157 and bucket.w == nil
 	and bucket.l == 170 and bucket.m == 150 and bucket.x == 170 and bucket.t == NOW)
 check("Observation keeps one index entry per storage key", pe.db.auction.indexes.byItemID["2589"]["3:1084:2589"] == true)
 local keys = 0

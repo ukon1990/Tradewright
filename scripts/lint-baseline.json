@@ -75,7 +75,7 @@
      125
     ],
     "ccn": [
-     32
+     31
     ]
    },
    "Tradewright:BuildMaxQualityRequiredReagentInfo": {
@@ -122,7 +122,7 @@
   "src/Tradewright/src/core/Tradewright_ExportBuild.lua": {
    "Tradewright:BuildCompactAuctionHistoryExport": {
     "ccn": [
-     22
+     20
     ]
    },
    "Tradewright:BuildCompactAuctionSnapshotExport": {
@@ -159,7 +159,7 @@
   "src/Tradewright/src/core/Tradewright_ProfessionScan.lua": {
    "Tradewright:CollectClassicRecipeReagentSlots": {
     "lines": [
-     96
+     93
     ],
     "ccn": [
      36
@@ -188,7 +188,7 @@
    },
    "pushSlot": {
     "ccn": [
-     17
+     14
     ]
    }
   },
@@ -343,11 +343,6 @@
      14
     ]
    },
-   "MarketLogic.BuildMarketHistorySeries": {
-    "ccn": [
-     16
-    ]
-   },
    "MarketLogic.ClassifyMarketItem": {
     "ccn": [
      23
@@ -360,17 +355,12 @@
    },
    "MarketLogic.SummarizeHourlyHistory": {
     "ccn": [
-     29
+     24
     ]
    },
    "compareMarketRows": {
     "ccn": [
      13
-    ]
-   },
-   "historyBucketAvg": {
-    "ccn": [
-     11
     ]
    }
   },
@@ -776,25 +766,12 @@
    },
    "Tradewright:InitAuctionDB": {
     "ccn": [
-     31
+     25
     ]
    },
    "Tradewright:RecordAuctionObservation": {
     "ccn": [
      12
-    ]
-   },
-   "Tradewright:TrimAuctionHistory": {
-    "lines": [
-     63
-    ],
-    "ccn": [
-     34
-    ]
-   },
-   "Tradewright:UpdateAuctionHistoryFromObservation": {
-    "ccn": [
-     16
     ]
    }
   },
@@ -868,7 +845,7 @@
      44
     ],
     "ccn": [
-     14
+     13
     ]
    },
    "Tradewright:GetItemCountByLocation": {
@@ -922,7 +899,7 @@
      53
     ],
     "ccn": [
-     16
+     15
     ]
    },
    "Tradewright:BuildMergedItemRoleMapForSelection": {
@@ -935,19 +912,19 @@
      48
     ],
     "ccn": [
-     23
+     22
     ]
    }
   },
   "src/Tradewright_Inventory/src/modules/Tradewright_ItemAnalytics.lua": {
    "Tradewright:BuildOutputItemQualityRankIndex": {
     "ccn": [
-     20
+     19
     ]
    },
    "Tradewright:GetItemCraftQualityRank": {
     "ccn": [
-     16
+     15
     ]
    },
    "Tradewright:GetItemDisplayProfessionQualityRank": {
@@ -977,7 +954,7 @@
      61
     ],
     "ccn": [
-     27
+     26
     ]
    }
   },
@@ -1080,7 +1057,7 @@
      58
     ],
     "ccn": [
-     30
+     29
     ]
    }
   },
@@ -1313,7 +1290,7 @@
    },
    "Tradewright:GetLiveOrScannedRecipeDataForOpenProfession": {
     "ccn": [
-     19
+     16
     ]
    },
    "Tradewright:GetOpenProfessionRecipeID": {
@@ -1377,11 +1354,6 @@
   },
   "src/Tradewright_Professions/src/modules/Tradewright_SpecCatalog.lua": {
    "Tradewright:AddSpecStatTotals": {
-    "ccn": [
-     12
-    ]
-   },
-   "Tradewright:AttachSpecCatalogMetadata": {
     "ccn": [
      12
     ]

@@ -26,27 +26,27 @@ function Tradewright:IsItemAuctionScanStale(itemID, freshnessWindowSeconds, nowT
 	return (curTs - lastScanAt) >= window
 end
 
+-- Scan times are kept per item on this realm, under its listing key: the file holds that text
+-- anyway, while the item ID as text would cost it one more constant per item.
 function Tradewright:GetItemLastAuctionScanAt(itemID)
-	itemID = normalizeItemID(itemID)
-	if not itemID then
+	local listing = self:BuildAuctionStorageKey(itemID, "item")
+	if not listing then
 		return nil
 	end
 	local auction = self:InitAuctionDB()
-	return tonumber(auction.itemLastScanAt and auction.itemLastScanAt[tostring(itemID)])
+	return tonumber(auction.itemLastScanAt and auction.itemLastScanAt[listing])
 end
 
 function Tradewright:TouchItemAuctionScanTimestamp(itemID, ts)
-	itemID = normalizeItemID(itemID)
-	if not itemID then
+	local listing = self:BuildAuctionStorageKey(itemID, "item")
+	if not listing then
 		return
 	end
 	ts = tonumber(ts) or Tradewright:Now()
 	local auction = self:InitAuctionDB()
 	auction.itemLastScanAt = auction.itemLastScanAt or {}
-	local k = tostring(itemID)
-	local prev = tonumber(auction.itemLastScanAt[k]) or 0
-	if ts >= prev then
-		auction.itemLastScanAt[k] = ts
+	if ts >= (tonumber(auction.itemLastScanAt[listing]) or 0) then
+		auction.itemLastScanAt[listing] = ts
 	end
 end
 

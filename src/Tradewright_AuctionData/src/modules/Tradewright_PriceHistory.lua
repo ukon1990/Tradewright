@@ -1,7 +1,9 @@
 local _, Tradewright = ...
 
 -- Daily price history and the usual price built from it.
--- `auction.history.daily[storageKey][dayTs] = { p, lo, hi, q, n, s, g, c }`; `auction.history.dailyThrough`
+-- `auction.history.dailyPacked[storageKey]` holds an item's days as one string (DailyPackLogic):
+-- one point a day for the last DAILY_POINT_DAYS days, one a week before that. Usual prices, sales a
+-- day and the weekday pattern look back at most 30 days, so they only ever read days. `auction.history.dailyThrough`
 -- is the start of the first day that has not been rolled up yet. Everything that reads an item's days
 -- goes through GetDailyPriceHistory, which adds the days still only in hourly history, so the chart,
 -- the usual price, sales a day and days of prices always count the same days.
@@ -9,42 +11,37 @@ local _, Tradewright = ...
 local DAY = 24 * 3600
 local MIN_USUAL_DAYS = 5
 
--- Copy each day's fields into `byDay`, keeping fields other rollups already wrote.
-local function mergeDays(byDay, days)
-	for dayTs, entry in pairs(days) do
-		local day = byDay[dayTs] or {}
-		for field, value in pairs(entry) do
-			day[field] = value
-		end
-		byDay[dayTs] = day
-	end
-end
-
 local function rollupFinishedDays(history, MS, from, today)
+	local DP = Tradewright.DailyPackLogic
 	for storageKey, hourly in pairs(history.hourly or {}) do
-		local byDay = history.daily[storageKey] or {}
-		mergeDays(byDay, MS.DaysFromHours(hourly, from, today))
-		if next(byDay) ~= nil then
-			history.daily[storageKey] = byDay
+		local days = MS.DaysFromHours(hourly, from, today)
+		if next(days) ~= nil then
+			history.dailyPacked[storageKey] = DP.AddDays(history.dailyPacked[storageKey], days)
 		end
 	end
 end
 
-local function trimDailyHistory(daily, cutoff)
-	for storageKey, byDay in pairs(daily) do
-		for dayKey in pairs(byDay) do
-			if (tonumber(dayKey) or 0) < cutoff then
-				byDay[dayKey] = nil
-			end
-		end
-		if next(byDay) == nil then
-			daily[storageKey] = nil
-		end
+-- Days past the retention go; days older than DAILY_POINT_DAYS become weeks.
+local function trimAndFoldDays(dailyPacked, cutoff, foldBefore)
+	local DP = Tradewright.DailyPackLogic
+	for storageKey, text in pairs(dailyPacked) do
+		dailyPacked[storageKey] = DP.FoldWeeks(DP.DropBefore(text, cutoff), foldBefore)
 	end
 end
 
---- Fold every finished day of hourly history into daily history, then drop days past their retention.
---- Runs at login; a day is rolled up at the first login after it ended.
+--- Days of daily prices kept (Settings › Auction house).
+function Tradewright:GetDailyRetentionDays()
+	local days = tonumber(self:GetSetting("auction.dailyRetentionDays", self.DAILY_RETENTION_DEFAULT_DAYS))
+	return math.max(self.DAILY_POINT_DAYS, days or self.DAILY_RETENTION_DEFAULT_DAYS)
+end
+
+--- Forget decoded days, after the packed strings changed.
+function Tradewright:ClearDailyPriceCache()
+	self:GetState().dailyPriceCache = nil
+end
+
+--- Fold every finished day of hourly history into daily history, then drop days past their retention
+--- and fold old days into weeks. Runs at login; a day is rolled up at the first login after it ended.
 function Tradewright:RollupDailyAuctionHistory()
 	local auction = self:InitAuctionDB()
 	local MS = self.MarketSignals
@@ -52,16 +49,18 @@ function Tradewright:RollupDailyAuctionHistory()
 		return
 	end
 	local history = auction.history
-	history.daily = history.daily or {}
 	local today = MS.DayStart(Tradewright:Now())
 	local from = tonumber(history.dailyThrough) or 0
 	if from < today then
 		rollupFinishedDays(history, MS, from, today)
 		history.dailyThrough = today
 	end
-	local keepDays = math.max(7, tonumber(self:GetSetting("auction.dailyRetentionDays", 180)) or 180)
-	trimDailyHistory(history.daily, today - keepDays * DAY)
+	trimAndFoldDays(history.dailyPacked, today - self:GetDailyRetentionDays() * DAY, today - self.DAILY_POINT_DAYS * DAY)
+	self:ClearDailyPriceCache()
 	self:TrimPriceSteps()
+	if self.GuardAuctionStorage then
+		self:GuardAuctionStorage()
+	end
 end
 
 --- On how many different days the player has scanned prices, counted up to `limit`: the finished
@@ -77,7 +76,7 @@ function Tradewright:GetScanDayCount(limit)
 	local lastFullScanAt = self:GetLastFullAuctionScanAt()
 	local cacheKey = string.format("%s:%s:%s", tostring(auction.history.dailyThrough), tostring(lastFullScanAt), tostring(limit))
 	if state.scanDayCountKey ~= cacheKey then
-		local days = self.MarketSignals.CountHistoryDays(auction.history.daily, limit)
+		local days = self.MarketSignals.CountHistoryDays(auction.history.dailyPacked, limit)
 		if lastFullScanAt and lastFullScanAt >= self.MarketSignals.DayStart(Tradewright:Now()) then
 			days = days + 1
 		end
@@ -86,21 +85,43 @@ function Tradewright:GetScanDayCount(limit)
 	return state.scanDayCount
 end
 
+-- An item's saved days from `fromTs` on (all with nil), decoded once until the strings change.
+-- A cached decode from an earlier day serves any later `fromTs`: readers skip days before theirs.
+local function savedDays(pe, history, storageKey, fromTs)
+	local state = pe:GetState()
+	state.dailyPriceCache = state.dailyPriceCache or {}
+	local cached = state.dailyPriceCache[storageKey]
+	fromTs = fromTs or 0
+	if not cached or cached.from > fromTs then
+		local text = history.dailyPacked and history.dailyPacked[storageKey]
+		cached = { from = fromTs, days = pe.DailyPackLogic.Unpack(text, fromTs > 0 and fromTs or nil) }
+		state.dailyPriceCache[storageKey] = cached
+	end
+	return cached.days
+end
+
 --- Every day of one stored listing's prices, today included, keyed by day start (see
---- MarketSignals.ItemDays). The one source of an item's daily prices; nil without auction data.
-function Tradewright:GetDailyPriceHistory(storageKey)
+--- MarketSignals.ItemDays); weeks older than DAILY_POINT_DAYS carry `d`, the days they hold. With
+--- `fromTs`, days before it may be left out. The one source of an item's daily prices; nil without
+--- auction data.
+function Tradewright:GetDailyPriceHistory(storageKey, fromTs)
 	local auction = self:InitAuctionDB()
 	if not auction then
 		return nil
 	end
 	local history = auction.history
-	return self.MarketSignals.ItemDays(history.daily and history.daily[storageKey], history.hourly and history.hourly[storageKey],
+	return self.MarketSignals.ItemDays(savedDays(self, history, storageKey, fromTs), history.hourly and history.hourly[storageKey],
 		history.dailyThrough, Tradewright:Now())
+end
+
+-- Start of the first day a window of `window` days reads.
+local function windowStart(window)
+	return Tradewright.MarketSignals.DayStart(Tradewright:Now()) - window * DAY
 end
 
 -- The usual price from the item's days, or false when an item has fewer than 5 days.
 local function computeUsualPrice(pe, storageKey, window)
-	local usual = pe.MarketSignals.UsualPrice(pe:GetDailyPriceHistory(storageKey), Tradewright:Now(), window)
+	local usual = pe.MarketSignals.UsualPrice(pe:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window)
 	if usual and usual.days >= MIN_USUAL_DAYS then
 		return usual
 	end
@@ -129,7 +150,7 @@ end
 local function computeSellsPerDay(pe, storageKey, window)
 	local itemID = tonumber(pe.ForeverLogic.ParseItemIDFromStorageKey(storageKey))
 	local own = ownSalesPerDay(pe, itemID, window)
-	return pe.MarketSignals.SellsPerDay(pe:GetDailyPriceHistory(storageKey), Tradewright:Now(), window, own) or false
+	return pe.MarketSignals.SellsPerDay(pe:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window, own) or false
 end
 
 -- One cached value per stored listing and kind, dropped at the next scan observation or window change.
@@ -167,7 +188,7 @@ end
 --- For early estimates only; everything else uses `GetUsualPrice`.
 function Tradewright:GetEarlyUsualPrice(storageKey)
 	local window = tonumber(self:GetSetting("auction.usualPriceDays", 14)) or 14
-	return self.MarketSignals.UsualPrice(self:GetDailyPriceHistory(storageKey), Tradewright:Now(), window)
+	return self.MarketSignals.UsualPrice(self:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window)
 end
 
 --- Estimated units sold per day of one stored listing: `{ perDay, confidence, pairs }`, or nil when the
@@ -176,12 +197,12 @@ function Tradewright:GetSellsPerDay(storageKey)
 	return cachedSignal(self, "sells", storageKey, computeSellsPerDay)
 end
 
--- Days with a price in one stored listing's history.
+-- Days with a price in one stored listing's history; a week counts the days it holds.
 local function pricedDayCount(pe, storageKey)
 	local days = 0
 	for _, day in pairs(pe:GetDailyPriceHistory(storageKey) or {}) do
 		if (tonumber(day.p) or 0) > 0 then
-			days = days + 1
+			days = days + (tonumber(day.d) or 1)
 		end
 	end
 	return days
@@ -217,11 +238,11 @@ function Tradewright:GetItemPriceSignals(itemID)
 	return self:GetUsualPrice(storageKey), self:GetSellsPerDay(storageKey)
 end
 
--- The hourly history of the item's listing with the most hours (items can have several variants).
+-- The item's listing with the most hours of history (items can have several variants), and its hours.
 local function busiestHourlyHistory(pe, itemID)
 	local auction = pe:InitAuctionDB()
 	local keys = auction and auction.indexes.byItemID[tostring(itemID)]
-	local best, bestHours = nil, 0
+	local best, bestKey, bestHours = nil, nil, 0
 	for storageKey in pairs(keys or {}) do
 		local byHour = auction.history.hourly[storageKey]
 		local hours = 0
@@ -229,32 +250,50 @@ local function busiestHourlyHistory(pe, itemID)
 			hours = hours + 1
 		end
 		if hours > bestHours then
-			best, bestHours = byHour, hours
+			best, bestKey, bestHours = byHour, storageKey, hours
 		end
 	end
-	return best
+	return best, bestKey
 end
 
 -- One hour of auction history as a series point; the average is weighted by quantity.
 local function hourPoint(at, bucket)
-	local weightedQty = tonumber(bucket.q) or 0
 	return {
 		at = at, last = tonumber(bucket.l), min = tonumber(bucket.m), max = tonumber(bucket.x),
-		avg = weightedQty > 0 and (tonumber(bucket.w) or 0) / weightedQty or tonumber(bucket.l),
-		count = tonumber(bucket.n) or 0,
+		avg = Tradewright.MarketLogic.HourAverage(bucket), count = tonumber(bucket.n) or 0,
 	}
 end
 
---- An item's auction price per scanned hour from `cutoff` on (nil: all kept hours), oldest first:
---- `{ { at, last, avg, min, max, count } }` in copper per item. The Inventory item history reads
---- its market prices from here, so scans keep them only once.
+-- Days before `beforeTs` as series points: hourly prices are kept a short while, and the days
+-- before them live on as daily prices.
+local function addDayPoints(pe, points, storageKey, cutoff, beforeTs)
+	for at, day in pairs(pe:GetDailyPriceHistory(storageKey, cutoff) or {}) do
+		local price = tonumber(day.p)
+		if price and at < beforeTs and at >= (cutoff or 0) then
+			points[#points + 1] = { at = at, last = price, avg = price, min = tonumber(day.lo) or price,
+				max = tonumber(day.hi) or price, count = tonumber(day.n) or 0 }
+		end
+	end
+end
+
+--- An item's auction price per scanned hour from `cutoff` on (nil: everything kept), oldest first:
+--- `{ { at, last, avg, min, max, count } }` in copper per item, with one point a day (or week) for the
+--- days before the oldest kept hour. The Inventory item history reads its market prices from here,
+--- so scans keep them only once.
 function Tradewright:GetAuctionPriceSeries(itemID, cutoff)
 	local points = {}
-	for key, bucket in pairs(busiestHourlyHistory(self, itemID) or {}) do
+	local byHour, storageKey = busiestHourlyHistory(self, itemID)
+	local oldestHour = math.huge
+	for key, bucket in pairs(byHour or {}) do
 		local at = tonumber(key)
 		if at and at >= (cutoff or 0) then
 			points[#points + 1] = hourPoint(at, bucket)
 		end
+		oldestHour = math.min(oldestHour, at or math.huge)
+	end
+	local dailyKey = storageKey or bestStorageKey(self, itemID)
+	if dailyKey then
+		addDayPoints(self, points, dailyKey, cutoff, self.MarketSignals.DayStart(oldestHour))
 	end
 	table.sort(points, function(left, right)
 		return left.at < right.at

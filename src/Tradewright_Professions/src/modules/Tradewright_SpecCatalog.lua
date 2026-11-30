@@ -386,31 +386,32 @@ local function specConfigIDForTier(professionData, tierSkillLineID)
 	return nil
 end
 
-local function attachRecipeSpecBreakdown(self, professionData, recipeKey, recipeData, baseSkillLineID)
+--- What the character's specialisation adds to one saved recipe of `professionData`: the stats of
+--- every node the shipped catalog maps to the recipe, at the ranks saved once for the profession
+--- (`specNodeRanksByTier`, see AttachSpecCatalogMetadata). Worked out when asked, so a new scan of the
+--- specialisation changes it for every recipe of the profession. nil when no catalog knows the recipe.
+function Tradewright:GetRecipeSpecBreakdown(professionData, recipeKey, recipeData)
 	local recipeSpellID = self:GetRecipeSpellID(recipeData) or tonumber(recipeKey)
-	local expansionID, recipeProfession, catalog, tierSkillLineID = self:ResolveSpecCatalogForRecipe(recipeSpellID, baseSkillLineID)
-	if not catalog or not recipeSpellID then
-		return
+	local expansionID, recipeProfession, catalog, tierSkillLineID =
+		self:ResolveSpecCatalogForRecipe(recipeSpellID, professionData.skillLineID)
+	if not catalog then
+		return nil
 	end
-	local nodeRanks = professionData.specNodeRanksByTier[tostring(tierSkillLineID)] or {}
+	local nodeRanks = (professionData.specNodeRanksByTier or {})[tostring(tierSkillLineID)] or {}
 	local configID = specConfigIDForTier(professionData, tierSkillLineID)
 	local breakdown = self:ComputeSpecBreakdownForRecipe(recipeSpellID, catalog, nodeRanks, configID)
 	if not breakdown then
-		return
+		return nil
 	end
 	breakdown.recipeID = self:GetRecipeExportID(recipeData) or tonumber(recipeKey)
 	breakdown.recipeSpellID = recipeSpellID
 	breakdown.expansionID = expansionID
 	breakdown.profession = recipeProfession
 	breakdown.tierSkillLineID = tierSkillLineID
-	recipeData.specBreakdown = breakdown
-	if type(recipeData.crafting) == "table" then
-		local skill = breakdown.totals and breakdown.totals.skill or 0
-		recipeData.crafting.specSkillFromCatalog = skill
-		recipeData.crafting.bonusSkillFromCatalog = skill
-	end
+	return breakdown
 end
 
+--- Saves the profession's specialisation ranks per tier and which bundled catalogs apply to it.
 function Tradewright:AttachSpecCatalogMetadata(professionData, baseSkillLineID)
 	if type(professionData) ~= "table" then
 		return professionData
@@ -431,14 +432,6 @@ function Tradewright:AttachSpecCatalogMetadata(professionData, baseSkillLineID)
 		version = self.SPEC_CATALOG_VERSION,
 		byTier = catalogsUsed,
 	}
-
-	local captureBreakdown = self:GetSetting("capture.specBreakdownPerRecipe", true) ~= false
-	if not captureBreakdown or type(professionData.recipes) ~= "table" then
-		return professionData
-	end
-	for recipeKey, recipeData in pairs(professionData.recipes) do
-		attachRecipeSpecBreakdown(self, professionData, recipeKey, recipeData, baseSkillLineID)
-	end
 	return professionData
 end
 

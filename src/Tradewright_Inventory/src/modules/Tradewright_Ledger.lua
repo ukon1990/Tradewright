@@ -154,11 +154,13 @@ local function lookupItemID(name)
 end
 
 --- Remembers the name of an item the addon has shown, so a sale of it (whose mail names the item
---- but carries no id) still finds its icon after the item has left the client's cache.
+--- but carries no id) still finds its icon after the item has left the client's cache. Only items a
+--- character owns can be sold, so only their names are kept; the addon shows far more items.
 function Tradewright:LearnItemName(itemID, name)
 	local map = itemIDsByName()
 	itemID = tonumber(itemID)
-	if map and itemID and type(name) == "string" and name ~= "" then
+	if map and itemID and type(name) == "string" and name ~= "" and map[name] ~= itemID
+		and self.InventoryFormatLogic.IsOwned(self:GetItemHoldings(), self.inventoryDb and self.inventoryDb.warbandBank, itemID) then
 		map[name] = itemID
 	end
 end

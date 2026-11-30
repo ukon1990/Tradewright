@@ -1,6 +1,6 @@
 -- Run with: lua5.1 tests/test_spec_catalog.lua (from Tradewright root)
 -- Spec catalog metadata on a stored profession: node ranks per tier, which catalogs apply,
--- and the per-recipe spec skill breakdown.
+-- and the per-recipe spec skill breakdown, worked out from the profession's ranks when asked.
 local root = arg and arg[0] and arg[0]:match("^(.*)[/\\]tests[/\\]") or "."
 local addons = root .. "/.."
 
@@ -98,6 +98,7 @@ end
 
 local function professionData()
 	return {
+		skillLineID = 164,
 		primarySpecializationSkillLineID = 2907,
 		specializationTrees = { ["2907"] = tree(2907, 11, 9), ["2918"] = tree(2918, 3, 8) },
 		recipes = {
@@ -125,48 +126,55 @@ do
 	check("Catalog: ranked tier of another profession resolved", byTier["2918"] and byTier["2918"].expansionID == 11
 		and byTier["2918"].tierSkillLineID == 2918 and byTier["2918"].available == true)
 
-	local b500 = data.recipes["500"].specBreakdown
+	local function breakdown(key)
+		return pe:GetRecipeSpecBreakdown(data, key, data.recipes[key])
+	end
+	local b500 = breakdown("500")
 	check("Breakdown: base node rank plus unlocked perk", b500 and b500.totals.skill == 15, b500 and b500.totals.skill)
 	check("Breakdown: locked perk adds nothing", b500.totals.multicraft == 0)
 	check("Breakdown: identifiers", b500.recipeID == 5000 and b500.recipeSpellID == 500 and b500.expansionID == 11
 		and b500.profession == BLACKSMITHING and b500.tierSkillLineID == 2907 and b500.catalogMatched == true)
-	check("Breakdown: crafting skill copied", data.recipes["500"].crafting.specSkillFromCatalog == 15
-		and data.recipes["500"].crafting.bonusSkillFromCatalog == 15)
+	check("Breakdown: nothing copied into the saved recipe", data.recipes["500"].specBreakdown == nil
+		and next(data.recipes["500"].crafting) == nil)
 	check("Breakdown: config from the tier tree", pe.configIDs[500] == 9)
 
-	local b600 = data.recipes["600"].specBreakdown
+	local b600 = breakdown("600")
 	check("Breakdown: older tier, no ranks, perk at rank 0", b600 and b600.totals.skill == 3 and b600.tierSkillLineID == 2872)
 	check("Breakdown: recipe id falls back to the key", b600.recipeID == 600)
 	check("Breakdown: no tree for tier means no config", pe.configIDs[600] == false)
-	check("Breakdown: recipe without catalog untouched", data.recipes["700"].specBreakdown == nil
-		and data.recipes["700"].crafting.specSkillFromCatalog == nil)
-	check("Breakdown: other profession recipe not matched", data.recipes["900"].specBreakdown == nil)
+	check("Breakdown: none for a recipe no catalog knows", breakdown("700") == nil)
+	check("Breakdown: other profession recipe not matched", breakdown("900") == nil)
 end
 
 do
 	local pe = newAddon()
-	local data = { specializationTree = tree(2907, 6, 4), recipes = { ["500"] = { spellID = 500 } } }
+	local data = { skillLineID = 164, specializationTree = tree(2907, 6, 4), recipes = { ["500"] = { spellID = 500 } } }
 	pe:AttachSpecCatalogMetadata(data, 164)
+	local b500 = pe:GetRecipeSpecBreakdown(data, "500", data.recipes["500"])
 	check("Single tree: ranks from the legacy tree", data.specNodeRanksByTier["2907"]["77"] == 5)
 	check("Single tree: no primary means empty ranks", next(data.specNodeRanks) == nil)
 	check("Single tree: config from the legacy tree", pe.configIDs[500] == 4)
-	check("Single tree: rank scales base node", data.recipes["500"].specBreakdown.totals.skill == 10)
+	check("Single tree: rank scales base node", b500.totals.skill == 10)
 end
 
+-- A new scan of the specialisation changes the breakdown of every recipe of the profession.
 do
-	local pe = newAddon({ ["capture.specBreakdownPerRecipe"] = false })
+	local pe = newAddon()
 	local data = professionData()
 	pe:AttachSpecCatalogMetadata(data, 164)
-	check("Setting off: catalogs still listed", data.specCatalog.byTier["2907"] ~= nil)
-	check("Setting off: no recipe breakdowns", data.recipes["500"].specBreakdown == nil)
+	local before = pe:GetRecipeSpecBreakdown(data, "500", data.recipes["500"]).totals.skill
+	data.specializationTrees["2907"] = tree(2907, 21, 9)
+	pe:AttachSpecCatalogMetadata(data, 164)
+	local after = pe:GetRecipeSpecBreakdown(data, "500", data.recipes["500"]).totals.skill
+	check("Rescan: ten more ranks give ten more skill", before == 15 and after == 25, after)
 end
 
 do
 	local pe = newAddon()
-	local data = { recipes = { ["500"] = { spellID = 500 } } }
+	local data = { skillLineID = 999, recipes = { ["500"] = { spellID = 500 } } }
 	pe:AttachSpecCatalogMetadata(data, 999)
 	check("Unknown profession: no catalogs", data.specCatalog.available == false and next(data.specCatalog.byTier) == nil)
-	check("Unknown profession: no breakdowns", data.recipes["500"].specBreakdown == nil)
+	check("Unknown profession: no breakdowns", pe:GetRecipeSpecBreakdown(data, "500", data.recipes["500"]) == nil)
 	check("Not a table: passed through", pe:AttachSpecCatalogMetadata("x", 164) == "x")
 end
 

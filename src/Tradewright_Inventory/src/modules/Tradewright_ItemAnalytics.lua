@@ -123,7 +123,7 @@ function Tradewright:BuildOutputItemQualityRankIndex(selectedCharacters)
 	for characterKey, characterData in pairs(self.db.characters or {}) do
 		if isCharacterSelected(selectedCharacters, characterKey) then
 			for _, professionData in pairs(characterData.professions or {}) do
-				for _, recipeData in pairs(professionData.recipes or {}) do
+				for _, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 					local outputs = recipeData.outputs
 					if outputs then
 						local variants = outputs.qualityVariants
@@ -169,7 +169,7 @@ function Tradewright:GetItemCraftQualityRank(itemID, selectedCharacters, rankInd
 	for characterKey, characterData in pairs(self.db.characters or {}) do
 		if isCharacterSelected(selectedCharacters, characterKey) then
 			for _, professionData in pairs(characterData.professions or {}) do
-				for _, recipeData in pairs(professionData.recipes or {}) do
+				for _, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 					local outputs = recipeData.outputs
 					if outputs then
 						local variants = outputs.qualityVariants
@@ -325,7 +325,7 @@ local function compactBuckets(store, cutoff, compactBucket)
 end
 
 -- Drops buckets older than the retention setting, rewrites the rest with the short keys (legend at
--- the top of the file) in whole copper, and drops empty buckets.
+-- the top of the file) in whole copper, and drops empty buckets and items with nothing left to show.
 function Tradewright:CompactItemHistoryStorage()
 	local cutoff = time() - self:GetItemHistoryRetentionSeconds()
 	for itemKey, row in pairs(self.db.itemHistory or {}) do
@@ -342,7 +342,7 @@ function Tradewright:CompactItemHistoryStorage()
 				compactBuckets(row.quantity, cutoff, compactQuantityBucket)
 				row.quantity.latestByChar = row.quantity.latestByChar or {}
 			end
-			if next(row) == nil then
+			if self.InventoryFormatLogic.IsEmptyItemHistory(row) then
 				self.db.itemHistory[itemKey] = nil
 			end
 		else

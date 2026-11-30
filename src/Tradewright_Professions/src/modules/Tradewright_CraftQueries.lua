@@ -23,7 +23,7 @@ function Tradewright:BuildCraftEconomyItemIDs(opts)
 	for characterKey, characterData in pairs(self.db.characters or {}) do
 		if not scopeKey or tostring(characterKey) == scopeKey then
 			for _, professionData in pairs(characterData.professions or {}) do
-				for _, recipeData in pairs(professionData.recipes or {}) do
+				for _, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 					local info = self:RecipeDataInfo(recipeData)
 					if info and info.learned ~= false then
 						local outs = recipeData.outputs

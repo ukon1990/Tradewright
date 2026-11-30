@@ -19,8 +19,10 @@ _G.time = function() return NOW end
 
 local pe = { db = { itemHistory = {}, settings = {} } }
 pe.InitDB = function() end
-local chunk = assert(loadfile(repo .. "/Tradewright_Inventory/src/modules/Tradewright_ItemAnalytics.lua"))
-chunk("Tradewright", pe)
+for _, path in ipairs({ "/Tradewright/src/util/Tradewright_SavedFormatLogic.lua", "/Tradewright/src/util/Tradewright_InventoryFormatLogic.lua",
+	"/Tradewright_Inventory/src/modules/Tradewright_ItemAnalytics.lua" }) do
+	assert(loadfile(repo .. path))("Tradewright", pe)
+end
 
 local HOUR = NOW - NOW % 3600
 pe:RecordItemHistoryObservation(236, "crafting", 8722.111111, "replicate_full", NOW)
@@ -39,6 +41,13 @@ check("History: saved buckets are rounded when compacted", old.s == 19950 and ol
 	and old.c == 3 and old.o == "scan")
 check("History: the saved latest price is rounded too", pe.db.itemHistory["929"].crafting.latest.value == 9850)
 check("History: market prices copied from scans are dropped", pe.db.itemHistory["929"].market == nil)
+pe.db.itemHistory["930"] = { crafting = { buckets = {} }, quantity = { buckets = {}, latest = { value = 0, at = NOW },
+	latestByChar = { ["Me-Realm"] = { b = 0, k = 0, w = 0, t = 0, a = NOW } } } }
+pe.db.itemHistory["931"] = { crafting = { buckets = {} }, quantity = { buckets = {}, latest = { value = 2, at = NOW },
+	latestByChar = { ["Me-Realm"] = { b = 2, k = 0, w = 0, t = 2, a = NOW } } } }
+pe:CompactItemHistoryStorage()
+check("History: an item no longer owned, with nothing saved, is dropped", pe.db.itemHistory["930"] == nil)
+check("History: an owned item stays", pe.db.itemHistory["931"] ~= nil and pe.db.itemHistory["929"] ~= nil)
 
 -- Market prices come from the auction history
 pe.GetHistoryRangeCutoff = function() return nil end

@@ -15,14 +15,15 @@ local function median(values)
 	return Tradewright.MarketSignals.Median(values)
 end
 
--- Daily prices as `{ at, price }`, oldest first.
+-- Daily prices as `{ at, price }`, oldest first. Weeks (old days folded together, with `d`) say
+-- nothing about a weekday, so they are left out.
 local function sortedDays(dailyByDay)
 	local days = {}
 	if type(dailyByDay) ~= "table" then
 		return days
 	end
 	for dayKey, entry in pairs(dailyByDay) do
-		local at, price = tonumber(dayKey), type(entry) == "table" and tonumber(entry.p)
+		local at, price = tonumber(dayKey), type(entry) == "table" and not entry.d and tonumber(entry.p)
 		if at and price and price > 0 then
 			days[#days + 1] = { at = at, price = price }
 		end

@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertLuaCompiles } from "./check-lua.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = path.join(ROOT, "src", "Tradewright", "src", "data", "Tradewright_EnchantScrollData.lua");
@@ -82,4 +83,5 @@ if (!scrolls.size) {
   process.exit(1);
 }
 fs.writeFileSync(OUTPUT, luaSource(scrolls));
+assertLuaCompiles(OUTPUT);
 console.log(`${scrolls.size} enchants written to ${path.relative(ROOT, OUTPUT)}`);

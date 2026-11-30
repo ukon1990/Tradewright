@@ -174,6 +174,9 @@ ROUTES
 • One odd listing does not move it. The usual range is where the middle half of those days fell.
 • An item needs scans on 5 different days first. Until then deals and movers use its 7-day average.
 • A day is added the first time you log in after it ended.
+• Hourly prices are kept 7 days and daily prices 180 days; Settings changes both, up to 2 years. Days older than 90 days are kept as one price a week.
+• When saved prices come close to what the game can load, the oldest go first and chat says so.
+• Settings shows how full the saved prices are; /tw storage lists every saved file.
 
 SALES A DAY, ESTIMATED
 • The auction house shows what is listed, never what was sold.

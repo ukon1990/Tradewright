@@ -123,8 +123,6 @@ Normalized export row (from `scripts/export_tradewright_professions.py`):
 | `supportsQualities`          | Multi-quality craft                                                                               |
 | `reagents[]`                 | `{ slotIndex, slotLabel, quantityRequired, itemID, quality }`                                     |
 | `outputs[]`                  | `{ itemID, qualityIndex, name }`                                                                  |
-| `specBreakdown`              | Per-recipe spec stat totals from bundled catalog + invested ranks (Midnight crafting professions) |
-| `specTotalsSkill`            | Shortcut: `specBreakdown.totals.skill`                                                            |
 | `raw.info` / `raw.schematic` | Full sanitized API payloads                                                                       |
 
 Crafting economics at scan time may also exist under `raw` → `crafting` (operation info, bonus skill, etc.) in full SavedVariables exports.
@@ -260,9 +258,11 @@ Bundled in addon for **Midnight crafting** professions (no scan needed).
 - **`nodeData[id]`** → static stats (`skill`, `multicraft`, `resourcefulness`, `ingenuity`, etc.).
 - Perk entries reference parent via `nodeData[perkId].nodeID`.
 
-### Per-recipe breakdown at scan time
+### Per-recipe breakdown
 
-On each recipe (when Midnight catalog matches):
+Not saved on recipes: the ranks are saved once per profession (`specNodeRanksByTier`), and
+`Tradewright:GetRecipeSpecBreakdown(professionData, recipeKey, recipeData)` works out a recipe's
+breakdown from them and the bundled catalog when asked (when a Midnight catalog matches):
 
 ```json
 "specBreakdown": {
@@ -306,7 +306,7 @@ Compare `specBreakdown.totals.skill` with `crafting.bonusSkill` from scan for va
 | Scope                     | Best for                                          |
 | ------------------------- | ------------------------------------------------- |
 | `professions`             | Full profession blobs all chars                   |
-| `professions_recipes`     | Recipes + reagents + specBreakdown, no spec trees |
+| `professions_recipes`     | Recipes + reagents, no spec trees                 |
 | `professions_talents`     | Spec trees + ranks, no recipes                    |
 | `profession_talents <id>` | Single profession spec dump                       |
 | `profession_recipes <id>` | Single profession recipe dump                     |

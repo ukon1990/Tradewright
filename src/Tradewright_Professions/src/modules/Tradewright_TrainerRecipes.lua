@@ -16,7 +16,7 @@ local LevelingRouteLogic = Tradewright.LevelingRouteLogic
 local function skillLineByRecipeName(pe, characterData)
 	local index = {}
 	for skillLineKey, professionData in pairs(characterData.professions or {}) do
-		for _, recipeData in pairs(professionData.recipes or {}) do
+		for _, recipeData in pairs(pe:GetProfessionRecipes(professionData)) do
 			local info = pe:RecipeDataInfo(recipeData)
 			if info and info.name then
 				index[info.name] = skillLineKey

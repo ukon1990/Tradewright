@@ -52,6 +52,14 @@ local function choices(values, format, scale)
 	return options
 end
 
+-- How long daily prices are kept: up to a year in days, then in years.
+local function dailyRetentionChoices()
+	local options = choices({ 90, 180 }, L["%d days"])
+	options[#options + 1] = { value = 365, label = L["1 year"] }
+	options[#options + 1] = { value = 730, label = L["2 years"] }
+	return options
+end
+
 -- Shares of the market price for the low-price warning, with Off first.
 local function lowPriceChoices()
 	local options = choices({ 0.25, 0.35, 0.5, 0.75 }, L["%d%% of the market price"], 100)
@@ -141,13 +149,15 @@ local function auctionHouseSection(pe)
 		end
 	end
 	return { title = L["Auction house"], items = {
-		{ kind = "select", label = L["Keep hourly prices for"], path = "auction.historyRetentionDays", default = 30,
-			options = choices({ 7, 14, 30, 60, 90 }, L["%d days"]),
-			onChange = function() if pe.TrimFullDumpMarketHistory then pe:TrimFullDumpMarketHistory() end end },
+		{ kind = "select", label = L["Keep hourly prices for"], path = "auction.historyRetentionDays",
+			default = pe.HOURLY_RETENTION_DEFAULT_DAYS, options = choices({ 3, 7, pe.HOURLY_RETENTION_MAX_DAYS }, L["%d days"]),
+			onChange = function() if pe.TrimAuctionHistoryNow then pe:TrimAuctionHistoryNow() end end },
 		{ kind = "select", label = L["Usual price uses the last"], path = "auction.usualPriceDays", default = 14,
 			options = choices({ 7, 14, 30 }, L["%d days"]), onChange = refreshEconomy },
-		{ kind = "select", label = L["Keep daily prices for"], path = "auction.dailyRetentionDays", default = 180,
-			options = choices({ 90, 180, 365 }, L["%d days"]) },
+		{ kind = "select", label = L["Keep prices for"], path = "auction.dailyRetentionDays",
+			default = pe.DAILY_RETENTION_DEFAULT_DAYS, options = dailyRetentionChoices() },
+		{ kind = "note", text = L["Older hours are kept as one price a day, and days older than 90 days as one price a week."] },
+		{ kind = "note", text = function() return pe.GetSavedPriceShareText and pe:GetSavedPriceShareText() or "" end },
 		{ kind = "check", label = L["Keep the cheapest price steps of each item from a full scan"], path = "auction.keepPriceSteps",
 			default = true },
 		{ kind = "note", text = L["Price steps: the cheapest prices of an item and how many are listed at each. Price gaps use them."] },

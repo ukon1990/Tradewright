@@ -24,13 +24,33 @@ function MarketLogic.NormalizeMarketSnapshotFields(entry)
 	}
 end
 
-local function historyBucketAvg(bucket)
-	local qty = tonumber(bucket and (bucket.q or bucket.weightedQty)) or 0
-	local sum = tonumber(bucket and (bucket.w or bucket.weightedSum)) or 0
-	if qty > 0 and sum > 0 then
-		return sum / qty
-	end
-	return tonumber(bucket and (bucket.l or bucket.last))
+-- An hour of auction history (`auction.history.hourly[storageKey][hourTs]`) holds the lowest `m`,
+-- highest `x` and last `l` price of its scans, the scans `n`, their summed quantity `q`, the average
+-- price `a` weighted by quantity and the time of the last scan `t`. Prices are whole copper each.
+
+--- The hour's average price; an hour saved without one falls back to its last price.
+function MarketLogic.HourAverage(bucket)
+	return tonumber(bucket and bucket.a) or tonumber(bucket and bucket.l)
+end
+
+--- The hour's prices times quantities, as the export reports them.
+function MarketLogic.HourWeightedSum(bucket)
+	return (MarketLogic.HourAverage(bucket) or 0) * (tonumber(bucket and bucket.q) or 0)
+end
+
+--- Adds one scan of `quantity` listed at `price` to an hour of auction history. The average stays
+--- in whole copper: a saved file holds each different number once, so fractions would cost room.
+function MarketLogic.AddScanToHour(bucket, price, quantity, seenAt)
+	local oldQuantity = tonumber(bucket.q) or 0
+	local oldAverage = MarketLogic.HourAverage(bucket) or price
+	bucket.m = math.min(tonumber(bucket.m) or price, price)
+	bucket.x = math.max(tonumber(bucket.x) or price, price)
+	bucket.l = price
+	bucket.n = (tonumber(bucket.n) or 0) + 1
+	bucket.q = oldQuantity + quantity
+	bucket.a = math.floor((oldAverage * oldQuantity + price * quantity) / bucket.q + 0.5)
+	bucket.t = seenAt
+	return bucket
 end
 
 --- Sorted hourly history points from `auction.history.hourly[storageKey]`.
@@ -41,22 +61,17 @@ function MarketLogic.BuildMarketHistorySeries(hourlyByHour)
 	end
 	for hourKey, bucket in pairs(hourlyByHour) do
 		local at = tonumber(hourKey)
-		if at and type(bucket) == "table" then
-			local last = tonumber(bucket.l or bucket.last)
-			local minP = tonumber(bucket.m or bucket.min)
-			local maxP = tonumber(bucket.x or bucket.max)
-			if last or minP or maxP then
-				points[#points + 1] = {
-					at = at,
-					last = last,
-					min = minP,
-					max = maxP,
-					avg = historyBucketAvg(bucket),
-					qty = tonumber(bucket.q or bucket.weightedQty) or 0,
-					count = tonumber(bucket.n or bucket.count) or 0,
-					seenAt = tonumber(bucket.t or bucket.lastSeenAt),
-				}
-			end
+		if at and type(bucket) == "table" and (bucket.l or bucket.m or bucket.x) then
+			points[#points + 1] = {
+				at = at,
+				last = tonumber(bucket.l),
+				min = tonumber(bucket.m),
+				max = tonumber(bucket.x),
+				avg = MarketLogic.HourAverage(bucket),
+				qty = tonumber(bucket.q) or 0,
+				count = tonumber(bucket.n) or 0,
+				seenAt = tonumber(bucket.t),
+			}
 		end
 	end
 	table.sort(points, function(a, b)
@@ -78,15 +93,15 @@ function MarketLogic.SummarizeHourlyHistory(hourlyByHour, now)
 	local sum7, sum24, n24, qtySum = 0, 0, 0, 0
 	for hourKey, bucket in pairs(hourlyByHour) do
 		local at = tonumber(hourKey)
-		local avg = type(bucket) == "table" and historyBucketAvg(bucket) or nil
+		local avg = type(bucket) == "table" and MarketLogic.HourAverage(bucket) or nil
 		if at and avg and avg > 0 and at >= now - 7 * DAY then
-			local count = math.max(1, tonumber(bucket.n or bucket.count) or 1)
-			local qty = (tonumber(bucket.q or bucket.weightedQty) or 0) / count
+			local count = math.max(1, tonumber(bucket.n) or 1)
+			local qty = (tonumber(bucket.q) or 0) / count
 			out.hours = out.hours + 1
 			sum7 = sum7 + avg
 			qtySum = qtySum + qty
-			local low = tonumber(bucket.m or bucket.min) or avg
-			local high = tonumber(bucket.x or bucket.max) or avg
+			local low = tonumber(bucket.m) or avg
+			local high = tonumber(bucket.x) or avg
 			out.low7d = out.low7d and math.min(out.low7d, low) or low
 			out.high7d = out.high7d and math.max(out.high7d, high) or high
 			if at >= now - DAY then
@@ -95,7 +110,7 @@ function MarketLogic.SummarizeHourlyHistory(hourlyByHour, now)
 			end
 			if not out.lastAt or at > out.lastAt then
 				out.lastAt = at
-				out.lastPrice = tonumber(bucket.l or bucket.last) or avg
+				out.lastPrice = tonumber(bucket.l) or avg
 				out.qtyNow = qty
 			end
 		end

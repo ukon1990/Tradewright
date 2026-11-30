@@ -16,6 +16,18 @@ local interfaceVersion = select(4, GetBuildInfo()) or 0
 Tradewright.IS_FOREVER = interfaceVersion >= 16000 and interfaceVersion < 17000
 Tradewright.IS_RETAIL = (WOW_PROJECT_ID == WOW_PROJECT_MAINLINE) and not Tradewright.IS_FOREVER
 Tradewright.IS_SUPPORTED = Tradewright.IS_RETAIL or Tradewright.IS_FOREVER
+-- Days of hourly prices kept unless the player picks another (Settings), and the longest choice.
+-- Older days live on as daily prices, so the default stays short: hourly prices fill saved files fastest.
+Tradewright.HOURLY_RETENTION_DEFAULT_DAYS = 7
+Tradewright.HOURLY_RETENTION_MAX_DAYS = 14
+-- Days an item's latest AH price and its price steps are kept after its last scan, whatever the
+-- hourly setting: rarely listed items stay priced between scans.
+Tradewright.LATEST_PRICE_RETENTION_DAYS = 30
+-- Daily prices: one point a day for the last DAILY_POINT_DAYS days, one a week before that, kept
+-- this many days unless the player picks another. A year of retail prices makes the auction file
+-- about 140 MB, slow to load and save, so the default is half a year and a year is a choice.
+Tradewright.DAILY_POINT_DAYS = 90
+Tradewright.DAILY_RETENTION_DEFAULT_DAYS = 180
 -- The auction house's share of a sale when nothing better is known (see Tradewright:GetAuctionCut).
 Tradewright.DEFAULT_AUCTION_CUT = 0.05
 -- A price at or under this share of the market price is unusually low (Settings can change it, 0 is off).

@@ -28,9 +28,6 @@ function Tradewright:CollectClassicRecipeReagentSlots(recipeSpellID)
 				},
 			}
 		end
-		if slot.reagents and slot.reagents[1] and self.ResolveItemDescriptor then
-			slot.reagents[1].item = self:ResolveItemDescriptor(slot.reagents[1].itemID)
-		end
 		if Enum and Enum.CraftingReagentType and Enum.CraftingReagentType.Basic then
 			slot.reagentType = Enum.CraftingReagentType.Basic
 		end
@@ -157,6 +154,7 @@ local function collectRecipeSlots(self, recipeSpellID, recipeInfo, schematic)
 	return slots
 end
 
+--- One recipe from the open profession window, in the shape it is saved in (RecipeFormatLogic).
 function Tradewright:CollectRecipeData(recipeSpellID)
 	recipeSpellID = tonumber(recipeSpellID)
 	if not recipeSpellID then
@@ -176,12 +174,11 @@ function Tradewright:CollectRecipeData(recipeSpellID)
 		outputs = self:DescribeRecipeOutput(recipeSpellID, recipeInfo, schematic),
 		slots = {},
 		crafting = self:DescribeOperationInfo(recipeSpellID, schematic),
-		links = {},
 	}
 
 	recipeData.slots = collectRecipeSlots(self, recipeSpellID, recipeInfo, schematic)
 
-	return recipeData
+	return self.RecipeFormatLogic.SavedRecipe(recipeData)
 end
 
 function Tradewright:BeginProfessionCollectCaches()

@@ -22,6 +22,7 @@ local function onAddonLoaded(self, loadedAddonName)
 	end
 
 	self:CheckModuleSavedFile(loadedAddonName)
+	self:MigrateSavedFiles(loadedAddonName)
 	self:InitDB()
 	TradewrightLastExport = TradewrightLastExport or {}
 	self.baseDb.meta.familyLoaded = self.baseDb.meta.familyLoaded or {}
@@ -59,6 +60,7 @@ local function onPlayerLogin(self)
 		self:CompactSavedVariablesStorage()
 	end
 	warnLostSavedFiles(self)
+	self:ReportSavedFormatResults()
 	if self.RecordWalletObservation then
 		C_Timer.After(0.5, function()
 			Tradewright:RecordWalletObservation(Tradewright:GetCharacterKey(), GetMoney(), time())
@@ -192,6 +194,7 @@ end
 local EVENT_HANDLERS = {
 	ADDON_LOADED = onAddonLoaded,
 	PLAYER_LOGIN = onPlayerLogin,
+	PLAYER_LOGOUT = "PrepareAuctionDataForSave",
 	PLAYER_MONEY = onPlayerMoney,
 	NEW_RECIPE_LEARNED = "ScheduleLiveProfessionRefresh",
 

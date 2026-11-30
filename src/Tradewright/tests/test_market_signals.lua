@@ -11,8 +11,8 @@ local function check(name, cond, detail)
 	end
 end
 
-local pe = { DEFAULT_AUCTION_CUT = 0.05 }
-for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_MarketSignals.lua" }) do
+local pe = { DEFAULT_AUCTION_CUT = 0.05, DAILY_POINT_DAYS = 90, DAILY_RETENTION_DEFAULT_DAYS = 180, LATEST_PRICE_RETENTION_DAYS = 30 }
+for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_DailyPackLogic.lua", "Tradewright_MarketSignals.lua" }) do
 	local chunk, err = loadfile(root .. "/src/util/" .. file)
 	assert(chunk, err)
 	chunk("Tradewright", pe)
@@ -476,7 +476,8 @@ check("Empty list hidden by a filter names it", filterTitle == "Hidden by filter
 
 -- Daily history glue (AuctionData module) against a stub addon table
 local settings = {}
-local auction = { history = { hourly = {}, daily = {} } }
+local auction = { history = { hourly = {}, dailyPacked = {} } }
+local DP = pe.DailyPackLogic
 local state = { auctionDataRevision = 1 }
 function pe:InitAuctionDB() return auction end
 function pe:GetState() return state end
@@ -495,6 +496,7 @@ glue("Tradewright_AuctionData", pe)
 local stepsGlue, stepsErr = loadfile(root .. "/../Tradewright_AuctionData/src/modules/Tradewright_PriceSteps.lua")
 assert(stepsGlue, stepsErr)
 stepsGlue("Tradewright_AuctionData", pe)
+function pe:BuildAuctionStorageKey(itemID) return "3:1:" .. itemID end -- luacheck: ignore 212
 local searchLevels = pe:PriceLevelsFromSearchRows({ { unitPrice = 30, quantity = 5 }, { unitPrice = 20, quantity = 2 }, { unitPrice = 30, quantity = 1 },
 	{ unitPrice = 0, quantity = 9 } })
 local searchSteps = pe.MarketSignals.BuildPriceSteps(searchLevels)
@@ -513,9 +515,9 @@ for back = 1, 6 do
 	auction.history.hourly["k"][tostring(today - back * DAY + 2 * HOUR)] = { m = 100 + back, x = 110, l = 100, n = 1, q = 20 }
 end
 auction.history.hourly["k"][tostring(today + HOUR)] = { m = 50, x = 50, l = 50, n = 1, q = 5 }
-auction.history.daily["old"] = { [today - 400 * DAY] = { p = 1 } }
+auction.history.dailyPacked["old"] = DP.Pack({ [today - 400 * DAY] = { p = 1 } })
 pe:RollupDailyAuctionHistory()
-local rolled = auction.history.daily["k"]
+local rolled = DP.Unpack(auction.history.dailyPacked["k"])
 check("Load rolls up each finished day", rolled and rolled[today - DAY] and rolled[today - 6 * DAY] and rolled[today - DAY].p == 101)
 check("Today is not rolled up yet", rolled and rolled[today] == nil)
 check("Rolled days carry the sold estimate", rolled and rolled[today - DAY].g == 24 and rolled[today - DAY].s == 0 and rolled[today - 6 * DAY].g == nil)
@@ -523,11 +525,15 @@ local glueSells = pe:GetSellsPerDay("k")
 check("Sales a day counts today's scans too", glueSells and glueSells.pairs == 6 and glueSells.perDay == 15 / (6 * 24 - 1) * 24,
 	glueSells and glueSells.perDay)
 check("Rollup remembers how far it got", auction.history.dailyThrough == today)
-check("Days past retention are dropped", auction.history.daily["old"] == nil)
-rolled[today - DAY].p = 999
+check("Days past retention are dropped", auction.history.dailyPacked["old"] == nil)
+local function setDayPrice(price)
+	auction.history.dailyPacked["k"] = DP.AddDays(auction.history.dailyPacked["k"], { [today - DAY] = { p = price } })
+	pe:ClearDailyPriceCache()
+end
+setDayPrice(999)
 pe:RollupDailyAuctionHistory()
-check("A second load does not redo finished days", rolled[today - DAY].p == 999)
-rolled[today - DAY].p = 101
+check("A second load does not redo finished days", DP.Unpack(auction.history.dailyPacked["k"])[today - DAY].p == 999)
+setDayPrice(101)
 local chartDays = pe.MarketSignals.DailyPoints(pe:GetDailyPriceHistory("k"), today - 13 * DAY)
 check("Chart days include rolled days and today from hourly history",
 	#chartDays == 7 and chartDays[1].at == today - 6 * DAY and chartDays[7].at == today and chartDays[7].p == 50)
@@ -555,7 +561,7 @@ check("The ledger's own sales are the floor", pe:GetSellsPerDay("k").perDay == 1
 pe.GetSalesSummary = nil
 pe.ForeverLogic = realLogic
 state.ownSalesPerDay = nil
-auction.history.daily["few"] = { [today - DAY] = { p = 10 }, [today - 2 * DAY] = { p = 12 } }
+auction.history.dailyPacked["few"] = DP.Pack({ [today - DAY] = { p = 10 }, [today - 2 * DAY] = { p = 12 } })
 state.auctionDataRevision = 2
 check("Fewer than 5 days gives no usual price", pe:GetUsualPrice("few") == nil)
 settings["auction.usualPriceDays"] = 3
@@ -585,7 +591,7 @@ settings["auction.keepPriceSteps"] = false
 pe:PersistDumpAggregate(99, scan[99], { classic = true }, today)
 check("Turning the setting off drops the steps", pe:GetPriceSteps(99) == nil)
 settings["auction.keepPriceSteps"] = nil
-auction.priceSteps[5] = { t = today - 400 * DAY, l = { 1, 1 } }
+auction.priceSteps["3:1:5"] = { t = today - 400 * DAY, l = { 1, 1 } }
 pe:TrimPriceSteps()
 check("Old steps are trimmed", pe:GetPriceSteps(5) == nil)
 
@@ -619,10 +625,11 @@ end
 
 do
 	local daily = {
-		copperOre = { [1 * DAY] = { p = 10 }, [2 * DAY] = { p = 11 } },
-		linenCloth = { [2 * DAY] = { p = 5 }, [tostring(3 * DAY)] = { p = 6 } },
+		copperOre = DP.Pack({ [1 * DAY] = { p = 10 }, [2 * DAY] = { p = 11 } }),
+		linenCloth = DP.Pack({ [2 * DAY] = { p = 5 }, [3 * DAY] = { p = 6 } }),
+		oldWeeks = DP.Pack({ [DP.WeekStart(0)] = { p = 7, d = 3 } }),
 	}
-	check("History days: each day counts once across items", MS.CountHistoryDays(daily) == 3)
+	check("History days: each day counts once across items, weeks not at all", MS.CountHistoryDays(daily) == 3)
 	check("History days: counting stops at the limit", MS.CountHistoryDays(daily, 2) == 2)
 	check("History days: no history", MS.CountHistoryDays(nil) == 0 and MS.CountHistoryDays({}) == 0)
 end

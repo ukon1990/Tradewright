@@ -15,7 +15,7 @@ function Tradewright:CollectTrackedItemIdsFromCharacterData(characterData)
 	end
 
 	for _, professionData in pairs(characterData.professions) do
-		for _, recipeData in pairs(professionData.recipes or {}) do
+		for _, recipeData in pairs(Tradewright:GetProfessionRecipes(professionData)) do
 			local outputs = recipeData.outputs
 			if outputs then
 				add(Tradewright:RecipeOutputsPrimaryItemId(outputs))

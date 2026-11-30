@@ -1,11 +1,13 @@
 local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
--- The price chart of the Market item view: the last 48 scanned hours, or 14 or 90 days of daily prices
--- with the usual price drawn as a flat line.
+-- The price chart of the Market item view: the last 48 scanned hours, or 14 days, 90 days or a year
+-- of daily prices with the usual price drawn as a flat line. Days older than 90 days are kept one a
+-- week, so the year shows weekly points before the last 90 days.
 
 local DAY = 24 * 3600
 local RANGES = {
+	{ id = "y1", label = L["1 year"], days = 365 },
 	{ id = "d90", label = L["90 days"], days = 90 },
 	{ id = "d14", label = L["14 days"], days = 14 },
 	{ id = "hours", label = L["48 hours"] },
@@ -25,7 +27,7 @@ end
 local function dailyPoints(pe, storageKey, days)
 	local MS = pe.MarketSignals
 	local fromTs = MS.DayStart(Tradewright:Now()) - (days - 1) * DAY
-	return MS.DailyPoints(pe:GetDailyPriceHistory(storageKey), fromTs)
+	return MS.DailyPoints(pe:GetDailyPriceHistory(storageKey, fromTs), fromTs)
 end
 
 -- Chart series for a daily range: the day's middle price, the usual price as a flat line, listed quantity.

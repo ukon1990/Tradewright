@@ -147,6 +147,7 @@ local AUCTION_STATE_KEYS = {
 	-- Store.
 	"auctionDataRevision", -- bumped on every saved observation; views cache on it
 	"auctionHistoryTrimmedAt", -- last history trim, which runs at most every 10 minutes
+	"auctionStorageGuardRunning", -- the saved size check is counting (it runs over several frames)
 	-- Sell tab and bulk post.
 	"auctionOwnedBagState", -- cached sellable bag contents
 	"auctionViewRevision", -- bumped when the sellable bag contents change

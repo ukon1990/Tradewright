@@ -87,7 +87,7 @@ Partial scopes carry the same header without the professions or inventory data.
 (path-to-path links only); path and milestone rows carry `nodeKind`, `nodeName`, `nodeDescription`.
 
 **Recipe** (schema v11, key `tostring(skillLineAbilityID)`): `recipeSpellID`, `skillLineAbilityID`,
-`info`, `schematic`, `outputs`, `slots`, `crafting`, optional `specBreakdown`, `links` (reserved).
+`info`, `schematic`, `outputs`, `slots`, `crafting`: only the fields the addon reads (`Tradewright_RecipeFormatLogic.lua`). Item details are not copied into reagents and outputs, and specialisation is saved once per profession.
 Rows from schema v3–v10 may still be keyed by spell id until rescanned. All values are sanitized
 (depth limit, cycle detection) before packing.
 

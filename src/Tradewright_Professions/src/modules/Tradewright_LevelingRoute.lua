@@ -135,7 +135,7 @@ function Tradewright:RefreshRecipeDifficulties(characterData, professionData, fo
 	end
 	local read = { skill = scope.fromSkill, observations = difficultyObservations(characterData, professionData.skillLineID) }
 	local learnedChanged = false
-	for recipeKey, recipeData in pairs(professionData.recipes or {}) do
+	for recipeKey, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 		if recipeInScope(self, scope, recipeData) then
 			learnedChanged = readRecipeFromGame(self, read, recipeKey, recipeData) or learnedChanged
 		end
@@ -186,7 +186,7 @@ end
 local function recipesWithSkillLeft(self, professionData, scope)
 	local skill = scope.fromSkill or 0
 	local work, anyGreyLevel = {}, false
-	for recipeKey, recipeData in pairs(professionData.recipes or {}) do
+	for recipeKey, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 		local usable = recipeInScope(self, scope, recipeData) and not self:IsReplacedRecipeRank(professionData, recipeData)
 		local info = usable and self:RecipeDataInfo(recipeData)
 		local greyLevel = info and tonumber(info.maxTrivialLevel)
@@ -406,7 +406,7 @@ function Tradewright:GetLevelingRoute(characterKey, skillLineID, expansion)
 	self:InitDB()
 	local characterData = self.db.characters and self.db.characters[characterKey]
 	local professionData = characterData and characterData.professions and characterData.professions[skillLineKey(skillLineID)]
-	if not professionData or not next(professionData.recipes or {}) then
+	if not professionData or not next(self:GetProfessionRecipes(professionData)) then
 		return nil, "no_data"
 	end
 	local scope = levelingScope(self, professionData, expansion)

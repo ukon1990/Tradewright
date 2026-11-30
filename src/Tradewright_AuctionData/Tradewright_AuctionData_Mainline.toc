@@ -38,6 +38,7 @@ src\modules\Tradewright_AuctionPanelBuild.lua
 src\modules\Tradewright_AuctionSellFilters.lua
 src\modules\Tradewright_PriceSteps.lua
 src\modules\Tradewright_PriceHistory.lua
+src\modules\Tradewright_AuctionStorageGuard.lua
 src\modules\Tradewright_MarketInsights.lua
 src\modules\Tradewright_Opportunities.lua
 src\modules\Tradewright_VendorSource.lua

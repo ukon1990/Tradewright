@@ -293,7 +293,7 @@ end
 local function storedRecipeOfLine(pe, entry)
 	local character = pe.db and pe.db.characters and pe.db.characters[entry.characterKey]
 	local profession = character and character.professions and character.professions[tostring(entry.skillLineID)]
-	return profession and profession.recipes and profession.recipes[tostring(entry.recipeID)]
+	return profession and pe:GetProfessionRecipes(profession)[tostring(entry.recipeID)]
 end
 
 --- The crafting spell of a craft queue line, which is what the profession window opens a recipe by.

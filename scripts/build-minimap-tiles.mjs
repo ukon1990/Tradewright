@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertLuaCompiles } from "./check-lua.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = path.join(ROOT, "src", "Tradewright", "src", "data", "Tradewright_MinimapTileData.lua");
@@ -141,4 +142,5 @@ if (!continents.length) {
   process.exit(1);
 }
 fs.writeFileSync(OUTPUT, luaSource(build, continents));
+assertLuaCompiles(OUTPUT);
 console.log(`${continents.length} continents written to ${path.relative(ROOT, OUTPUT)}`);

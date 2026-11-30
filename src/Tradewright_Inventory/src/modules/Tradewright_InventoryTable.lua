@@ -20,7 +20,7 @@ function Tradewright:BuildItemRoleMap(characterData)
 	end
 
 	for _, professionData in pairs(characterData.professions) do
-		for _, recipeData in pairs(professionData.recipes or {}) do
+		for _, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 			local outputs = recipeData.outputs
 			if outputs then
 				local primary = self:RecipeOutputsPrimaryItemId(outputs)
@@ -256,7 +256,7 @@ function Tradewright:FindBestRecipeForOutputItem(characterData, itemID, estimate
 	end
 	local bestRecipe, bestCost = nil, math.huge
 	for _, professionData in pairs(characterData.professions or {}) do
-		for rid, recipeData in pairs(professionData.recipes or {}) do
+		for rid, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 			local info = self:RecipeDataInfo(recipeData)
 			local learned = recipeData.learned
 			if learned == nil and info then

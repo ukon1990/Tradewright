@@ -14,6 +14,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { assertLuaCompiles } from "./check-lua.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const OUTPUT = path.join(ROOT, "src", "Tradewright", "src", "data", "Tradewright_NoDisenchantData.lua");
@@ -123,4 +124,5 @@ if (!itemIDs.length) {
   process.exit(1);
 }
 fs.writeFileSync(OUTPUT, luaSource(itemIDs, builds));
+assertLuaCompiles(OUTPUT);
 console.log(`${itemIDs.length} items written to ${path.relative(ROOT, OUTPUT)} (Forever ${builds.forever}, Classic Era ${builds.era})`);

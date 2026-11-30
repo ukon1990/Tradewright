@@ -62,7 +62,7 @@ local CRAFTS_TABLE_KEYS = { "characterFilter", "professionFilter", "categoryFilt
 local CRAFTING_ORDER_DEFAULTS = { { "hideUnlearned", false }, { "patronKnowledgeOnly", false } }
 local AUCTION_SETTING_DEFAULTS = {
 	{ "enabled", true }, { "sellPanelEnabled", true }, { "tabEnabled", true }, { "minMarginPercent", 5 },
-	{ "minMarginCopper", 100 }, { "historyRetentionDays", 30 }, { "visibleRefreshThrottleMs", 150 },
+	{ "minMarginCopper", 100 }, { "historyRetentionDays", Tradewright.HOURLY_RETENTION_DEFAULT_DAYS }, { "visibleRefreshThrottleMs", 150 },
 	{ "dumpBatchSize", 50 }, { "priceFreshnessMinutes", 15 }, { "autoCraftEconomyRefreshOnOpen", false },
 	{ "craftScanIncludeOptionalSlots", false }, { "suggestFullScan", true }, { "sidePanelExpanded", true },
 }
@@ -186,6 +186,12 @@ function Tradewright:CheckModuleSavedFile(moduleName)
 	end
 end
 
+--- True when the saved global `name` holds no saved file: none existed, or the game refused it and
+--- the empty table InitDB made is still in its place.
+function Tradewright:IsNewSavedFile(name)
+	return _G[name] == nil or _G[name] == placeholders[name]
+end
+
 local function prepareStorageDb(self, db, tableKeys)
 	db.schemaVersion = self.SCHEMA_VERSION
 	db.addonVersion = self.VERSION
@@ -217,14 +223,6 @@ local function applyDebugDefaults(debug, general)
 	if general.persistLastExport == nil then general.persistLastExport = true end
 end
 
--- The profit floor moved from whole gold to copper; keep a floor the player already picked.
-local function migrateMinProfit(st)
-	local opportunities = st.opportunities
-	if type(opportunities) == "table" and opportunities.minProfitCopper == nil and tonumber(opportunities.minProfitGold) then
-		opportunities.minProfitCopper = tonumber(opportunities.minProfitGold) * 10000
-	end
-end
-
 local function applySettingDefaults(st)
 	ensureTables(st, SETTING_GROUPS)
 	local general, inventory, debug, auctionSettings = st.general, st.inventory, st.debug, st.auction
@@ -233,7 +231,6 @@ local function applySettingDefaults(st)
 	applyCraftsDefaults(st)
 	seedSettings(st, LATE_SEEDS)
 	applyDebugDefaults(debug, general)
-	migrateMinProfit(st)
 	applyNilDefaults(auctionSettings, AUCTION_SETTING_DEFAULTS)
 	ensureExpansionSelection(auctionSettings)
 	return auctionSettings

@@ -71,7 +71,7 @@ local function collectCraftEvalWorkList(self)
 	local list = {}
 	for characterKey, characterData in pairs(self.db.characters or {}) do
 		for _, professionData in pairs(characterData.professions or {}) do
-			for rid, recipeData in pairs(professionData.recipes or {}) do
+			for rid, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 				local recipeID = tonumber(rid) or rid
 				if recipeCanBeCrafted(self, professionData, recipeData) then
 					list[#list + 1] = { characterKey, professionData, recipeID, recipeData }

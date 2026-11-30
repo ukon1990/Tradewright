@@ -179,7 +179,7 @@ function Tradewright:GetLiveOrScannedRecipeDataForOpenProfession(recipeID)
 	local profInfo = C_TradeSkillUI.GetProfessionInfoByRecipeID and C_TradeSkillUI.GetProfessionInfoByRecipeID(recipeID)
 	local lineId = profInfo and tonumber(profInfo.professionID or profInfo.skillLineID)
 	local professionData = lineId and charData.professions[tostring(lineId)]
-	if not professionData or type(professionData.recipes) ~= "table" then
+	if not next(self:GetProfessionRecipes(professionData)) then
 		for _, pdata in pairs(charData.professions or {}) do
 			local _, found = self:FindStoredRecipe(pdata, recipeID)
 			if found then
@@ -187,9 +187,6 @@ function Tradewright:GetLiveOrScannedRecipeDataForOpenProfession(recipeID)
 				break
 			end
 		end
-	end
-	if not professionData or type(professionData.recipes) ~= "table" then
-		return nil, nil
 	end
 	local _, stored = self:FindStoredRecipe(professionData, recipeID)
 	if stored then

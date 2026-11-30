@@ -449,7 +449,7 @@ function Tradewright:BuildAggregate()
 				lastScan = characterData.scanFinishedAt,
 			}
 
-			for recipeID, recipeData in pairs(professionData.recipes or {}) do
+			for recipeID, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
 				professionEntry.recipeIDs[recipeID] = true
 
 				local aggregateRecipe = aggregate.recipes[recipeID]

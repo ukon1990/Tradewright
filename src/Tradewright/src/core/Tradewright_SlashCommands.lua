@@ -223,7 +223,7 @@ local SLASH_HELP_LINES = {
 		.. " | /tw status: the last scan"
 		.. " | /tw bags on|off: Tradewright bags | /twfarm start|pause|stop: run a farm | /tw docs: open Help"
 		.. " | /tw intro: show Get started | /tw post: post the auction in the sell frame (for a macro)"
-		.. " | /tw buy: buy one auction of the listed item (for a macro)"
+		.. " | /tw buy: buy one auction of the listed item (for a macro) | /tw storage: how full the saved data is"
 		.. " | /tw destroy: the Disenchant window, one press per item",
 	"Advanced: /tw debug [on|off|toggle] | /tw settings spectree on|off | recipeoutput on|off | invbatch <n>"
 		.. " | /tw auction status|enable|disable|refresh [crafts]|dump [visible|full] | /tw sources [seal] | /tw intro reset",
@@ -406,6 +406,7 @@ local SLASH_COMMANDS = {
 	export = whenExportEnabled(handleExportSlash),
 	dev = handleDeveloperSlash, developer = handleDeveloperSlash,
 	sources = function(self, rest) self:HandleSourcesSlash(rest) end,
+	storage = function(self) self:PrintSavedFileShares() end,
 }
 
 function Tradewright:HandleSlash(input)

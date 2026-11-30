@@ -194,16 +194,21 @@ function Tradewright:GetRecipeStorageKey(recipeData)
 	return exportID and tostring(exportID) or nil
 end
 
+--- The saved recipes of a profession, `recipeKey -> recipe` (the key is the skillLineAbilityID as
+--- text); an empty table when it has none. Readers get recipes only through this. What a saved recipe
+--- holds is in Tradewright_RecipeFormatLogic.lua.
+function Tradewright:GetProfessionRecipes(professionData)
+	local recipes = type(professionData) == "table" and professionData.recipes
+	return type(recipes) == "table" and recipes or {}
+end
+
 --- Resolve stored recipe by export id (skillLineAbilityID) or crafting spell id.
 function Tradewright:FindStoredRecipe(professionData, recipeIDOrSpellID)
 	recipeIDOrSpellID = tonumber(recipeIDOrSpellID)
-	if not professionData or not recipeIDOrSpellID then
+	if not recipeIDOrSpellID then
 		return nil, nil
 	end
-	local recipes = professionData.recipes
-	if type(recipes) ~= "table" then
-		return nil, nil
-	end
+	local recipes = self:GetProfessionRecipes(professionData)
 	local directKey = tostring(recipeIDOrSpellID)
 	if recipes[directKey] then
 		return directKey, recipes[directKey]

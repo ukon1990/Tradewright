@@ -1,11 +1,16 @@
 local _, Tradewright = ...
 
 -- Cheapest price steps of each item, kept from a full scan and refreshed by a search for one commodity.
--- `auction.priceSteps[itemID] = { t = seenAt, l = { price1, qty1, price2, qty2, … } }`, cheapest first.
--- Full scans store one entry per item ID, so the steps are keyed the same way.
+-- `auction.priceSteps[listingKey] = { t = seenAt, l = { price1, qty1, price2, qty2, … } }`, cheapest first.
+-- Full scans store one entry per item ID, so the steps are kept per item on this realm, under the
+-- item's listing key ("region:realm:itemID"): the file holds that text anyway.
 
 local MAX_STEPS = 8
 local DAY = 24 * 3600
+
+local function stepsKey(pe, itemID)
+	return tonumber(itemID) and pe:BuildAuctionStorageKey(itemID, "item") or nil
+end
 
 --- Fold one auction row of a full scan into its item's aggregate, and remember its price level.
 --- Called as a plain function: `aggregateRow(aggregate, itemID, count, buyoutPrice)`.
@@ -40,11 +45,15 @@ function Tradewright:SavePriceSteps(itemID, levels, seenAt)
 	local pe = self
 	local auction = pe:InitAuctionDB()
 	auction.priceSteps = auction.priceSteps or {}
-	if not levels or not pe:GetSetting("auction.keepPriceSteps", true) then
-		auction.priceSteps[itemID] = nil
+	local key = stepsKey(pe, itemID)
+	if not key then
 		return
 	end
-	auction.priceSteps[itemID] = { t = seenAt, l = pe.MarketSignals.BuildPriceSteps(levels) }
+	if not levels or not pe:GetSetting("auction.keepPriceSteps", true) then
+		auction.priceSteps[key] = nil
+		return
+	end
+	auction.priceSteps[key] = { t = seenAt, l = pe.MarketSignals.BuildPriceSteps(levels) }
 end
 
 --- Save one item's full-scan aggregate: its snapshot and hourly history, its item history point and
@@ -69,21 +78,21 @@ end
 --- Price steps of an item from the last full scan: `steps, seenAt`, or nil when none are kept.
 function Tradewright:GetPriceSteps(itemID)
 	local auction = self:InitAuctionDB()
-	local entry = auction and auction.priceSteps and auction.priceSteps[tonumber(itemID)]
+	local key = stepsKey(self, itemID)
+	local entry = key and auction and auction.priceSteps and auction.priceSteps[key]
 	if not entry then
 		return nil
 	end
 	return entry.l, entry.t
 end
 
---- Drop price steps older than the hourly history is kept. Runs at load.
+--- Drop price steps older than an item's latest price is kept. Runs at load.
 function Tradewright:TrimPriceSteps()
 	local auction = self:InitAuctionDB()
 	if not (auction and auction.priceSteps) then
 		return
 	end
-	local keepDays = tonumber(self:GetSetting("auction.historyRetentionDays", 30)) or 30
-	local cutoff = Tradewright:Now() - keepDays * DAY
+	local cutoff = Tradewright:Now() - self.LATEST_PRICE_RETENTION_DAYS * DAY
 	for itemID, entry in pairs(auction.priceSteps) do
 		if (tonumber(entry.t) or 0) < cutoff then
 			auction.priceSteps[itemID] = nil

@@ -32,7 +32,7 @@ end
 
 -- Registration: exactly the events the addon listened to before the handler table existed.
 local EXPECTED_EVENTS = {
-	"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_MONEY", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
+	"ADDON_LOADED", "PLAYER_LOGIN", "PLAYER_LOGOUT", "PLAYER_MONEY", "TRADE_SKILL_SHOW", "TRADE_SKILL_LIST_UPDATE",
 	"UPDATE_TRADESKILL_CAST_STOPPED", "UNIT_SPELLCAST_SUCCEEDED", "TRADE_SKILL_CLOSE", "BAG_UPDATE_DELAYED", "BANKFRAME_OPENED",
 	"AUCTION_HOUSE_SHOW", "AUCTION_HOUSE_CLOSED", "AUCTION_HOUSE_AUCTION_CREATED", "AUCTION_HOUSE_AUCTION_SOLD",
 	"OWNED_AUCTIONS_UPDATED", "AUCTION_CANCELED", "MAIL_INBOX_UPDATE", "AUCTION_HOUSE_BROWSE_RESULTS_UPDATED",
@@ -128,7 +128,8 @@ check("Bank open schedules an inventory refresh", lastCall().name == "ScheduleLi
 
 -- Login rolls up the finished days of hourly scans: usual prices and price days read only daily history.
 _G.SlashCmdList = {}
-for _, name in ipairs({ "EnsureMinimapButton", "RegisterBlizzardSettings", "InitProfessionCraftEconomyHooks", "PrintMessage", "RollupDailyAuctionHistory" }) do
+for _, name in ipairs({ "EnsureMinimapButton", "RegisterBlizzardSettings", "InitProfessionCraftEconomyHooks", "PrintMessage", "RollupDailyAuctionHistory",
+	"ReportSavedFormatResults" }) do
 	spy(name)
 end
 pe.RecordWalletObservation = nil
