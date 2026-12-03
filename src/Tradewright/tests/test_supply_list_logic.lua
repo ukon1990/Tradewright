@@ -184,6 +184,46 @@ do
 	check("Command: no item, nothing", SL.ParseAddCommand("Rune Thread 20") == nil)
 end
 
+-- Choosing the source
+do
+	local row = { itemID = BOLT, quantity = 10, forCharacter = "Brannoc", here = 0 }
+	local shops = { auctionPrice = 110, craftCost = 88, crafter = "Brannoc" }
+	local place = SL.BestPlace(row, shops)
+	check("Source: crafting wins when it is cheaper than the auction house", place.kind == "craft"
+		and place.characterKey == "Brannoc" and place.price == 88 and not place.chosen)
+	check("Source: what crafting saves on one", SL.CraftSaving(place, shops) == 22)
+	check("Source: the auction house when crafting costs more", SL.BestPlace(row, { auctionPrice = 80, craftCost = 88,
+		crafter = "Brannoc" }).kind == "auction")
+	local partial = { auctionPrice = 110, craftCost = 30, crafter = "Brannoc", craftMissingPrice = true }
+	check("Source: a craft with a material without a price never wins", SL.BestPlace(row, partial).kind == "auction")
+	check("Source: no recipe, no craft", SL.BestPlace(row, { craftCost = 1 }) == nil)
+
+	SL.SetSource(row, "auction")
+	place = SL.BestPlace(row, shops)
+	check("Source: a picked source wins over a cheaper one", place.kind == "auction" and place.chosen == true)
+	check("Source: no saving when not crafted", SL.CraftSaving(place, shops) == nil)
+	SL.SetSource(row, "vendor")
+	check("Source: a picked source nobody offers falls back to the cheapest", SL.BestPlace(row, shops).kind == "craft")
+	SL.SetSource(row, "nonsense")
+	check("Source: an unknown kind is the cheapest", row.source == nil)
+
+	local options = SL.SourceOptions(row, { auctionPrice = 110 })
+	check("Source: options in order, with why one is missing", options[1].kind == "craft" and options[1].reason == "noRecipe"
+		and options[2].available and options[3].reason == "noVendor" and options[4].reason == "noneHeld")
+end
+
+-- Crafted rows are not bought
+do
+	local crafted = { itemID = BOLT, quantity = 10, forCharacter = "Maelis", heldBefore = 0, sent = 0, stocked = 0 }
+	local bought = { itemID = THREAD, quantity = 5, forCharacter = "Maelis", heldBefore = 0, sent = 0, stocked = 0 }
+	check("Bought: a craft is not", not SL.IsBought(crafted, { kind = "craft" }))
+	check("Bought: a holder the player picked is not", not SL.IsBought({ source = "character" }, { kind = "character" }))
+	check("Bought: a holder found as cheapest still is", SL.IsBought({}, { kind = "character" }))
+	local places = { [BOLT] = { kind = "craft" }, [THREAD] = { kind = "vendor" } }
+	local needs = SL.CartNeeds({ crafted, bought }, "Maelis", held({}), function(row) return SL.IsBought(row, places[row.itemID]) end)
+	check("Bought: the cart leaves crafted rows out", needs[BOLT] == nil and needs[THREAD].quantity == 5)
+end
+
 if failed > 0 then
 	print(failed .. " check(s) failed")
 	os.exit(1)

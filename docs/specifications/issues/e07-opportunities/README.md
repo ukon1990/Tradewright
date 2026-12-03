@@ -23,6 +23,7 @@ One tab that answers "what should I buy or sell right now": flips priced after f
 - F56: Show how much history there is, and allow rows with little of it
 - F57: Say where "sells a day" comes from and how sure it is
 - F58: How this page works, and why a list is empty
+- F59: Flips that fit your gold, and what they made
 
 ## Acceptance criteria
 

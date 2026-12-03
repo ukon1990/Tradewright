@@ -12,7 +12,7 @@ local function check(name, cond, detail)
 end
 
 local pe = {}
-for _, file in ipairs({ "Tradewright_SourceLogic.lua", "Tradewright_DensityLogic.lua", "Tradewright_SourceShipping.lua" }) do
+for _, file in ipairs({ "Tradewright_SourceLogic.lua", "Tradewright_NpcInfoLogic.lua", "Tradewright_DensityLogic.lua", "Tradewright_SourceShipping.lua" }) do
 	local chunk, err = loadfile(root .. "/src/util/" .. file)
 	assert(chunk, err)
 	chunk("Tradewright", pe)

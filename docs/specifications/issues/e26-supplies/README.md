@@ -33,10 +33,11 @@ Decisions taken with the user:
 - F178: mailing supplies, and taking them from the mailbox
 - F179: stocked up items
 - F180: restock shortfalls on the supply list
+- F181: choosing where a supply comes from (cheapest, craft, auction house, vendor)
 
 ## Acceptance criteria
 
-- [ ] F174 to F180 done
+- [ ] F174 to F181 done
 - [ ] On Maelis, add 20 Rune Thread for Brannoc; buy it at a vendor on Maelis; the mailbox panel offers "Supplies for Brannoc"; after sending and logging in on Brannoc the row is Stocked up
 - [ ] An item bought at the auction house on Forever (it arrives by mail) can be taken from the mailbox and sent on from the same panel
 - [ ] The list survives `/reload` and logging out; saved counts are whole numbers

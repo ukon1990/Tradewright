@@ -49,6 +49,13 @@ local function dropOldestEvents(ledger)
 	end
 end
 
+-- A purchase noted as a flip when it was bought (`NoteFlipPurchase`) is saved with `flip = true`.
+local function markFlip(ledger, entry)
+	if entry.kind == "buy" and Tradewright.FlipResultLogic.TakeBought(ledger.flipBought, entry.itemID, entry.quantity, time()) then
+		entry.flip = true
+	end
+end
+
 --- @param entry table { kind, ts, characterKey, itemID, itemName?, quantity, unitCopper, totalCopper, source, recipeID?, meta? }
 --- An entry needs an itemID, or at least an itemName when the id could not be resolved.
 function Tradewright:LedgerAppendEvent(entry)
@@ -72,8 +79,10 @@ function Tradewright:LedgerAppendEvent(entry)
 	entry.totalCopper = tonumber(entry.totalCopper)
 	entry.source = tostring(entry.source or "")
 	if ((entry.itemID and entry.itemID > 0) or entry.itemName) and entry.quantity > 0 then
+		markFlip(L, entry)
 		table.insert(L.events, entry)
 		measuredAuctionCut, itemTallies = nil, nil
+		self:GetState().flipResults = nil
 	end
 	dropOldestEvents(L)
 end

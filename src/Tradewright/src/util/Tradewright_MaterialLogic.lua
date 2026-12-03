@@ -84,6 +84,25 @@ function MaterialLogic.UnitCostIndex(rows)
 	return index
 end
 
+--- Crafts whose material cost is not known in full, for items `complete` (MaterialLogic.UnitCostIndex)
+--- has no entry for: `{ [itemID] = { cost, crafter, row, outputQty, missingPrice = true } }`. `cost`
+--- counts only the priced materials, so it is the least the craft costs. Cooldowns are left out.
+function MaterialLogic.PartialCostIndex(rows, complete)
+	local index = {}
+	local function wanted(row, itemID)
+		return itemID and row.matMissingPrice and not row.hasCooldown and not (complete[itemID] or index[itemID])
+	end
+	for _, row in ipairs(rows or {}) do
+		local itemID = tonumber(row.outputItemID)
+		if wanted(row, itemID) then
+			local outputQty = math.max(1, tonumber(row.outputQty) or 1)
+			index[itemID] = { cost = (tonumber(row.fullMatCost) or tonumber(row.matCost) or 0) / outputQty,
+				crafter = row.bestCharacterKey, row = row, outputQty = outputQty, missingPrice = true }
+		end
+	end
+	return index
+end
+
 --- The crafts that make the materials of `count` crafts whose reagent plan prices them as crafted
 --- ("Craft"): `{ { row, crafts } }`, one entry per such material, from `unitCostIndex`
 --- (MaterialLogic.UnitCostIndex). Stock already owned is not taken off: the queue shows that itself.

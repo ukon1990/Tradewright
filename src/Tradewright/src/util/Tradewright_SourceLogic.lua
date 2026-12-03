@@ -10,9 +10,12 @@ local _, Tradewright = ...
 ---   ranks   = the same shape as taught, for a trainer's rank training
 ---   recipeItems = { [recipeName] = itemID }                    the item that teaches a recipe
 ---   tallies = { [epoch] = { [sourceKey] = { opened, coin, items = { [itemID] = count } } } }
----             `opened` loots, `coin` copper over all of them, and per item a count (see ItemCount)
+---             `opened` loots, `coin` copper over all of them, and per item a count (see ItemCount);
+---             a sourceKey inside an instance ends in "@<difficulty>" (see SourceKey)
 ---   yields  = { [epoch] = { [yieldKey] = { casts, inputs, items } } }   see Tradewright_SalvageLogic.lua
 ---   dungeons, instances, npcs[npcID].seenAtOnce                 see Tradewright_DensityLogic.lua
+---   npcs[npcKey].level, hp, health, profile; profiles, texts, builds   see Tradewright_NpcInfoLogic.lua
+---   epochBuilds = { [epoch] = buildIndex }                      the game build each count was made in
 ---   collectorID, epoch                                         see Seal and Prune
 ---
 --- An `npcKey` is the NPC's id. Sightings from before ids were kept sit under "name:<npc name>" and
@@ -30,7 +33,10 @@ Tradewright.SourceLogic = SourceLogic
 SourceLogic.PLACES_PER_MAP = 12
 SourceLogic.PLACE_GRID = 0.02
 
-local STORE_TABLES = { "npcs", "objects", "sold", "taught", "ranks", "recipeItems", "tallies", "yields", "dungeons", "instances" }
+local STORE_TABLES = {
+	"npcs", "objects", "sold", "taught", "ranks", "recipeItems", "tallies", "yields", "dungeons", "instances",
+	"texts", "builds", "profiles", "epochBuilds",
+}
 SourceLogic.TAUGHT_KINDS = { "taught", "ranks" }
 local SOURCE_KIND_BY_PREFIX = { n = "kill", g = "gather", p = "pickpocket", o = "object", f = "fishing" }
 local PREFIX_BY_SOURCE_KIND = { kill = "n", gather = "g", pickpocket = "p", object = "o", fishing = "f" }
@@ -61,14 +67,18 @@ function SourceLogic.SourceOfGUID(guid)
 	return nil
 end
 
-function SourceLogic.SourceKey(kind, id)
-	return PREFIX_BY_SOURCE_KIND[kind] .. tostring(id)
+--- The key loot is tallied under. `difficultyKey` (NpcInfoLogic.DifficultyKey) is given inside
+--- instances only, so a heroic or keystone drop is not counted with the normal one.
+function SourceLogic.SourceKey(kind, id, difficultyKey)
+	local key = PREFIX_BY_SOURCE_KIND[kind] .. tostring(id)
+	return difficultyKey and (key .. "@" .. difficultyKey) or key
 end
 
---- "kill", "gather", "pickpocket", "object" or "fishing", and the id in the key.
+--- "kill", "gather", "pickpocket", "object" or "fishing", the id in the key, and its difficulty key
+--- (a number, or a string like "8:12" with a keystone level) or nil.
 function SourceLogic.ParseSourceKey(sourceKey)
-	local prefix, id = tostring(sourceKey):match("^(%a)(%d+)$")
-	return SOURCE_KIND_BY_PREFIX[prefix], tonumber(id)
+	local prefix, id, difficulty = tostring(sourceKey):match("^(%a)(%d+)@?([%d:]*)$")
+	return SOURCE_KIND_BY_PREFIX[prefix], tonumber(id), tonumber(difficulty) or (difficulty ~= "" and difficulty or nil)
 end
 
 --- Whether a looted item is counted: `item = { classID, sellPrice, hasAuctionPrice }`. Crafting
@@ -312,6 +322,12 @@ function SourceLogic.LootBySource(slots)
 		end
 	end
 	return bySource
+end
+
+--- True when a source's loot (as LootBySource gives it) held coin or a counted item. A quest object
+--- holds only quest items, so it holds nothing.
+function SourceLogic.HoldsAnything(loot)
+	return (loot.coin or 0) > 0 or next(loot.items or {}) ~= nil
 end
 
 --- The NPC behind `npcKey` across `stores`: `{ name, faction, places }`, or nil.

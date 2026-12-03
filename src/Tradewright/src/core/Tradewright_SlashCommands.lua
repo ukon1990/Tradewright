@@ -227,7 +227,7 @@ local SLASH_HELP_LINES = {
 		.. " | /tw destroy: the Disenchant window, one press per item"
 		.. " | /tw supplies: the supply list | /tw supplies add <item> [count] [character]: put an item on it",
 	"Advanced: /tw debug [on|off|toggle] | /tw settings spectree on|off | recipeoutput on|off | invbatch <n>"
-		.. " | /tw auction status|enable|disable|refresh [crafts]|dump [visible|full] | /tw sources [seal] | /tw intro reset",
+		.. " | /tw auction status|enable|disable|refresh [crafts]|dump [visible|full] | /tw sources [seal] | /tw npc [id] | /tw intro reset",
 }
 
 -- Shown in help only while export is switched on; the format itself is described in docs/export-format.md.
@@ -407,6 +407,7 @@ local SLASH_COMMANDS = {
 	export = whenExportEnabled(handleExportSlash),
 	dev = handleDeveloperSlash, developer = handleDeveloperSlash,
 	sources = function(self, rest) self:HandleSourcesSlash(rest) end,
+	npc = function(self, rest) self:PrintNpcDetails(tonumber(rest)) end,
 	storage = function(self) self:PrintSavedFileShares() end,
 	supplies = function(self, rest)
 		if self.HandleSuppliesSlash then

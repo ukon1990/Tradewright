@@ -100,6 +100,12 @@ check("Max price: the disenchant value less the margin by default", maxEach == 8
 pe:SetAuctionBuyMaxEach(7, 600)
 maxEach, source = pe:GetAuctionBuyMaxEach(7)
 check("Max price: a typed max comes first", maxEach == 600 and source == "typed")
+pe:SetAuctionBuyMaxEach(7, nil)
+pe.GetOpportunityBuyMaxEach = function() return 700 end
+maxEach, source = pe:GetAuctionBuyMaxEach(7)
+check("Max price: an opportunity's price comes before the disenchant value", maxEach == 700 and source == "opportunity")
+pe.GetOpportunityBuyMaxEach = nil
+pe:SetAuctionBuyMaxEach(7, 600)
 
 list = { { 9, 50 }, { 9, 60 } }
 listUpdated()

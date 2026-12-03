@@ -11,13 +11,23 @@ local containsText = shared.containsText
 local PURCHASE_REFRESH_DELAYS_SEC = { 0.15, 0.45, 1.0 }
 local normalizeItemID = shared.normalizeItemID
 
---- Track AH purchases until bags catch up so cart Have/Buy update immediately.
-function Tradewright:NoteAuctionCartPurchase(itemID, quantity, source)
+-- A purchase of an item the Opportunities lists name is a flip; its result is followed in the
+-- Inventory module, when that is loaded.
+local function noteFlipPurchase(pe, itemID, quantity, paidCopper)
+	if pe.NoteFlipPurchase and pe:IsFlipPurchase(itemID) then
+		pe:NoteFlipPurchase(itemID, quantity, paidCopper)
+	end
+end
+
+--- Track AH purchases until bags catch up so cart Have/Buy update immediately. `paidCopper` is what
+--- the purchase cost in all, when the caller knows it.
+function Tradewright:NoteAuctionCartPurchase(itemID, quantity, source, paidCopper)
 	itemID = normalizeItemID(itemID)
 	quantity = math.max(0, math.floor(tonumber(quantity) or 0))
 	if not itemID or quantity <= 0 then
 		return false
 	end
+	noteFlipPurchase(self, itemID, quantity, paidCopper)
 	local state = self:GetState()
 	local currentCharacterKey = self:GetCharacterKey()
 	local live = 0

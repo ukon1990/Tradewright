@@ -11,6 +11,7 @@
 
 Bootstrap.lua
 src\modules\Tradewright_Ledger.lua
+src\modules\Tradewright_FlipResults.lua
 src\modules\Tradewright_Income.lua
 src\modules\Tradewright_Farm.lua
 src\modules\Tradewright_CraftQueue.lua

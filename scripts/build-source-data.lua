@@ -102,6 +102,7 @@ end
 
 local addon = {}
 loadAddonFile(ADDON .. "src/util/Tradewright_SourceLogic.lua", addon)
+loadAddonFile(ADDON .. "src/util/Tradewright_NpcInfoLogic.lua", addon)
 loadAddonFile(ADDON .. "src/util/Tradewright_DensityLogic.lua", addon)
 loadAddonFile(ADDON .. "src/util/Tradewright_SourceShipping.lua", addon)
 loadAddonFile(DATA_FILE, addon)

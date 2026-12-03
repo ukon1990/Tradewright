@@ -4,6 +4,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- The lists of the Opportunities tab. Each view supplies: id, label, getRows(pe, onReady) → rows, insights, funnel,
 -- columns(pe), detailRows(pe, row), riskText(pe, row), subtitle(pe, row), tooltipPairs(pe, row),
 -- setStats(pe, stats, rows, insights) with the four stat tiles left to right, footer(pe, rows, insights), emptyTitle, emptyHint.
+-- `usesBudget` shows "Fit my gold" above the list, `usesLimit` the spending limit beside it and
+-- `usesSellsFilter` the fewest sales a day.
 -- Both lists sort on a column with the id "profit", so the table keeps its sort across a switch.
 
 -- Money columns want room for "1,234g 56s 78c" and shrink toward their minWidth when the window is narrow.
@@ -179,13 +181,32 @@ local function flipRiskText(pe, row)
 	return range .. breakEven .. caveat
 end
 
+-- What the flip plan had to work with: the limit, what is out in unsold flips, and the gold at hand.
+local function budgetNote(pe, budget)
+	local youHave = pe:FormatCopperShort(budget.gold)
+	if not budget.limit then
+		return string.format(L["You have %s"], youHave)
+	elseif budget.unsold > 0 then
+		return string.format(L["Limit %s · %s in unsold flips · you have %s"],
+			pe:FormatCopperShort(budget.limit), pe:FormatCopperShort(budget.unsold), youHave)
+	end
+	return string.format(L["Limit %s · you have %s"], pe:FormatCopperShort(budget.limit), youHave)
+end
+
 local function flipStats(pe, stats, rows, insights)
 	local profitTile, goldNeededTile, coverageTile, cutTile = unpack(stats)
 	local opts = pe:GetFlipOptions()
-	local profit, note, settled = settledSum(pe, rows, "profit", L["After the auction cut"])
-	profitTile:SetValues(string.format(L["Expected profit, all %d"], settled), pe:FormatSignedMoney(profit), note, "success")
-	local youHave = string.format(L["You have %s"], pe:FormatCopperShort(GetMoney()))
-	goldNeededTile:SetValues(L["Gold needed"], pe:FormatCopperShort((settledSum(pe, rows, "cost", ""))), youHave)
+	local plan = pe:GetFlipPlan()
+	if plan then
+		local profit, note, settled = settledSum(pe, rows, "profit", L["After the auction cut"])
+		profitTile:SetValues(string.format(L["Expected profit, these %d"], settled), pe:FormatSignedMoney(profit), note, "success")
+		goldNeededTile:SetValues(L["Gold needed"], pe:FormatCopperShort(plan.cost), budgetNote(pe, plan.budget))
+	else
+		local profit, note, settled = settledSum(pe, rows, "profit", L["After the auction cut"])
+		profitTile:SetValues(string.format(L["Expected profit, all %d"], settled), pe:FormatSignedMoney(profit), note, "success")
+		local youHave = string.format(L["You have %s"], pe:FormatCopperShort(GetMoney()))
+		goldNeededTile:SetValues(L["Gold needed"], pe:FormatCopperShort((settledSum(pe, rows, "cost", ""))), youHave)
+	end
 	coverageStat(pe, coverageTile, insights)
 	cutTile:SetValues(L["Auction cut"], pe:FormatPercent(opts.cut), string.format(L["Last scan %s"], lastScanText(pe, insights)))
 end
@@ -202,9 +223,12 @@ local flips = {
 	subtitle = function(pe, row) return string.format(L["%s below its usual price"], pe:FormatPercent(row.discount)) end,
 	tooltipPairs = function(pe, row) return { { L["Profit each after the cut"], pe:FormatSignedMoney(row and row.profitEach) } } end,
 	footer = function(pe, rows, insights)
-		return string.format(L["%d flips from %s items"], #rows, pe:FormatNumberGrouped(insights.itemCount or 0)),
-			string.format(L["Auction cut %s · Buy is capped at a share of a day's sales"], pe:DescribeAuctionCut())
+		local plan = pe:GetFlipPlan()
+		local counts = plan and string.format(L["%d of %d flips fit your gold"], #rows, plan.allCount)
+			or string.format(L["%d flips from %s items"], #rows, pe:FormatNumberGrouped(insights.itemCount or 0))
+		return counts, string.format(L["Auction cut %s · Buy is capped at a share of a day's sales"], pe:DescribeAuctionCut())
 	end,
+	usesBudget = true, usesLimit = true, usesSellsFilter = true,
 }
 
 -- ---------- Sure things: listed under vendor price ----------
@@ -255,8 +279,13 @@ end
 
 local function vendorStats(pe, stats, rows, insights)
 	local gainTile, goldNeededTile, itemsTile, lastScanTile = unpack(stats)
+	local plan = pe:GetWholePlan("vendor")
 	gainTile:SetValues(string.format(L["Profit, all %d"], #rows), pe:FormatSignedMoney(sumOf(rows, "gain")), L["Sold to a vendor, no auction cut"], "success")
 	goldNeededTile:SetValues(L["Gold needed"], pe:FormatCopperShort(sumOf(rows, "cost")), string.format(L["You have %s"], pe:FormatCopperShort(GetMoney())))
+	if plan then
+		gainTile:SetValues(string.format(L["Profit, these %d"], #rows), pe:FormatSignedMoney(sumOf(rows, "gain")),
+			L["Sold to a vendor, no auction cut"], "success")
+	end
 	itemsTile:SetValues(L["Items"], tostring(#rows), L["Listed below their vendor price"])
 	lastScanTile:SetValues(L["Last scan"], lastScanText(pe, insights), L["Listings may have changed since"])
 end
@@ -273,9 +302,12 @@ local vendor = {
 	subtitle = function(pe, row) return string.format(L["Listed below the %s a vendor pays"], pe:FormatCopperShort(row.vendorSell)) end,
 	tooltipPairs = function(pe, row) return { { L["A vendor pays"], pe:FormatCopperFull(row and row.vendorSell) } } end,
 	footer = function(pe, rows, insights)
-		return string.format(L["%d items from %s scanned"], #rows, pe:FormatNumberGrouped(insights.itemCount or 0)),
-			L["Profit = vendor price minus what you pay"]
+		local plan = pe:GetWholePlan("vendor")
+		local counts = plan and string.format(L["%d of %d sure things fit your gold"], #rows, plan.allCount)
+			or string.format(L["%d items from %s scanned"], #rows, pe:FormatNumberGrouped(insights.itemCount or 0))
+		return counts, L["Profit = vendor price minus what you pay"]
 	end,
+	usesBudget = true,
 }
 
 -- ---------- Price gaps: a few cheap listings under a much higher next price ----------
@@ -334,7 +366,8 @@ local function gapStats(pe, stats, rows, insights)
 	local gainTile, goldNeededTile, riskTile, lastScanTile = unpack(stats)
 	local gain, note, settled = settledSum(pe, rows, "gain", L["After the auction cut"])
 	gainTile:SetValues(string.format(L["Profit if all %d hold"], settled), pe:FormatSignedMoney(gain), note, "warning")
-	local youHave = string.format(L["You have %s"], pe:FormatCopperShort(GetMoney()))
+	local plan = pe:GetWholePlan("gaps")
+	local youHave = plan and budgetNote(pe, plan.budget) or string.format(L["You have %s"], pe:FormatCopperShort(GetMoney()))
 	goldNeededTile:SetValues(L["Gold needed"], pe:FormatCopperShort((settledSum(pe, rows, "cost", ""))), youHave)
 	riskTile:SetValues(L["Risky"], L["Read first"], L["Pays only if nobody lists under you"], "warning")
 	lastScanTile:SetValues(L["Last scan"], lastScanText(pe, insights), L["Listings may have changed since"])
@@ -352,9 +385,12 @@ local gaps = {
 	subtitle = function(pe, row) return string.format(L["Risky · next price is %s higher"], pe:FormatPercent(row.gapPct)) end,
 	tooltipPairs = function(pe, row) return { { L["Cost to clear"], pe:FormatCopperFull(row and row.cost) } } end,
 	footer = function(pe, rows, insights)
-		return string.format(L["%d price gaps from %s items"], #rows, pe:FormatNumberGrouped(insights.itemCount or 0)),
-			string.format(L["Risky: profit counts the %s cut, not undercuts"], pe:DescribeAuctionCut())
+		local plan = pe:GetWholePlan("gaps")
+		local counts = plan and string.format(L["%d of %d price gaps fit your gold"], #rows, plan.allCount)
+			or string.format(L["%d price gaps from %s items"], #rows, pe:FormatNumberGrouped(insights.itemCount or 0))
+		return counts, string.format(L["Risky: profit counts the %s cut, not undercuts"], pe:DescribeAuctionCut())
 	end,
+	usesBudget = true, usesLimit = true,
 }
 
 -- ---------- Sell now: owned items priced above usual that sell ----------

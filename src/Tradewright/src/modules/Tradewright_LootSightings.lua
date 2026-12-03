@@ -16,8 +16,9 @@ local CAST_WINDOW_SEC = 3
 -- be opened again; neither is a new loot.
 local MAX_REMEMBERED_SOURCES = 5000
 
--- The last gathering or Pick Pocket cast: its kind, when it went off and the name of its target
--- (a node's name, which the loot window does not give).
+-- The player's last cast: when it went off, the name of its target (a node's or chest's name, which
+-- the loot window does not give; opening a chest is a cast too) and its kind when it gathered or
+-- picked a pocket.
 local lastCast = { kind = nil, at = 0, target = nil }
 local sentTarget
 local countedSources, countedTotal = {}, 0
@@ -139,10 +140,10 @@ local function recordFishing(pe, bySource)
 	end
 end
 
--- What a source is called: a creature's name from its unit, a node's from the gathering cast.
-local function nameOfSource(kind, guid, recentCast)
+-- What a source is called: a creature's name from its unit, a node's from the cast that opened it.
+local function nameOfSource(pe, kind, guid)
 	if kind == "object" then
-		return recentCast == "gather" and lastCast.target or nil
+		return (pe:Now() - lastCast.at) <= CAST_WINDOW_SEC and lastCast.target or nil
 	end
 	return nameOfCreature(guid)
 end
@@ -156,9 +157,11 @@ local function recordLootWindow(pe)
 	local recentCast = recentCastKind(pe)
 	for guid, loot in pairs(bySource) do
 		local kind = lootKind(guid, recentCast)
-		if kind and countOnce(kind, guid) then
+		-- A quest object gives nothing that sells or crafts: it is no source worth keeping.
+		local worthKeeping = kind ~= "object" or SourceLogic.HoldsAnything(loot)
+		if kind and worthKeeping and countOnce(kind, guid) then
 			local _, id = SourceLogic.SourceOfGUID(guid)
-			pe:RecordLootSighting({ kind = kind, id = id, name = nameOfSource(kind, guid, recentCast), loot = loot })
+			pe:RecordLootSighting({ kind = kind, id = id, name = nameOfSource(pe, kind, guid), loot = loot })
 		end
 	end
 end
@@ -173,9 +176,8 @@ local function onCastSent(unit, target)
 end
 
 local function onCastSucceeded(unit, _, spellID)
-	local kind = unit == "player" and castKind(spellID)
-	if kind then
-		lastCast.kind, lastCast.at, lastCast.target = kind, Tradewright:Now(), sentTarget
+	if unit == "player" then
+		lastCast.kind, lastCast.at, lastCast.target = castKind(spellID), Tradewright:Now(), sentTarget
 	end
 end
 

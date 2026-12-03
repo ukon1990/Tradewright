@@ -3,8 +3,9 @@ local _, Tradewright = ...
 -- The buy key (key binding, or /tw buy in a macro): each press buys one auction of the item shown
 -- in the auction house. It buys at the row the player picked (the first row until they click
 -- another), so it does not race other buyers for the cheapest one, and never above a max price per
--- item: a max the player typed, else the disenchant value less the salvage buy margin. A row above
--- the max is passed over for the nearest one under it.
+-- item: a max the player typed, else the price an Opportunities list buys the item up to, else the
+-- disenchant value less the salvage buy margin. A row above the max is passed over for the nearest
+-- one under it.
 -- Two lists can show the item: the modern buy page (AuctionHouseFrame.ItemBuyFrame, which Forever
 -- shows, read through C_AuctionHouse) and the classic auction list (GetAuctionItemInfo("list")).
 -- A key press is a hardware event, so the client takes the bid as it takes a click on Buyout; the
@@ -115,17 +116,27 @@ local function readShownAuctions()
 	return { rows = rows, itemID = itemID, itemName = itemName, bid = bidOnClassicRow }
 end
 
+-- What `itemID` is worth disenchanted, less the salvage buy margin; nil when that is not known.
+local function disenchantMaxEach(pe, itemID)
+	local input = pe.GetSalvageValue and pe.GetSalvageBuyMargin and pe:GetSalvageInput("disenchant", itemID)
+	local worth = input and pe:GetSalvageValue("disenchant", input)
+	return worth and math.floor(worth.value * (1 - pe:GetSalvageBuyMargin())) or nil
+end
+
 --- The highest price per item the buy key pays for `itemID`, and where it comes from:
---- `copper, "typed" | "disenchant"`, or nil when there is none.
+--- `copper, "typed" | "opportunity" | "disenchant"`, or nil when there is none.
 function Tradewright:GetAuctionBuyMaxEach(itemID)
 	local typed = (self:GetState().auctionBuyMaxEach or {})[itemID]
 	if typed then
 		return typed, "typed"
 	end
-	local input = itemID and self.GetSalvageValue and self.GetSalvageBuyMargin and self:GetSalvageInput("disenchant", itemID)
-	local worth = input and self:GetSalvageValue("disenchant", input)
-	if worth then
-		return math.floor(worth.value * (1 - self:GetSalvageBuyMargin())), "disenchant"
+	local opportunity = itemID and self.GetOpportunityBuyMaxEach and self:GetOpportunityBuyMaxEach(itemID)
+	if opportunity then
+		return opportunity, "opportunity"
+	end
+	local disenchant = itemID and disenchantMaxEach(self, itemID)
+	if disenchant then
+		return disenchant, "disenchant"
 	end
 	return nil
 end
@@ -254,9 +265,11 @@ local function createBox(pe, parent)
 	holder.input = CreateFrame("EditBox", nil, holder, "InputBoxTemplate")
 	holder.input:SetSize(80, 20)
 	holder.input:SetAutoFocus(false)
-	holder.input:SetPoint("RIGHT", holder, "RIGHT", 0, 0)
+	-- A skinned edit box draws its surface 6px outside itself on each side.
+	holder.input:SetPoint("RIGHT", holder, "RIGHT", -6, 0)
+	pe:SkinEditBox(holder.input)
 	holder.label = holder:CreateFontString(nil, "OVERLAY", "GameFontHighlightSmall")
-	holder.label:SetPoint("RIGHT", holder.input, "LEFT", -10, 0)
+	holder.label:SetPoint("RIGHT", holder.input, "LEFT", -14, 0)
 	holder.input:SetScript("OnEnterPressed", function(self)
 		local itemID = currentItemID()
 		if itemID then
@@ -274,6 +287,7 @@ end
 
 local SOURCE_LABELS = {
 	typed = L["Buy key max each (yours, empty for the default):"],
+	opportunity = L["Buy key max each (from the Opportunities list):"],
 	disenchant = L["Buy key max each (disenchant value less your margin):"],
 }
 

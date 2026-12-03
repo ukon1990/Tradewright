@@ -78,6 +78,5 @@ In-game on Forever (restart the client: new files): scans on 5 or more days → 
 
 ## Out of scope
 
-- Tracking a flip after the purchase (F44 gives realized profit per item)
-- A per-item position limit from the player's gold
+- Tracking a flip after the purchase, and a limit from the player's gold (both now [F59](../f59-flips-that-fit-your-gold/README.md))
 - Alerts or sounds when a flip appears

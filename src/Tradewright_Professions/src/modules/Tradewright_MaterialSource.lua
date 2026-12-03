@@ -29,6 +29,24 @@ local function craftUnitCostIndex(pe)
 	return state.craftUnitCostIndex or {}
 end
 
+local function partialCostIndex(pe)
+	local state = pe:GetState()
+	local complete = craftUnitCostIndex(pe)
+	if state.craftPartialCostRows ~= state.craftUnitCostRows then
+		state.craftPartialCostRows = state.craftUnitCostRows
+		state.craftPartialCostIndex = pe.MaterialLogic.PartialCostIndex(withoutCooldowns(pe, state.craftUnitCostRows or {}), complete)
+	end
+	return state.craftPartialCostIndex or {}
+end
+
+--- The cheapest craft of `itemID` on any of your characters: `{ cost, crafter, row, outputQty,
+--- missingPrice }` per unit, or nil when none of them knows a recipe for it. With `missingPrice` a
+--- material has no price and `cost` counts only the priced ones.
+function Tradewright:GetCraftSource(itemID)
+	local id = tonumber(itemID)
+	return craftUnitCostIndex(self)[id] or partialCostIndex(self)[id]
+end
+
 --- Cost per unit of crafting `itemID` yourself and who can: `cost, crafterKey`, or nil.
 function Tradewright:GetCraftUnitCost(itemID)
 	local entry = craftUnitCostIndex(self)[tonumber(itemID)]

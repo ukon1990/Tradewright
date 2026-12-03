@@ -37,6 +37,21 @@ local function createAddToCartButton(pe, panel, card)
 	return button
 end
 
+-- A list's own button for the selected row (`view.rowAction = { label, isShown(row), run(pe, row) }`),
+-- in the place of "Add to cart": no list has both.
+local function createRowActionButton(pe, panel, card)
+	local button = pe:CreateButton(card.body, "", function()
+		local action = currentView(pe).rowAction
+		if action and panel.selected then
+			action.run(pe, panel.selected)
+			OpportunitiesTab:Refresh()
+		end
+	end)
+	button:SetPoint("BOTTOMLEFT", card.open, "TOPLEFT", 0, 4)
+	button:SetPoint("BOTTOMRIGHT", card.open, "TOPRIGHT", 0, 4)
+	return button
+end
+
 local function buildDetail(pe, panel)
 	local card = pe:CreateInset(panel)
 	card:SetWidth(DETAIL_WIDTH)
@@ -66,6 +81,7 @@ local function buildDetail(pe, panel)
 	card.open:SetPoint("BOTTOMLEFT")
 	card.open:SetPoint("BOTTOMRIGHT")
 	card.addToCart = createAddToCartButton(pe, panel, card)
+	card.rowAction = createRowActionButton(pe, panel, card)
 	card.openHint = pe:CreateText(card.body, "GameFontHighlightSmall", "textMuted")
 	card.openHint:SetPoint("BOTTOMLEFT", card.addToCart, "TOPLEFT", 0, 6)
 	card.openHint:SetPoint("BOTTOMRIGHT", card.addToCart, "TOPRIGHT", 0, 6)
@@ -84,11 +100,15 @@ local function showDetail(pe, panel, row)
 	end
 	card.header:SetItem(row.itemID, pe:GetItemDisplayName(row.itemID), view.subtitle(pe, row))
 	card.facts:SetRows(view.detailRows(pe, row))
+	card.riskHeading:SetText(view.riskHeading or L["What could go wrong"])
 	card.risk:SetText(view.riskText(pe, row))
 	local ahOpen = pe.IsAuctionHouseFrameOpen and pe:IsAuctionHouseFrameOpen()
 	card.open:SetEnabled(ahOpen == true)
 	-- Only lists of things to buy fill the cart; "Sell now" rows are items the player owns.
 	card.addToCart:SetShown(row.buyQty ~= nil or row.cost ~= nil)
+	local action = view.rowAction
+	card.rowAction:SetShown(action ~= nil and action.isShown(row))
+	card.rowAction:SetText(action and action.label or "")
 	card.openHint:SetText(ahOpen and "" or L["Open the auction house to go to this item."])
 end
 
@@ -148,10 +168,76 @@ local function buildViewButtons(pe, panel)
 	end
 end
 
+-- The spending limit in whole gold; empty or 0 means all the gold the character has.
+local function createLimitBox(pe, parent)
+	local box = pe:CreateSearchBox(parent, L["All my gold"], function(text)
+		local limitGold = tonumber(text)
+		pe:SetSetting("opportunities.budgetGold", limitGold and limitGold > 0 and limitGold or nil)
+		OpportunitiesTab:Refresh()
+	end, 0.4)
+	box:SetNumeric(true)
+	box:SetMaxLetters(6)
+	box:SetWidth(84)
+	box:SetJustifyH("RIGHT")
+	local limitGold = tonumber(pe:GetSetting("opportunities.budgetGold", nil))
+	box:SetText(limitGold and tostring(limitGold) or "")
+	return box
+end
+
+-- The fewest sales a day a flip's item must have: the same setting as in Settings, Opportunities.
+local function createSellsDropdown(pe, parent)
+	local choices = {}
+	for _, perDay in ipairs(pe.FlipLogic.MIN_SELLS_PER_DAY_CHOICES) do
+		choices[#choices + 1] = { value = perDay, label = string.format(L["Sells %s+ a day"], perDay) }
+	end
+	return pe:CreateSettingDropdown(parent, {
+		setting = "opportunities.minSellsPerDay", default = pe.FlipLogic.DEFAULT_MIN_SELLS_PER_DAY, width = 124, choices = choices,
+		onChanged = function() OpportunitiesTab:Refresh() end,
+		tooltip = L["Leaves out items that sell less often than this. Few sales a day means a flip may sit unsold."],
+	})
+end
+
+-- Shows the controls the list uses (`usesBudget`, `usesLimit`, `usesSellsFilter`) and closes the room
+-- of a hidden spending limit.
+local function showBudgetControls(controls, view)
+	controls:SetShown(view.usesBudget == true)
+	controls.limit:SetShown(view.usesLimit == true)
+	controls.limitLabel:SetShown(view.usesLimit == true)
+	controls.sells:SetShown(view.usesSellsFilter == true)
+	controls.fit:ClearAllPoints()
+	if view.usesLimit then
+		controls.fit:SetPoint("RIGHT", controls.limitLabel, "LEFT", -16, 0)
+	else
+		controls.fit:SetPoint("RIGHT")
+	end
+end
+
+-- The sales filter, "Fit my gold" and the spending limit, at the right end of the list buttons' row.
+local function buildBudgetControls(pe, panel)
+	local controls = CreateFrame("Frame", nil, panel.viewRow)
+	controls:SetPoint("RIGHT")
+	controls:SetSize(1, 26)
+	controls.limit = createLimitBox(pe, controls)
+	-- A skinned edit box draws its surface 6px outside itself on each side.
+	controls.limit:SetPoint("RIGHT", -6, 0)
+	controls.limitLabel = pe:CreateText(controls, "GameFontHighlightSmall", "textMuted")
+	controls.limitLabel:SetPoint("RIGHT", controls.limit, "LEFT", -12, 0)
+	controls.limitLabel:SetText(L["Spend at most, gold"])
+	controls.fit = pe:CreateCheckbox(controls, L["Fit my gold"], function(checked)
+		pe:SetSetting("opportunities.fitBudget", checked)
+		OpportunitiesTab:Refresh()
+	end)
+	controls.fit.check:SetChecked(pe:GetSetting("opportunities.fitBudget", true) == true)
+	controls.sells = createSellsDropdown(pe, controls)
+	controls.sells:SetPoint("RIGHT", controls.fit, "LEFT", -16, 0)
+	panel.budgetControls = controls
+end
+
 local function buildPanel(pe, container)
 	local panel = CreateFrame("Frame", nil, container)
 	panel:SetAllPoints()
 	buildViewButtons(pe, panel)
+	buildBudgetControls(pe, panel)
 	panel.statsRow = CreateFrame("Frame", nil, panel)
 	panel.statsRow:SetPoint("TOPLEFT", panel.viewRow, "BOTTOMLEFT", 0, -GAP)
 	panel.statsRow:SetPoint("TOPRIGHT", panel.viewRow, "BOTTOMRIGHT", 0, -GAP)
@@ -203,6 +289,14 @@ end
 function OpportunitiesTab:ApplyTheme() -- luacheck: ignore 212
 end
 
+--- The flip plan follows the gold at hand, so its list is redrawn when the gold changes.
+function Tradewright:RefreshOpportunitiesForGold()
+	local panel = self.ui and self.ui.opportunitiesPanel
+	if panel and panel:IsVisible() and currentView(self).usesBudget then
+		OpportunitiesTab:Refresh()
+	end
+end
+
 function OpportunitiesTab:Refresh()
 	local pe = Tradewright
 	local panel = pe.ui and pe.ui.opportunitiesPanel
@@ -220,6 +314,9 @@ function OpportunitiesTab:Refresh()
 		panel.table:SetRows({})
 		panel.shownView = view
 	end
+	showBudgetControls(panel.budgetControls, view)
+	-- The setting may have been changed in Settings since the dropdown was last drawn.
+	panel.budgetControls.sells:RefreshText()
 	panel.table:SetColumns(view.columns(pe))
 	panel.table:SetEmptyText(view.emptyTitle, view.emptyHint)
 	refreshViewButtons(pe, panel, view)

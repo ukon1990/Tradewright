@@ -12,7 +12,10 @@ local function check(name, cond, detail)
 end
 
 local pe = {}
-for _, file in ipairs({ "Tradewright_SourceLogic.lua", "Tradewright_DensityLogic.lua", "Tradewright_SourceShipping.lua" }) do
+for _, file in ipairs({
+	"Tradewright_SourceLogic.lua", "Tradewright_NpcInfoLogic.lua", "Tradewright_DensityLogic.lua",
+	"Tradewright_SourceShipping.lua", "Tradewright_SavedFormatLogic.lua",
+}) do
 	local chunk, err = loadfile(root .. "/src/util/" .. file)
 	assert(chunk, err)
 	chunk("Tradewright", pe)
@@ -116,6 +119,9 @@ do
 	check("Tallied: crafting items and recipes, priced or not", SL.IsTalliedItem({ classID = 7 }) and SL.IsTalliedItem({ classID = 9 }))
 	check("Tallied: gear and junk once they sell", SL.IsTalliedItem({ classID = 4, sellPrice = 12 })
 		and SL.IsTalliedItem({ classID = 15, hasAuctionPrice = true }) and not SL.IsTalliedItem({ classID = 4, sellPrice = 0 }))
+	check("Holds anything: coin or a counted item, a quest object's loot holds nothing",
+		SL.HoldsAnything({ coin = 5, items = {} }) and SL.HoldsAnything({ coin = 0, items = { [2770] = 1 } })
+		and not SL.HoldsAnything(SL.LootBySource({ { itemID = 5000, tallied = false, sources = { { guid = "g", quantity = 1 } } } }).g))
 	check("Tallied: never a quest item", not SL.IsTalliedItem({ classID = 12, sellPrice = 5 }))
 
 	local store = SL.EnsureStore(nil, "me")
@@ -287,6 +293,25 @@ do
 	SL.RememberObject(theirs, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 })
 	SL.Prune(theirs, withVein)
 	check("Prune: a node the shipped data names and places is dropped", theirs.objects[1731] == nil)
+end
+
+do
+	-- Saved before quest objects were skipped: a quest object (opened, nothing counted, in two
+	-- epochs), a chest that gave coin once, and a vein in a dungeon difficulty.
+	local saved = SL.EnsureStore(nil, "me")
+	saved.objects = { [1] = { name = "Supply Crate", places = {} }, [2] = { name = "Chest", places = {} }, [3] = { places = {} } }
+	saved.tallies = {
+		[1] = { o1 = { opened = 2, items = {} }, o2 = { opened = 1, items = {} }, n7 = { opened = 1, items = {} } },
+		[2] = { o1 = { opened = 1, items = {} }, o2 = { opened = 1, coin = 40, items = {} }, ["o3@1"] = { opened = 1, items = { [2770] = 1 } } },
+	}
+	local steps = pe.SavedFormatLogic.STEPS.TradewrightSourcesDB
+	steps[#steps](saved)
+	steps[#steps](saved)
+	check("Cleanup: a quest object and its tallies are gone", saved.objects[1] == nil
+		and saved.tallies[1].o1 == nil and saved.tallies[2].o1 == nil)
+	check("Cleanup: objects that gave coin or items stay, with every tally", saved.objects[2] and saved.objects[3]
+		and saved.tallies[1].o2 and saved.tallies[2].o2 and saved.tallies[2]["o3@1"])
+	check("Cleanup: creature tallies are untouched", saved.tallies[1].n7 ~= nil)
 end
 
 if failed > 0 then

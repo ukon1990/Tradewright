@@ -182,6 +182,7 @@ local function onPlayerMoney(self)
 		self:RecordWalletObservation(self:GetCharacterKey(), GetMoney(), time())
 	end
 	callOptional(self, "RefreshShellStatus")
+	callOptional(self, "RefreshOpportunitiesForGold")
 end
 
 -- Fulfil, release and reject all close the order on our side, but only when the server accepted it.

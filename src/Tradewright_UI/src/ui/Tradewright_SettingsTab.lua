@@ -217,8 +217,9 @@ local function opportunitiesSection()
 			options = choices({ 0.15, 0.2, 0.25, 0.3, 0.4 }, L["%d%% or more"], 100), onChange = refreshOpportunities },
 		{ kind = "select", label = L["Smallest profit worth showing"], path = "opportunities.minProfitCopper", default = 10000,
 			options = moneyChoices({ 1000, 2500, 5000, 10000, 50000, 100000, 250000, 500000 }), onChange = refreshOpportunities },
-		{ kind = "select", label = L["An item must sell at least"], path = "opportunities.minSellsPerDay", default = 1,
-			options = choices({ 0.5, 1, 5, 20 }, L["%s a day"]), onChange = refreshOpportunities },
+		{ kind = "select", label = L["An item must sell at least"], path = "opportunities.minSellsPerDay",
+			default = Tradewright.FlipLogic.DEFAULT_MIN_SELLS_PER_DAY,
+			options = choices(Tradewright.FlipLogic.MIN_SELLS_PER_DAY_CHOICES, L["%s a day"]), onChange = refreshOpportunities },
 		{ kind = "check", label = L["Also show items with only 2 to 4 days of prices, marked Early"], path = "opportunities.allowEarly",
 			default = false, onChange = refreshOpportunities },
 		{ kind = "check", label = L["Show items listed below their vendor price"], path = "opportunities.showVendor", default = true,
@@ -230,6 +231,10 @@ local function opportunitiesSection()
 		{ kind = "select", label = L["Buy no more than"], path = "opportunities.dayShare", default = 0.34,
 			options = { { value = 0.1, label = L["A tenth of a day's sales"] }, { value = 0.34, label = L["A third of a day's sales"] },
 				{ value = 1, label = L["A day's sales"] } }, onChange = refreshOpportunities },
+		{ kind = "select", label = L["With \"Fit my gold\", one flip takes at most"], path = "opportunities.flipShare", default = 0.34,
+			options = { { value = 0.25, label = L["A quarter of what I can spend"] }, { value = 0.34, label = L["A third of what I can spend"] },
+				{ value = 0.5, label = L["Half of what I can spend"] }, { value = 1, label = L["All of it"] } },
+			onChange = refreshOpportunities },
 	} }
 end
 

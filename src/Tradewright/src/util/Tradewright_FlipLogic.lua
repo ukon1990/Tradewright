@@ -4,7 +4,12 @@ local _, Tradewright = ...
 local FlipLogic = {}
 Tradewright.FlipLogic = FlipLogic
 
-local DEFAULTS = { minDiscount = 0.25, minProfit = 10000, minSellsPerDay = 1, dayShare = 1 / 3 }
+-- Below about 3 sales a day the estimate rests on one or two vanished listings, so a flip may sit unsold.
+FlipLogic.DEFAULT_MIN_SELLS_PER_DAY = 3
+--- The choices offered for the fewest sales a day a flip's item must have.
+FlipLogic.MIN_SELLS_PER_DAY_CHOICES = { 0.5, 1, 2, 3, 5, 10, 20 }
+
+local DEFAULTS = { minDiscount = 0.25, minProfit = 10000, minSellsPerDay = FlipLogic.DEFAULT_MIN_SELLS_PER_DAY, dayShare = 1 / 3 }
 
 local function option(opts, key)
 	local value = opts and tonumber(opts[key])
@@ -28,20 +33,35 @@ function FlipLogic.ExpectedDepositLoss(deposit, saleChance)
 	return (tonumber(deposit) or 0) * (1 - chance) / chance
 end
 
--- How many to buy and what it costs. With price steps: everything listed at or under the limit price,
--- capped at a share of a day's sales. Without: one unit at the lowest price, quantity unknown.
-local function flipQuantity(item, limitPrice, opts)
-	local MS = Tradewright.MarketSignals
-	if not (item.steps and #item.steps > 0) then
-		return { units = 1, cost = item.price }
+-- The most of the cheapest listings, up to `mostUnits`, that `maxCost` copper pays for, and what they cost.
+local function unitsWithin(steps, mostUnits, maxCost)
+	local units, cost = 0, 0
+	for index = 1, #steps, 2 do
+		local price = steps[index]
+		local take = math.min(mostUnits - units, steps[index + 1], math.floor((maxCost - cost) / price))
+		if take <= 0 then
+			break
+		end
+		units, cost = units + take, cost + take * price
 	end
-	local listedUnder = MS.CostToClear(item.steps, limitPrice).qty
+	return units, cost
+end
+
+-- How many to buy and what it costs. With price steps: everything listed at or under the limit price,
+-- capped at a share of a day's sales and at `opts.maxCost` copper. Without: one unit at the lowest
+-- price, quantity unknown. Nil when nothing can be bought.
+local function flipQuantity(item, limitPrice, opts)
+	local maxCost = option(opts, "maxCost") or math.huge
+	if not (item.steps and #item.steps > 0) then
+		return item.price <= maxCost and { units = 1, cost = item.price } or nil
+	end
+	local listedUnder = Tradewright.MarketSignals.CostToClear(item.steps, limitPrice).qty
 	local cap = math.max(1, math.ceil(option(opts, "dayShare") * item.sellsPerDay))
-	local buyQty = math.min(listedUnder, cap)
+	local buyQty, cost = unitsWithin(item.steps, math.min(listedUnder, cap), maxCost)
 	if buyQty < 1 then
 		return nil
 	end
-	return { units = buyQty, buyQty = buyQty, listedUnder = listedUnder, cost = MS.AverageFill(item.steps, buyQty) * buyQty }
+	return { units = buyQty, buyQty = buyQty, listedUnder = listedUnder, cost = cost }
 end
 
 -- Why an item is not a flip candidate: "discount" (not far enough under usual, or no price) or "sells"
@@ -58,8 +78,8 @@ local function rejectReason(item, opts)
 end
 
 --- One flip row for `item = { itemID, storageKey, price, usual, sellsPerDay, confidence, steps, depositLoss }`,
---- or nil and the reason ("discount", "sells" or "profit") when it is not worth showing. Profit is after
---- the cut and the expected deposit loss.
+--- or nil and the reason ("discount", "sells", "budget" or "profit") when it is not worth showing. Profit
+--- is after the cut and the expected deposit loss. `opts.maxCost` (copper) is the most the flip may cost.
 function FlipLogic.BuildFlipRow(item, opts)
 	local reason = rejectReason(item, opts)
 	if reason then
@@ -68,8 +88,11 @@ function FlipLogic.BuildFlipRow(item, opts)
 	local cut = option(opts, "cut")
 	local limitPrice = item.usual * (1 - option(opts, "minDiscount"))
 	local buy = flipQuantity(item, limitPrice, opts)
-	local profit = buy and buy.units * item.usual * (1 - cut) - buy.cost - (tonumber(item.depositLoss) or 0) * buy.units
-	if not profit or profit < option(opts, "minProfit") then
+	if not buy then
+		return nil, option(opts, "maxCost") and "budget" or "profit"
+	end
+	local profit = buy.units * item.usual * (1 - cut) - buy.cost - (tonumber(item.depositLoss) or 0) * buy.units
+	if profit < option(opts, "minProfit") then
 		return nil, "profit"
 	end
 	return {
@@ -99,6 +122,85 @@ function FlipLogic.BuildFlipRows(items, opts, drops)
 		return a.profit > b.profit
 	end)
 	return rows
+end
+
+-- Return per day the gold is tied up. With little gold, a flip that sells within the day frees its
+-- gold for the next one, so it beats a flip with the same return that takes a week.
+local function returnPerDay(row)
+	local daysToSell = math.max(1, (row.buyQty or 1) / row.sellsPerDay)
+	return row.roi / daysToSell
+end
+
+--- What a flip plan may spend, in copper, and the most one flip may take. `limit` is the player's
+--- spending limit, nil without one: the most gold out in flips at once, so `unsold` (flips bought and
+--- not sold yet) counts against it. `cartCopper`, what the cart will cost, is spoken for either way.
+--- `share` is the part of the limit (of the gold, without one) a single flip may take.
+function FlipLogic.SpendingRoom(gold, limit, unsold, cartCopper, share)
+	local room = limit and math.min(gold, limit - unsold) or gold
+	return math.max(0, room - cartCopper), math.floor(share * (limit or gold))
+end
+
+--- The flips to buy with `budget` copper: best return per day first, each cut down to what is left and
+--- to `opts.maxPerFlip` copper (so one item never takes the whole budget), dropped when the smaller buy
+--- no longer makes `minProfit`. Returns the rows, most profit first, and what they cost together.
+function FlipLogic.PlanWithinBudget(items, opts, budget)
+	local itemByID = {}
+	for _, item in ipairs(items or {}) do
+		itemByID[item.itemID] = item
+	end
+	local wanted = FlipLogic.BuildFlipRows(items, opts)
+	table.sort(wanted, function(a, b)
+		return returnPerDay(a) > returnPerDay(b)
+	end)
+	local maxPerFlip = tonumber(opts and opts.maxPerFlip) or math.huge
+	local limited = setmetatable({}, { __index = opts or {} })
+	local plan, left = {}, budget
+	for _, row in ipairs(wanted) do
+		limited.maxCost = math.min(left, maxPerFlip)
+		local fitted = FlipLogic.BuildFlipRow(itemByID[row.itemID], limited)
+		if fitted then
+			plan[#plan + 1] = fitted
+			left = left - fitted.cost
+		end
+	end
+	table.sort(plan, function(a, b)
+		return a.profit > b.profit
+	end)
+	return plan, budget - left
+end
+
+--- Return of a price gap per day its gold is tied up, the order `PickWithinBudget` takes gaps in.
+function FlipLogic.GapReturnPerDay(row)
+	return row.gain / row.cost / math.max(1, row.daysToSell)
+end
+
+--- Return of an item bought under vendor price. It is sold at once, so no days are counted.
+function FlipLogic.VendorReturn(row)
+	return row.gain / row.cost
+end
+
+--- The rows to buy with `budget` copper when a row is bought whole or not at all (a price gap only pays
+--- when every cheap listing is cleared): highest `score(row)` first, each costing at most `maxPerRow`
+--- copper (nil: no cap per row). Returns the rows in the order they came in, and what they cost together.
+function FlipLogic.PickWithinBudget(rows, budget, maxPerRow, score)
+	local byScore = { unpack(rows) }
+	table.sort(byScore, function(a, b)
+		return score(a) > score(b)
+	end)
+	local isPicked, left = {}, budget
+	for _, row in ipairs(byScore) do
+		if row.cost <= math.min(left, maxPerRow or math.huge) then
+			isPicked[row] = true
+			left = left - row.cost
+		end
+	end
+	local picked = {}
+	for _, row in ipairs(rows) do
+		if isPicked[row] then
+			picked[#picked + 1] = row
+		end
+	end
+	return picked, budget - left
 end
 
 -- Units listed under `vendorSell` and what they cost. Without price steps: one unit at the lowest price.

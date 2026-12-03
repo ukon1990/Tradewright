@@ -40,7 +40,12 @@ local function capHourlyRetention(saved)
 end
 
 SavedFormatLogic.STEPS.TradewrightDB = { moveMinProfitToCopper, capHourlyRetention }
-SavedFormatLogic.STEPS.TradewrightSourcesDB = { noChange }
+-- Quest objects were kept as sources although they give only quest items, which are not counted.
+local function dropQuestObjects(saved)
+	Tradewright.SourceLogic.DropEmptyObjects(saved)
+end
+
+SavedFormatLogic.STEPS.TradewrightSourcesDB = { noChange, dropQuestObjects }
 
 --- The version a saved table is at: 0 for data from before versions were kept.
 function SavedFormatLogic.VersionOf(saved)

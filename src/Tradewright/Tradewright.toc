@@ -23,10 +23,12 @@ src\util\Tradewright_MarketLogic.lua
 src\util\Tradewright_AuctionFormatLogic.lua
 src\util\Tradewright_InventoryFormatLogic.lua
 src\util\Tradewright_FlipLogic.lua
+src\util\Tradewright_FlipResultLogic.lua
 src\util\Tradewright_MaterialLogic.lua
 src\util\Tradewright_ReagentStashLogic.lua
 src\util\Tradewright_VendorLogic.lua
 src\util\Tradewright_SourceLogic.lua
+src\util\Tradewright_NpcInfoLogic.lua
 src\util\Tradewright_DensityLogic.lua
 src\util\Tradewright_SourceShipping.lua
 src\util\Tradewright_SalvageLogic.lua
@@ -75,6 +77,7 @@ src\data\Tradewright_ExpansionData.lua
 src\data\Tradewright_MinimapTileData.lua
 src\modules\Tradewright_Sources.lua
 src\modules\Tradewright_LootSightings.lua
+src\modules\Tradewright_NpcDetails.lua
 src\modules\Tradewright_MobDensity.lua
 src\modules\Tradewright_SalvageSightings.lua
 src\modules\Tradewright_VersionNotice.lua

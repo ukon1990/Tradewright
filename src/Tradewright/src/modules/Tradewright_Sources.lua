@@ -9,6 +9,7 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local SourceLogic = Tradewright.SourceLogic
 local SalvageLogic = Tradewright.SalvageLogic
 local DensityLogic = Tradewright.DensityLogic
+local NpcInfoLogic = Tradewright.NpcInfoLogic
 
 local shippedStore = SourceLogic.EnsureStore(Tradewright.SOURCE_DATA)
 -- Yields looked up on the web, for this game client; counted outcomes replace them as they grow.
@@ -202,7 +203,8 @@ function Tradewright:RecordLootSighting(source)
 	elseif source.kind ~= "fishing" then
 		SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = place })
 	end
-	local sourceKey = SourceLogic.SourceKey(source.kind, source.id)
+	local difficulty = source.kind ~= "fishing" and self.GetDifficultyKey and self:GetDifficultyKey() or nil
+	local sourceKey = SourceLogic.SourceKey(source.kind, source.id, difficulty)
 	SourceLogic.RecordLoot(store, sourceKey, source.loot)
 	mergedTallies = nil
 	-- The farm run and the route being followed (other modules, which may be switched off).
@@ -241,6 +243,41 @@ function Tradewright:GetDropSources(itemID)
 		nameCreatureSource(self, source)
 	end
 	return sources
+end
+
+-- ---------- What an NPC is (see Tradewright_NpcInfoLogic.lua) ----------
+
+--- What the shipped and own sightings know of an NPC: NpcInfoLogic.Details, or nil.
+function Tradewright:GetNpcDetails(npcID)
+	return NpcInfoLogic.Details(stores(), npcID)
+end
+
+--- Writes what a reading of an NPC adds (NpcInfoLogic.Merge for `reading`; `faction` is filled in
+--- here). `known` is GetNpcDetails when the caller has it. Returns whether anything was written.
+function Tradewright:RecordNpcReading(npcID, name, reading, known)
+	reading.faction = playerFaction()
+	local store = savedStore()
+	if not store.npcs[npcID] then
+		-- Without a faction: seeing an NPC is not dealing with it (see SourceLogic.SellersOf).
+		SourceLogic.RememberNpc(store, { npcID = npcID, name = name })
+	end
+	local npc = store.npcs[npcID]
+	return NpcInfoLogic.Merge(store, npc, reading, known or self:GetNpcDetails(npcID))
+end
+
+-- Loot counts are kept per game build: a new build closes the open count, so each count belongs
+-- to one build (`epochBuilds`), as the companion website needs.
+local function stampEpochBuild(store)
+	local ok, version, build = pcall(GetBuildInfo)
+	local buildIndex = ok and NpcInfoLogic.InternBuild(store, tonumber(build), type(version) == "string" and version or nil)
+	if not buildIndex then
+		return
+	end
+	local stamped = store.epochBuilds[store.epoch]
+	if stamped and stamped ~= buildIndex then
+		SourceLogic.Seal(store)
+	end
+	store.epochBuilds[store.epoch] = buildIndex
 end
 
 -- ---------- How many mobs the player meets (see Tradewright_DensityLogic.lua) ----------
@@ -426,4 +463,9 @@ frame:SetScript("OnEvent", function()
 	moveEarlierSightings(Tradewright)
 	-- Whatever the shipped data already states need not be saved a second time.
 	SourceLogic.Prune(savedStore(), shippedStore)
+	-- Not needed for anything the player does: a failure costs only this session's build stamp.
+	local ok, err = pcall(stampEpochBuild, savedStore())
+	if not ok then
+		Tradewright:DebugLog("Sources", "build stamp failed: " .. tostring(err))
+	end
 end)

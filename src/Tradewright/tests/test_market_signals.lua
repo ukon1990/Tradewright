@@ -166,10 +166,13 @@ check("Discount at the threshold is kept", Flip.BuildFlipRow({ itemID = 3, price
 check("Profit floor drops small flips", Flip.BuildFlipRow({ itemID = 4, price = 50, usual = 100, sellsPerDay = 9 }, { minProfit = 1000 }) == nil)
 check("Unknown sales a day is not listed", Flip.BuildFlipRow({ itemID = 5, price = 50, usual = 100 }, { minProfit = 0 }) == nil)
 check("Slow sellers are dropped by the turnover floor", Flip.BuildFlipRow({ itemID = 6, price = 50, usual = 100, sellsPerDay = 0.2 }, { minProfit = 0 }) == nil)
+check("By default an item selling under 3 a day is no flip",
+	Flip.BuildFlipRow({ itemID = 6, price = 50, usual = 100, sellsPerDay = 2 }, { minProfit = 0 }) == nil
+	and Flip.BuildFlipRow({ itemID = 6, price = 50, usual = 100, sellsPerDay = 3 }, { minProfit = 0 }) ~= nil)
 local noSteps = Flip.BuildFlipRow({ itemID = 7, price = 50, usual = 100, sellsPerDay = 9 }, { minProfit = 0 })
 check("Without price steps the quantity is unknown", noSteps and noSteps.buyQty == nil and noSteps.cost == 50 and noSteps.profit == 45)
 local flagged = Flip.BuildFlipRow({ itemID = 8, price = 50, usual = 100, sellsPerDay = 1, confidence = "few", steps = { 50, 9 } },
-	{ minProfit = 0, dayShare = 5 })
+	{ minProfit = 0, dayShare = 5, minSellsPerDay = 1 })
 check("Flags: sells slowly and few sales", flagged and flagged.slow == true and flagged.fewSales == true and flagged.buyQty == 5)
 local withDeposit = Flip.BuildFlipRow({ itemID = 9, price = 50, usual = 100, sellsPerDay = 9, depositLoss = 5 }, { minProfit = 0 })
 check("Expected deposit loss is subtracted", withDeposit and withDeposit.profit == 40)
@@ -184,6 +187,54 @@ check("A 25s floor drops a 20s flip",
 	Flip.BuildFlipRow({ itemID = 12, price = 7000, usual = 9500, sellsPerDay = 3, steps = { 7000, 1 } }, floor25s) == nil)
 check("Copper floor between rows", Flip.BuildFlipRow(smallFlip, { minProfit = 270 }) ~= nil and Flip.BuildFlipRow(smallFlip, { minProfit = 271 }) == nil)
 check("Default floor is 1g", Flip.BuildFlipRow({ itemID = 13, price = 5000, usual = 20000, sellsPerDay = 3, steps = { 5000, 1 } }) ~= nil)
+-- A plan that fits the gold at hand
+local ladder = { itemID = 30, price = 100, usual = 400, sellsPerDay = 30, steps = { 100, 2, 200, 5 } }
+local shrunk = Flip.BuildFlipRow(ladder, { minProfit = 0, maxCost = 450 })
+check("A cost limit buys along the price steps as far as it reaches", shrunk and shrunk.buyQty == 3 and shrunk.cost == 400)
+local tooDear, dearReason = Flip.BuildFlipRow({ itemID = 31, price = 500, usual = 1000, sellsPerDay = 9 }, { minProfit = 0, maxCost = 499 })
+check("An item that costs more than the limit is dropped for the budget", tooDear == nil and dearReason == "budget")
+-- Same return; the slow one takes five days to sell what is bought.
+local quick = { itemID = 32, price = 100, usual = 200, sellsPerDay = 10, steps = { 100, 10 } }
+local slowSeller = { itemID = 33, price = 100, usual = 200, sellsPerDay = 1, steps = { 100, 10 } }
+local planOpts = { minProfit = 0, dayShare = 5, minSellsPerDay = 1 }
+local budgetPlan, planCost = Flip.PlanWithinBudget({ slowSeller, quick }, planOpts, 1200)
+check("The plan never costs more than the budget", planCost == 1200 and #budgetPlan == 2)
+check("The plan spends first on what sells within the day",
+	budgetPlan[1].itemID == 32 and budgetPlan[1].buyQty == 10 and budgetPlan[2].itemID == 33 and budgetPlan[2].buyQty == 2)
+local spread = Flip.PlanWithinBudget({ slowSeller, quick }, { minProfit = 0, dayShare = 5, minSellsPerDay = 1, maxPerFlip = 300 }, 1200)
+check("No flip takes more than its share", #spread == 2 and spread[1].cost == 300 and spread[2].cost == 300)
+local noGold, noGoldCost = Flip.PlanWithinBudget({ quick }, planOpts, 0)
+check("No gold, no plan", #noGold == 0 and noGoldCost == 0)
+local belowFloor = Flip.PlanWithinBudget({ quick }, { minProfit = 500, dayShare = 5 }, 300)
+check("A buy cut down below the smallest profit is dropped", #belowFloor == 0)
+local wholeOnly = Flip.PlanWithinBudget({ { itemID = 35, price = 100, usual = 300, sellsPerDay = 9 }, quick }, planOpts, 150)
+check("An item without price steps is bought whole or not at all", #wholeOnly == 1 and wholeOnly[1].itemID == 35 and wholeOnly[1].cost == 100)
+local wholeRows = {
+	{ itemID = 40, cost = 600, gain = 300, daysToSell = 1 },
+	{ itemID = 41, cost = 300, gain = 240, daysToSell = 4 },
+	{ itemID = 42, cost = 300, gain = 120, daysToSell = 0.5 },
+}
+local wholePick, wholeCost = Flip.PickWithinBudget(wholeRows, 700, nil, Flip.GapReturnPerDay)
+check("Whole rows: the best return per day first, a row that no longer fits is skipped",
+	wholeCost == 600 and #wholePick == 1 and wholePick[1].itemID == 40)
+wholePick, wholeCost = Flip.PickWithinBudget(wholeRows, 700, 300, Flip.GapReturnPerDay)
+check("Whole rows: none costs more than the cap, and they keep the order they came in",
+	wholeCost == 600 and #wholePick == 2 and wholePick[1].itemID == 41 and wholePick[2].itemID == 42)
+wholePick, wholeCost = Flip.PickWithinBudget(wholeRows, 700, nil, Flip.VendorReturn)
+check("Whole rows: sold to a vendor, days do not count", wholeCost == 600 and wholePick[1].itemID == 41 and wholePick[2].itemID == 42)
+check("Whole rows: no gold, none picked", #Flip.PickWithinBudget(wholeRows, 0, nil, Flip.VendorReturn) == 0)
+local lastGold = Flip.PlanWithinBudget({ slowSeller, quick }, { minProfit = 0, dayShare = 5, minSellsPerDay = 1, maxPerFlip = 300 }, 400)
+check("The last flip gets only what is left", #lastGold == 2 and lastGold[1].cost == 300 and lastGold[2].cost == 100)
+check("Without a cost limit the cost is the average fill, as before",
+	Flip.BuildFlipRow(ladder, { minProfit = 0 }).cost == MS.AverageFill(ladder.steps, 7) * 7)
+-- What the plan may spend: gold 100, limit, gold in unsold flips, cart, share of one flip
+local room, perFlip = Flip.SpendingRoom(100, nil, 30, 0, 0.5)
+check("Without a limit the plan may spend the gold at hand", room == 100 and perFlip == 50)
+room, perFlip = Flip.SpendingRoom(100, 60, 20, 0, 0.5)
+check("Unsold flips count against the limit", room == 40 and perFlip == 30)
+check("A limit above the gold at hand is cut to the gold", Flip.SpendingRoom(100, 500, 0, 0, 1) == 100)
+check("Unsold flips above the limit leave nothing", Flip.SpendingRoom(100, 60, 80, 0, 1) == 0)
+check("The cart's cost is spoken for", Flip.SpendingRoom(100, nil, 0, 30, 1) == 70 and Flip.SpendingRoom(100, nil, 0, 130, 1) == 0)
 -- Early rows
 local marked = Flip.CarryOver({ { itemID = 1, profit = 100 }, { itemID = 2, profit = 40, usualDays = 6 } },
 	{ { itemID = 1, early = true, usualDays = 3 }, { itemID = 2, usualDays = 6 } })
@@ -331,6 +382,14 @@ local unitIndex = ML.UnitCostIndex({
 check("Unit cost is the full material cost over the output quantity", unitIndex[10] and unitIndex[10].cost == 52 and unitIndex[10].crafter == "Brannoc")
 check("Rows with a missing price or a cooldown are left out", unitIndex[11] == nil and unitIndex[12] == nil)
 check("Output quantity defaults to 1", unitIndex[13] and unitIndex[13].cost == 70)
+local partialIndex = ML.PartialCostIndex({
+	{ outputItemID = 10, matCost = 10, matMissingPrice = true },
+	{ outputItemID = 11, matCost = 90, outputQty = 3, matMissingPrice = true, bestCharacterKey = "Tindra" },
+	{ outputItemID = 12, matCost = 90, matMissingPrice = true, hasCooldown = true },
+}, unitIndex)
+check("Partial cost: only crafts the full index lacks, priced materials over the output", partialIndex[10] == nil
+	and partialIndex[11].cost == 30 and partialIndex[11].missingPrice and partialIndex[11].crafter == "Tindra")
+check("Partial cost: cooldowns are left out", partialIndex[12] == nil)
 local materialCrafts = ML.MaterialCraftsNeeded({
 	{ itemID = 10, quantityRequired = 5, priceSource = "Craft" }, { itemID = 13, quantityRequired = 2, priceSource = "Vendor" },
 	{ itemID = 99, quantityRequired = 1, priceSource = "Craft" },

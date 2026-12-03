@@ -8,14 +8,14 @@ local _, Tradewright = ...
 
 local AL = Tradewright.AuctionLogic
 
--- Buyouts waiting for the game's confirmation, oldest first: `{ { itemID, name, quantity } }`.
+-- Buyouts waiting for the game's confirmation, oldest first: `{ { itemID, name, quantity, copper } }`.
 local pendingBuyouts = {}
 
 local function noteBid(listType, index, bid)
 	local name, _, count, _, _, _, _, _, _, buyoutPrice, _, _, _, _, _, _, itemID = GetAuctionItemInfo(listType, index)
 	buyoutPrice = tonumber(buyoutPrice) or 0
 	if itemID and name and buyoutPrice > 0 and (tonumber(bid) or 0) >= buyoutPrice then
-		pendingBuyouts[#pendingBuyouts + 1] = { itemID = itemID, name = name, quantity = tonumber(count) or 1 }
+		pendingBuyouts[#pendingBuyouts + 1] = { itemID = itemID, name = name, quantity = tonumber(count) or 1, copper = buyoutPrice }
 	end
 end
 
@@ -23,7 +23,7 @@ local function onSystemMessage(message)
 	local itemName = #pendingBuyouts > 0 and AL.WonAuctionItemName(message, ERR_AUCTION_WON_S)
 	local buyout = itemName and AL.TakeConfirmedBuyout(pendingBuyouts, itemName)
 	if buyout and Tradewright.db then
-		Tradewright:NoteAuctionCartPurchase(buyout.itemID, buyout.quantity, "classic_buyout")
+		Tradewright:NoteAuctionCartPurchase(buyout.itemID, buyout.quantity, "classic_buyout", buyout.copper)
 		Tradewright:ScheduleAuctionCartPurchaseRefresh()
 	end
 end

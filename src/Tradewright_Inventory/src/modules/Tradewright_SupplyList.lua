@@ -63,6 +63,34 @@ function Tradewright:MarkSupplyRowDone(row)
 	self:OnSupplyListChanged()
 end
 
+--- Sets how the player wants to get a saved row's item (SupplyListLogic.SOURCES); nil takes the cheapest.
+function Tradewright:SetSupplyRowSource(row, kind)
+	if row.saved then
+		SL.SetSource(row.saved, kind)
+		self:OnSupplyListChanged()
+	end
+end
+
+--- What is known about getting an item, for SupplyListLogic.SourceOptions and BestPlace: who else
+--- holds it, a vendor and its price, the auction price, and the cheapest craft on your characters.
+function Tradewright:GetSupplyPlaceFacts(itemID)
+	local auctionPrice = self.GetNativeAhPrice and self:GetNativeAhPrice(itemID) or nil
+	local facts = { holders = self:GetItemHoldersOnOtherCharacters(itemID), auctionPrice = auctionPrice }
+	local advice = self.GetCartVendorAdvice and self:GetCartVendorAdvice({ itemID = itemID, estimatedUnitPrice = auctionPrice })
+	facts.soldByVendor, facts.vendorPrice = advice ~= nil, advice and advice.price
+	local craft = self.GetCraftSource and self:GetCraftSource(itemID)
+	if craft then
+		facts.craftCost, facts.crafter, facts.craftMissingPrice, facts.craft = craft.cost, craft.crafter, craft.missingPrice, craft
+	end
+	return facts
+end
+
+--- Where to get the rest of a row (SupplyListLogic.BestPlace), and the facts it came from.
+function Tradewright:GetSupplyPlace(row)
+	local facts = self:GetSupplyPlaceFacts(row.itemID)
+	return SL.BestPlace(row, facts), facts
+end
+
 -- What the bank character can give for restocks: what it holds over its own keep amounts.
 local function bankSpare(pe, bankKey)
 	return function(itemID)
@@ -144,8 +172,10 @@ end
 --- Per item, what the cart and the vendor window should buy for the supply list (SupplyListLogic.CartNeeds).
 function Tradewright:GetSupplyCartNeeds()
 	-- The cart counts what the character holds with GetCharacterItemTotal, so the need is built on it too.
+	-- Rows crafted, or sent by a character the player picked, are not bought.
 	local key = self:GetCharacterKey()
-	return SL.CartNeeds(self:GetSupplyRows(), key, function(itemID) return self:GetCharacterItemTotal(key, itemID) end)
+	return SL.CartNeeds(self:GetSupplyRows(), key, function(itemID) return self:GetCharacterItemTotal(key, itemID) end,
+		function(row) return SL.IsBought(row, self:GetSupplyPlace(row)) end)
 end
 
 --- Counts for the minimap tooltip: open rows, rows with items ready here, items in this mailbox.

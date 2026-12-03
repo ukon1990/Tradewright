@@ -13,6 +13,7 @@ local SourceLogic = Tradewright.SourceLogic
 -- Counts kept per epoch, which ship by being added up: loot tallies, salvage yields, dungeon runs.
 local EPOCH_TABLES = { "tallies", "yields", "dungeons" }
 local DensityLogic = Tradewright.DensityLogic
+local NpcInfoLogic = Tradewright.NpcInfoLogic
 local TAUGHT_KINDS = SourceLogic.TAUGHT_KINDS
 local addPlaces, mergeFaction, hasPlaceNear = SourceLogic.AddPlaces, SourceLogic.MergeFaction, SourceLogic.HasPlaceNear
 
@@ -43,6 +44,7 @@ local function shipNpcs(shipped, store)
 			target.name, target.faction = npc.name or target.name, mergeFaction(target.faction, npc.faction)
 			addPlaces(target.places, npc.places)
 			DensityLogic.MergeSeen(target, npc)
+			NpcInfoLogic.Ship(shipped, target, store, npc)
 		end
 	end
 	for objectID, object in pairs(store.objects) do
@@ -116,6 +118,8 @@ local function shipEpochs(shipped, store, shippedUpTo)
 				for key, counts in pairs(records) do
 					addCounts(bucket, key, counts)
 				end
+				-- The shipped counts are one sum; their builds are kept as the list they came from.
+				NpcInfoLogic.InternBuild(shipped, NpcInfoLogic.BuildOf(store, store.epochBuilds[epoch]))
 			end
 		end
 	end
@@ -170,7 +174,10 @@ local function pruneNpcs(store, shipped)
 			npc.places = placesNotIn(npc.places, known.places)
 			local sameName = npc.name == nil or npc.name == known.name
 			local moreSeen = DensityLogic.PruneSeen(npc, known)
-			if sameName and not moreSeen and not npc.places[1] and mergeFaction(known.faction, npc.faction) == known.faction then
+			-- Runs at login on saved data of any age: a record it cannot read is kept as it is.
+			local ok, moreInfo = pcall(NpcInfoLogic.Prune, store, npc, shipped, known)
+			moreInfo = moreInfo or not ok
+			if sameName and not moreSeen and not moreInfo and not npc.places[1] and mergeFaction(known.faction, npc.faction) == known.faction then
 				store.npcs[npcKey] = nil
 			end
 		end
@@ -232,7 +239,7 @@ local function pruneEpochs(store, shipped)
 	if not shippedUpTo then
 		return
 	end
-	for _, name in ipairs(EPOCH_TABLES) do
+	for _, name in ipairs({ "epochBuilds", unpack(EPOCH_TABLES) }) do
 		for epoch in pairs(store[name]) do
 			if epoch <= shippedUpTo then
 				store[name][epoch] = nil
@@ -240,6 +247,37 @@ local function pruneEpochs(store, shipped)
 		end
 	end
 	store.epoch = math.max(store.epoch, shippedUpTo + 1)
+end
+
+-- Calls `visit(records, key, objectID, tally)` for every object tally of every epoch.
+local function eachObjectTally(store, visit)
+	for _, name in ipairs(EPOCH_TABLES) do
+		for _, records in pairs(store[name] or {}) do
+			for key, tally in pairs(records) do
+				local kind, id = SourceLogic.ParseSourceKey(key)
+				if kind == "object" and id then
+					visit(records, key, id, tally)
+				end
+			end
+		end
+	end
+end
+
+--- Deletes the objects that never gave anything counted (quest objects, whose quest items are not
+--- counted) and their tallies. Safe to run again.
+function SourceLogic.DropEmptyObjects(store)
+	local gaveSomething = {}
+	eachObjectTally(store, function(_, _, id, tally)
+		gaveSomething[id] = gaveSomething[id] or (tally.coin or 0) > 0 or next(tally.items or {}) ~= nil
+	end)
+	eachObjectTally(store, function(records, key, id)
+		if not gaveSomething[id] then
+			records[key] = nil
+			if store.objects then
+				store.objects[id] = nil
+			end
+		end
+	end)
 end
 
 --- Deletes from a saved `store` everything the `shipped` data already states, so readers that use

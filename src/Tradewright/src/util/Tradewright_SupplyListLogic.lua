@@ -4,13 +4,15 @@ local _, Tradewright = ...
 -- API here, so the offline tests can load this file alone.
 --
 -- list = { rows = { row, … } }, saved account-wide.
--- row = { itemID, quantity, forCharacter, addedBy, addedAt, heldBefore, sent, onItsWay, stocked, stockedAt }
+-- row = { itemID, quantity, forCharacter, addedBy, addedAt, heldBefore, sent, onItsWay, stocked, stockedAt, source }
 --   quantity    how many more the character wants
 --   heldBefore  what it held (bags and bank) when the row was added: only what comes on top counts
 --   sent        how many other characters mailed to it for this row, in all
 --   onItsWay    of those, how many it has not been seen holding yet
 --   stocked     how many it has been seen holding on top of heldBefore; it never goes down, so
 --               using the items up later does not reopen the row
+--   source      how the player wants to get it (SOURCES); nil takes the cheapest. Rows saved before it
+--               existed have none, so they need no migration
 -- Restock rows (RestockRows) have the same fields plus `restock = true`; they are worked out from
 -- the protection rules each time and never saved. On the bank character they also carry
 -- `mailedByRestock = true`: its own restock mail serves them, so they take nothing from its bags.
@@ -178,11 +180,12 @@ end
 --- { [itemID] = { quantity, forCharacters = { characterKey, … } } }. A row for another character
 --- needs its outstanding count in this character's bags; rows for this character want that many
 --- more than it holds now (heldOf, added once per item), as the cart takes what it holds off the need.
-function SupplyListLogic.CartNeeds(rows, currentKey, heldOf)
+--- `isBought(row)`, optional, leaves out rows that are not bought (SupplyListLogic.IsBought).
+function SupplyListLogic.CartNeeds(rows, currentKey, heldOf, isBought)
 	local needs = {}
 	for _, row in ipairs(rows) do
 		local still = SupplyListLogic.Outstanding(row)
-		if still > 0 then
+		if still > 0 and (not isBought or isBought(row)) then
 			local need = needs[row.itemID] or { quantity = 0, forCharacters = {} }
 			if row.forCharacter == currentKey and not need.countsHeld then
 				need.quantity, need.countsHeld = need.quantity + count(heldOf(row.itemID)), true
@@ -259,6 +262,12 @@ function SupplyListLogic.RestockRows(context)
 	return rows
 end
 
+-- Ways to get a row's item that the player can pick in the Supplies tab; a row without `source`
+-- takes the cheapest (BestPlace).
+SupplyListLogic.SOURCES = { "craft", "auction", "vendor", "character" }
+
+local SOURCE_KNOWN = { craft = true, auction = true, vendor = true, character = true }
+
 -- The other character holding the most of a row's item, or nil.
 local function biggestHolder(row, holders)
 	local best
@@ -270,30 +279,128 @@ local function biggestHolder(row, holders)
 	return best
 end
 
--- A vendor unless the auction house is known to be cheaper; the auction house when no vendor sells it.
-local function cheaperShop(facts)
-	local vendorPrice, auctionPrice = facts.vendorPrice, facts.auctionPrice
-	if facts.soldByVendor and not (vendorPrice and auctionPrice and auctionPrice < vendorPrice) then
-		return { kind = "vendor", price = vendorPrice }
-	elseif auctionPrice then
-		return { kind = "auction", price = auctionPrice }
+local function craftOption(facts)
+	if not facts.crafter then
+		return { kind = "craft", available = false, reason = "noRecipe" }
 	end
-	return nil
+	return { kind = "craft", available = true, price = facts.craftCost, characterKey = facts.crafter,
+		atLeast = facts.craftMissingPrice == true }
 end
 
---- Where to get the rest of a row, first match wins: "here" (ready in these bags), "character"
---- (another character holds some; the one with most), then the cheaper of "vendor" and "auction".
---- facts = { holders = { { characterKey, quantity } }, soldByVendor, vendorPrice, auctionPrice }.
---- Returns { kind, characterKey?, quantity?, price? }, or nil when nothing is known.
+local function holderOption(row, facts)
+	local holder = biggestHolder(row, facts.holders)
+	if not holder then
+		return { kind = "character", available = false, reason = "noneHeld" }
+	end
+	return { kind = "character", available = true, price = 0, characterKey = holder.characterKey, quantity = holder.quantity }
+end
+
+local function sourceOption(kind, row, facts)
+	if kind == "craft" then
+		return craftOption(facts)
+	elseif kind == "character" then
+		return holderOption(row, facts)
+	elseif kind == "auction" then
+		local known = facts.auctionPrice ~= nil
+		return { kind = "auction", available = known, price = facts.auctionPrice, reason = not known and "noPrice" or nil }
+	end
+	local sold = facts.soldByVendor == true
+	return { kind = "vendor", available = sold, price = facts.vendorPrice, reason = not sold and "noVendor" or nil }
+end
+
+--- Every way to get a row's item, in SOURCES order: { kind, available, price?, characterKey?,
+--- quantity?, atLeast?, reason? }. `atLeast`: a craft with a material without a price, so `price`
+--- counts only the priced ones. `reason` says why an option is not available: noRecipe, noPrice,
+--- noVendor, noneHeld.
+--- facts = { holders = { { characterKey, quantity } }, soldByVendor, vendorPrice, auctionPrice,
+---           craftCost, crafter, craftMissingPrice }.
+function SupplyListLogic.SourceOptions(row, facts)
+	local options = {}
+	for _, kind in ipairs(SupplyListLogic.SOURCES) do
+		options[#options + 1] = sourceOption(kind, row, facts)
+	end
+	return options
+end
+
+local function byKind(options)
+	local keyed = {}
+	for _, option in ipairs(options) do
+		keyed[option.kind] = option
+	end
+	return keyed
+end
+
+-- A vendor unless the auction house is known to be cheaper; the auction house when no vendor sells it.
+local function cheaperShop(vendor, auction)
+	if vendor.available and not (vendor.price and auction.available and auction.price < vendor.price) then
+		return vendor
+	end
+	return auction.available and auction or nil
+end
+
+-- The cheaper shop, or a craft when its full cost is known and below the shop's price.
+local function cheapestShop(options)
+	local shop, craft = cheaperShop(options.vendor, options.auction), options.craft
+	local craftPriced = craft.available and craft.price and not craft.atLeast
+	if craftPriced and (not shop or (shop.price and craft.price < shop.price)) then
+		return craft
+	end
+	return shop
+end
+
+--- Where to get the rest of a row, first match wins: "here" (ready in these bags), the source the
+--- player picked (`row.source`, marked `chosen`) when it is available, "character" (another character
+--- holds some; the one with most), then the cheapest of "vendor", "auction" and "craft".
+--- facts: as SourceOptions. Returns a SourceOptions entry or { kind = "here", quantity }, or nil when
+--- nothing is known.
 function SupplyListLogic.BestPlace(row, facts)
 	if count(row.here) > 0 then
 		return { kind = "here", quantity = row.here }
 	end
-	local holder = biggestHolder(row, facts.holders)
-	if holder then
-		return { kind = "character", characterKey = holder.characterKey, quantity = holder.quantity }
+	local options = byKind(SupplyListLogic.SourceOptions(row, facts))
+	local chosen = row.source and options[row.source]
+	if chosen and chosen.available then
+		chosen.chosen = true
+		return chosen
 	end
-	return cheaperShop(facts)
+	if options.character.available then
+		return options.character
+	end
+	return cheapestShop(options)
+end
+
+--- Sets the source the player picked for a row; nil or an unknown kind goes back to the cheapest.
+function SupplyListLogic.SetSource(row, kind)
+	row.source = SOURCE_KNOWN[kind] and kind or nil
+end
+
+--- Whether the auction cart and the vendor window buy a row's item: not when it is crafted, or when
+--- the player picked another character to send it.
+function SupplyListLogic.IsBought(row, place)
+	if not place then
+		return true
+	end
+	return not (place.kind == "craft" or (place.kind == "character" and row.source == "character"))
+end
+
+--- The price of one from the cheaper of the vendor and the auction house, or nil when neither has one.
+function SupplyListLogic.ShopPrice(facts)
+	local vendor = facts.soldByVendor and facts.vendorPrice or nil
+	local auction = facts.auctionPrice
+	if vendor and auction then
+		return math.min(vendor, auction)
+	end
+	return vendor or auction
+end
+
+--- What crafting saves on one unit against SupplyListLogic.ShopPrice, when `place` is a craft with a
+--- full price and either shop has one; nil otherwise.
+function SupplyListLogic.CraftSaving(place, facts)
+	if not (place and place.kind == "craft" and place.price and not place.atLeast) then
+		return nil
+	end
+	local shop = SupplyListLogic.ShopPrice(facts)
+	return shop and math.max(0, shop - place.price) or nil
 end
 
 --- Reads "/tw supplies add <item> [count] [character]": the item as a link or an item ID, then an

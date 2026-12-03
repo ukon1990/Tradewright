@@ -50,10 +50,11 @@ end
 
 --- Thresholds for flips, from Settings. `minProfit` is in copper.
 function Tradewright:GetFlipOptions()
+	local minSells = self.FlipLogic.DEFAULT_MIN_SELLS_PER_DAY
 	return {
 		minDiscount = tonumber(self:GetSetting("opportunities.minDiscount", 0.25)) or 0.25,
 		minProfit = tonumber(self:GetSetting("opportunities.minProfitCopper", 10000)) or 10000,
-		minSellsPerDay = tonumber(self:GetSetting("opportunities.minSellsPerDay", 1)) or 1,
+		minSellsPerDay = tonumber(self:GetSetting("opportunities.minSellsPerDay", minSells)) or minSells,
 		dayShare = tonumber(self:GetSetting("opportunities.dayShare", 0.34)) or 0.34,
 		cut = self:GetAuctionCut(),
 		allowEarly = allowEarly(self),
@@ -101,28 +102,194 @@ local function optionsKey(opts)
 	return table.concat({ opts.minDiscount, opts.minProfit, opts.minSellsPerDay, opts.dayShare, opts.cut, tostring(opts.allowEarly) }, ":")
 end
 
+-- The candidates that became rows: all the flip plan needs to rebuild them with smaller amounts.
+local function candidatesOfRows(candidates, rows)
+	local isListed, kept = {}, {}
+	for _, row in ipairs(rows) do
+		isListed[row.itemID] = true
+	end
+	for _, item in ipairs(candidates) do
+		if isListed[item.itemID] then
+			kept[#kept + 1] = item
+		end
+	end
+	return kept
+end
+
+-- Every flip whatever it costs, most profit first. Cached until the insights or the thresholds change.
+local function allFlipRows(pe, insights)
+	local state = pe:GetState()
+	local opts = pe:GetFlipOptions()
+	local revision = tostring(insights.builtAt) .. ":" .. optionsKey(opts)
+	if state.flipRowsRevision ~= revision then
+		local candidates, counts = flipCandidates(pe, insights)
+		local drops = {}
+		local rows = pe.FlipLogic.CarryOver(pe.FlipLogic.BuildFlipRows(candidates, opts, drops), candidates)
+		for _, row in ipairs(rows) do
+			row._rowIdentity = tostring(row.itemID)
+		end
+		state.flipRows, state.flipRowsRevision = rows, revision
+		state.flipCandidates = candidatesOfRows(candidates, rows)
+		state.flipFunnel = pe.FlipLogic.FlipFunnel(counts, drops, #rows)
+	end
+	return state.flipRows, state.flipFunnel
+end
+
+local COPPER_PER_GOLD = 10000
+local DEFAULT_FLIP_SHARE = 0.34
+
+-- The cart's hand-added items (they come from the Opportunities lists): what they will cost, which
+-- items they are, and `key`, a text that changes whenever the set of items does.
+local function cartFromOpportunities(pe)
+	local copper, itemIDs, isInCart = 0, {}, {}
+	for itemID, extra in pairs(pe:GetState().auctionCartExtras or {}) do
+		local stillToBuy = extra.quantity - (tonumber(pe:GetAuctionCartEffectiveHave(itemID)) or 0)
+		copper = copper + math.max(0, stillToBuy) * (tonumber(extra.unitPrice) or 0)
+		itemIDs[#itemIDs + 1] = tostring(itemID)
+		isInCart[itemID] = true
+	end
+	table.sort(itemIDs)
+	return { copper = copper, key = table.concat(itemIDs, ","), isInCart = isInCart }
+end
+
+--- What the flip plan may spend, all in copper: `{ gold, limit, unsold, cart, available, maxPerFlip }`
+--- (see `FlipLogic.SpendingRoom`). `limit` is nil when the player set none.
+function Tradewright:GetFlipBudget()
+	local gold = GetMoney()
+	local limitGold = tonumber(self:GetSetting("opportunities.budgetGold", nil))
+	local limit = limitGold and limitGold > 0 and limitGold * COPPER_PER_GOLD or nil
+	-- Flip results live in the Inventory module; without it nothing counts as unsold.
+	local unsold = self.GetUnsoldFlipCost and self:GetUnsoldFlipCost() or 0
+	local cart = cartFromOpportunities(self)
+	local share = tonumber(self:GetSetting("opportunities.flipShare", DEFAULT_FLIP_SHARE)) or DEFAULT_FLIP_SHARE
+	local available, maxPerFlip = self.FlipLogic.SpendingRoom(gold, limit, unsold, cart.copper, share)
+	return { gold = gold, limit = limit, unsold = unsold, cart = cart, available = available, maxPerFlip = maxPerFlip }
+end
+
+-- The flips that fit the gold at hand: `{ rows, cost, budget, allCount, funnel }`. Items already in the
+-- cart are left out, or the plan would offer them a second time. Cached until the flips or the budget change.
+local function flipPlan(pe)
+	local state, budget = pe:GetState(), pe:GetFlipBudget()
+	local revision = table.concat({ state.flipRowsRevision, budget.available, budget.maxPerFlip, budget.cart.copper, budget.cart.key }, ":")
+	if state.flipPlanRevision ~= revision then
+		local candidates = {}
+		for _, item in ipairs(state.flipCandidates) do
+			if not budget.cart.isInCart[item.itemID] then
+				candidates[#candidates + 1] = item
+			end
+		end
+		local opts = pe:GetFlipOptions()
+		opts.maxPerFlip = budget.maxPerFlip
+		local rows, cost = pe.FlipLogic.PlanWithinBudget(candidates, opts, budget.available)
+		for _, row in ipairs(pe.FlipLogic.CarryOver(rows, candidates)) do
+			row._rowIdentity = tostring(row.itemID)
+		end
+		local funnel = { unpack(state.flipFunnel) }
+		funnel[#funnel + 1] = { key = "budget", count = #rows }
+		state.flipPlan = { rows = rows, cost = cost, allCount = #state.flipRows, funnel = funnel }
+		state.flipPlanRevision = revision
+	end
+	-- The same plan can stand while the gold at hand or in unsold flips moves; the tiles show both.
+	state.flipPlan.budget = budget
+	return state.flipPlan
+end
+
+--- The plan behind the rows `GetFlipRows` last returned (see `flipPlan`), or nil when the list shows
+--- every flip instead.
+function Tradewright:GetFlipPlan()
+	return self:GetSetting("opportunities.fitBudget", true) and self:GetState().flipPlan or nil
+end
+
 --- Flip rows, most profit first, the insights and the funnel (`FlipLogic.FlipFunnel`), or nil while the
---- market insights are still being built (`onReady` then fires once they are). Cached until the insights
---- or the thresholds change.
+--- market insights are still being built (`onReady` then fires once they are). With "Fit my gold" on,
+--- only the flips that together fit the gold the player can spend.
 function Tradewright:GetFlipRows(onReady)
 	local insights = self:GetMarketInsights(onReady)
 	if not insights then
 		return nil
 	end
-	local state = self:GetState()
-	local opts = self:GetFlipOptions()
-	local revision = tostring(insights.builtAt) .. ":" .. optionsKey(opts)
-	if state.flipRowsRevision ~= revision then
-		local candidates, counts = flipCandidates(self, insights)
-		local drops = {}
-		local rows = self.FlipLogic.CarryOver(self.FlipLogic.BuildFlipRows(candidates, opts, drops), candidates)
-		for _, row in ipairs(rows) do
-			row._rowIdentity = tostring(row.itemID)
-		end
-		state.flipRows, state.flipRowsRevision = rows, revision
-		state.flipFunnel = self.FlipLogic.FlipFunnel(counts, drops, #rows)
+	local rows, funnel = allFlipRows(self, insights)
+	if self:GetSetting("opportunities.fitBudget", true) then
+		local plan = flipPlan(self)
+		rows, funnel = plan.rows, plan.funnel
 	end
-	return state.flipRows, insights, state.flipFunnel
+	return rows, insights, funnel
+end
+
+-- The lists whose rows are bought whole, and what each may spend: `room(budget)` returns the copper
+-- for the list and the most one row may take. Price gaps are a gamble like flips, so they share the
+-- spending limit. Items under vendor price are sold at once without risk: only the gold at hand counts.
+local WHOLE_LISTS = {
+	gaps = { score = "GapReturnPerDay", room = function(budget) return budget.available, budget.maxPerFlip end },
+	vendor = { score = "VendorReturn", room = function(budget) return math.max(0, budget.gold - budget.cart.copper) end },
+}
+
+-- With "Fit my gold" on, the rows of `listID` that together fit the gold, and the funnel with that
+-- step added; otherwise both as they came. Items already in the cart are not offered a second time.
+local function fitWholeRows(pe, listID, rows, funnel)
+	local state = pe:GetState()
+	state.wholePlans = state.wholePlans or {}
+	state.wholePlans[listID] = nil
+	if not pe:GetSetting("opportunities.fitBudget", true) then
+		return rows, funnel
+	end
+	local list, budget = WHOLE_LISTS[listID], pe:GetFlipBudget()
+	local room, maxPerRow = list.room(budget)
+	local offered = {}
+	for _, row in ipairs(rows) do
+		if not budget.cart.isInCart[row.itemID] then
+			offered[#offered + 1] = row
+		end
+	end
+	local fitted, cost = pe.FlipLogic.PickWithinBudget(offered, room, maxPerRow, pe.FlipLogic[list.score])
+	local fittedFunnel = { unpack(funnel) }
+	fittedFunnel[#fittedFunnel + 1] = { key = "budget", count = #fitted }
+	state.wholePlans[listID] = { cost = cost, allCount = #rows, budget = budget, room = room }
+	return fitted, fittedFunnel
+end
+
+--- What the Price gaps (`"gaps"`) or Sure things (`"vendor"`) list last fitted to the gold:
+--- `{ cost, allCount, budget, room }`, or nil when the list shows every row instead.
+function Tradewright:GetWholePlan(listID)
+	local plans = self:GetState().wholePlans
+	return plans and plans[listID] or nil
+end
+
+local function rowOfItem(rows, itemID)
+	for _, row in ipairs(rows or {}) do
+		if tonumber(row.itemID) == itemID then
+			return row
+		end
+	end
+	return nil
+end
+
+local function listsItem(rows, itemID)
+	return rowOfItem(rows, itemID) ~= nil
+end
+
+--- The most to pay per item for `itemID` as an opportunity of this session, in copper, or nil when no
+--- list names it: a flip up to the price that still counts as one, a price gap's cheap listings (all
+--- under the next price), an item under vendor price while it stays under it.
+function Tradewright:GetOpportunityBuyMaxEach(itemID)
+	local state = self:GetState()
+	itemID = tonumber(itemID)
+	local flip, gap, sure = rowOfItem(state.flipRows, itemID), rowOfItem(state.gapRows, itemID), rowOfItem(state.vendorRows, itemID)
+	if flip then
+		return math.floor(flip.limitPrice)
+	elseif gap then
+		return gap.nextPrice - 1
+	end
+	return sure and sure.vendorSell - 1 or nil
+end
+
+--- True when buying `itemID` now counts as a flip: the Flips or Price gaps list of this session names
+--- it, whatever the player buys it for. The list of items below vendor price does not count: those go
+--- to a vendor, not back on the auction house.
+function Tradewright:IsFlipPurchase(itemID)
+	local state = self:GetState()
+	itemID = tonumber(itemID)
+	return listsItem(state.flipRows, itemID) or listsItem(state.gapRows, itemID)
 end
 
 -- One candidate per scanned item listed under the vendor price the client already knows, and the
@@ -143,8 +310,8 @@ local function vendorCandidates(pe, insights)
 end
 
 --- Items listed under their vendor price, most gain first, or nil while the market insights are being
---- built. Vendor prices load on demand, so the list is rebuilt at most every 30 seconds to pick up
---- items whose price was not known yet.
+--- built. With "Fit my gold" on, only those that together fit the gold at hand. Vendor prices load on
+--- demand, so the list is rebuilt at most every 30 seconds to pick up items whose price was not known yet.
 function Tradewright:GetVendorRows(onReady)
 	local insights = self:GetMarketInsights(onReady)
 	if not insights or not self:GetSetting("opportunities.showVendor", true) then
@@ -162,7 +329,8 @@ function Tradewright:GetVendorRows(onReady)
 		funnel[#funnel + 1] = { key = "worth", count = #rows }
 		state.vendorRows, state.vendorRowsRevision, state.vendorFunnel = rows, revision, funnel
 	end
-	return state.vendorRows, insights, state.vendorFunnel
+	local rows, fittedFunnel = fitWholeRows(self, "vendor", state.vendorRows, state.vendorFunnel)
+	return rows, insights, fittedFunnel
 end
 
 --- Thresholds for price gaps, from Settings. `maxCost` is in copper.
@@ -197,7 +365,8 @@ local function gapCandidates(pe, insights)
 end
 
 --- Price gaps, most gain first, or nil while the market insights are being built. Cached until the
---- insights or the thresholds change.
+--- insights or the thresholds change. With "Fit my gold" on, only those that together fit the gold the
+--- player can spend.
 function Tradewright:GetGapRows(onReady)
 	local insights = self:GetMarketInsights(onReady)
 	if not insights or not self:GetSetting("opportunities.showGaps", true) then
@@ -215,5 +384,6 @@ function Tradewright:GetGapRows(onReady)
 		funnel[#funnel + 1] = { key = "worth", count = #rows }
 		state.gapRows, state.gapRowsRevision, state.gapFunnel = rows, revision, funnel
 	end
-	return state.gapRows, insights, state.gapFunnel
+	local rows, fittedFunnel = fitWholeRows(self, "gaps", state.gapRows, state.gapFunnel)
+	return rows, insights, fittedFunnel
 end
