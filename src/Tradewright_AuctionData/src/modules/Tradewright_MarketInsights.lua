@@ -34,11 +34,13 @@ local function resolveBaseline(pe, storageKey, summary)
 	return base
 end
 
-local function collectKeys(auction)
+local function collectKeys(pe, auction)
 	local keys = {}
 	for _, root in ipairs({ auction.snapshot and auction.snapshot.commodities, auction.snapshot and auction.snapshot.items }) do
 		for storageKey, entry in pairs(root or {}) do
-			keys[#keys + 1] = { storageKey = storageKey, entry = entry }
+			if pe:IsCurrentMarketListing(storageKey) then
+				keys[#keys + 1] = { storageKey = storageKey, entry = entry }
+			end
 		end
 	end
 	return keys
@@ -152,7 +154,7 @@ end
 local function buildInsights(pe, state, opts, revision)
 	local FL = pe.ForeverLogic
 	local auction = pe:InitAuctionDB()
-	local keys = collectKeys(auction)
+	local keys = collectKeys(pe, auction)
 	local byItemID, index, ts = {}, 1, Tradewright:Now()
 	local function step()
 		local last = math.min(#keys, index + CHUNK - 1)

@@ -61,6 +61,8 @@ local function onPlayerLogin(self)
 	end
 	warnLostSavedFiles(self)
 	self:ReportSavedFormatResults()
+	callOptional(self, "RecordCharacterRuleset")
+	callOptional(self, "MoveForeverRealmPricesAtLogin")
 	if self.RecordWalletObservation then
 		C_Timer.After(0.5, function()
 			Tradewright:RecordWalletObservation(Tradewright:GetCharacterKey(), GetMoney(), time())

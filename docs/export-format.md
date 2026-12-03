@@ -78,6 +78,38 @@ Slash aliases: `items` → `inventory`, `summary` → `account_summary`, `meta` 
 `professions`, `inventorySnapshot`, optional `lastLiveProfessionUpdate` / `lastLiveInventoryUpdate`.
 Partial scopes carry the same header without the professions or inventory data.
 
+**Character identity** (`meta`): `key`, `name`, `realm`, `class`, `race`, `faction`, `level`, `guid`, `locale`,
+`timestamp`, `build`. On WoW Forever it also carries (optional, absent on retail and on data saved before 1.2.2):
+
+- `ruleset` = `{ id, name }`: the realm's ruleset, from `C_GameRules.IsGameRuleActive` with
+  `Enum.GameRule.PvPRuleset`, `RPRuleset` and `HardcoreRuleset`. Ids match the web API
+  (`/data/wow/ruleset/index`): 1 `"PvP"`, 2 `"Normal"`, 3 `"Roleplay"`, 4 `"Hardcore"`, 15 `"Roleplay PvP"`.
+- `auctionHouseId`: the web API auction house of the character's own faction on that ruleset (110–125, no 122).
+
+Both are refreshed at every login and profession scan.
+
+**Auction listing keys on Forever**: Forever has no realms (`GetRealmID()` is 0), so item listings are keyed by
+auction house: `"<region>:ah<auctionHouseId>:<itemID>[:<ilvl>:<suffix>:<pet>]"`, e.g. `"3:ah111:2589"`. The same
+`"<region>:ah<auctionHouseId>"` keys `lastFullScanAt` and `lastFullScanRequestAt`. The house is the auctioneer's
+while the auction house is open (a neutral goblin auctioneer in Booty Bay, Gadgetzan or Everlook is Blackwater),
+else the character's own faction's. Retail keys keep the realm id (`"<region>:<realmID>:<itemID>"`), and Forever
+falls back to it (`0`) only when the ruleset cannot be read.
+
+Data saved before 1.2.2 sits under `"<region>:0:"` and has no record of its house. It moves to an `ah` key at a
+login once that is certain: every character in `TradewrightProfessionsDB.characters` has a `meta.ruleset` (saved at
+its first login after the update) and all map to the same house. Until then the `:0:` entries stay and count for
+every house; readers should treat them as "house unknown".
+
+| Ruleset | Alliance | Horde | Blackwater |
+| --- | --- | --- | --- |
+| PvP (1) | 110 | 113 | 116 |
+| Normal (2) | 111 | 114 | 117 |
+| Hardcore (4) | 112 | 115 | 118 |
+| Roleplay (3) | 119 | 120 | 121 |
+| Roleplay PvP (15) | 123 | 124 | 125 |
+
+These fields are additive: no `formatVersion` or `schemaVersion` change.
+
 **Profession** (key `tostring(skillLineID)`): `skillLineID`, `professionName`, levels, icon, categories,
 `recipeIDs` (skillLineAbilityIDs), `recipes`, optional `specializationTree` (primary tier) and
 `specializationTrees` (every tier with a `C_ProfSpecs` config; each has `configID`, `skillLineID`,

@@ -121,12 +121,80 @@ function Tradewright:GetAuctionRegionKey()
 	return tostring(GetCurrentRegion and GetCurrentRegion() or "unknown")
 end
 
-function Tradewright:GetAuctionConnectedRealmID()
+--- Forever: the auction house prices are read and saved at. That is the auctioneer's house while
+--- the auction house is open (a goblin auctioneer is Blackwater), else the character's own faction's.
+function Tradewright:GetForeverAuctionHouseID()
+	local ruleset = self:GetForeverRuleset()
+	if not ruleset then
+		return nil
+	end
+	return FL.AuctionHouseID(ruleset.id, self:GetState().auctionHouseFaction or UnitFactionGroup("player"))
+end
+
+--- Realm part of listing keys: the auction house key ("ah111") on Forever, which has no realms,
+--- else the realm id. Forever falls back to the realm id (0) only when the ruleset is unknown.
+function Tradewright:GetAuctionHouseKey()
+	local houseID = self.IS_FOREVER and self:GetForeverAuctionHouseID()
+	if houseID then
+		return FL.AuctionHouseKey(houseID)
+	end
 	local id = tonumber(GetNormalizedRealmID and GetNormalizedRealmID() or nil)
 	if id and id > 0 then
 		return id
 	end
 	return tonumber(GetRealmID and GetRealmID() or 0) or 0
+end
+
+--- The market prices are read from and saved to: "<region>:<realm part>", the prefix of its listing keys.
+function Tradewright:GetAuctionMarketKey()
+	return self:GetAuctionRegionKey() .. ":" .. self:GetAuctionHouseKey()
+end
+
+--- Forever: whether a saved listing belongs to the current auction house, so the Alliance, Horde and
+--- Blackwater houses' prices are not mixed. Old prices, saved under a realm number with no record of
+--- their house, count for every house until they are moved (see MoveForeverRealmPrices); where both
+--- exist, readers prefer the newer row or the longer history. Retail keeps reading every listing.
+function Tradewright:IsCurrentMarketListing(storageKey)
+	return not self.IS_FOREVER or FL.IsListingOfMarket(storageKey, self:GetAuctionMarketKey())
+		or FL.IsOldForeverListing(storageKey)
+end
+
+--- Snapshot rows (`snapshot.items` or `snapshot.commodities`) of the current auction house only, for
+--- views that list every item: on Forever each house keeps its own rows. Retail gets `rows` as is.
+function Tradewright:GetCurrentMarketRows(rows)
+	if not self.IS_FOREVER then
+		return rows
+	end
+	local current = {}
+	for storageKey, row in pairs(rows or {}) do
+		if self:IsCurrentMarketListing(storageKey) then
+			current[storageKey] = row
+		end
+	end
+	return current
+end
+
+--- Forever: moves the old prices (realm 0, or the server id of earlier patches) to an auction house,
+--- but only when that is certain: every saved character trades at the same house. Otherwise they
+--- stay and every house reads them, until the storage guard drops them as the stalest listings. Each
+--- login checks again, since a character's ruleset is only known once it logged in after the update.
+--- The house comes from the characters' faction: old prices scanned at a goblin (Blackwater)
+--- auctioneer cannot be told apart and move with the rest. Returns how many entries moved.
+function Tradewright:MoveForeverRealmPrices(auction)
+	local characters = self.db and self.db.characters
+	local houseID = self.IS_FOREVER and FL.SoleAuctionHouse(characters)
+	if not houseID or type(auction) ~= "table" then
+		return 0
+	end
+	local toMarket = self:GetAuctionRegionKey() .. ":" .. FL.AuctionHouseKey(houseID)
+	return self.AuctionFormatLogic.MoveOldMarkets(auction, FL.IsOldForeverListing, toMarket)
+end
+
+function Tradewright:MoveForeverRealmPricesAtLogin()
+	local auction = self:InitAuctionDB()
+	if auction and self:MoveForeverRealmPrices(auction) > 0 then
+		auction.indexes.byItemID = self.AuctionFormatLogic.BuildItemIndex(auction, FL.ParseItemIDFromStorageKey)
+	end
 end
 
 function Tradewright:BuildAuctionStorageKey(itemID, marketScope, itemKey)
@@ -138,9 +206,8 @@ function Tradewright:BuildAuctionStorageKey(itemID, marketScope, itemKey)
 	if marketScope == "commodity" then
 		return string.format("%s:%d", region, itemID)
 	end
-	local connectedRealmID = self:GetAuctionConnectedRealmID()
 	local keyPart = FL.SerializeItemKey(itemKey, itemID)
-	return string.format("%s:%d:%s", region, connectedRealmID, keyPart)
+	return string.format("%s:%s:%s", region, tostring(self:GetAuctionHouseKey()), keyPart)
 end
 
 local function getBucketTable(root, storageKey)
@@ -277,6 +344,12 @@ function Tradewright:TrimAuctionHistoryNow()
 	self:TrimAuctionHistory()
 end
 
+-- A listing's hourly history, when the listing belongs to the current market.
+local function currentMarketHourly(pe, auction, storageKey)
+	local hourly = auction.history and auction.history.hourly
+	return hourly and pe:IsCurrentMarketListing(storageKey) and hourly[storageKey] or nil
+end
+
 --- Per-hour aggregated AH sample quantity (`weightedQty` in history buckets) for graph overlays.
 --- Uses the same time range cutoff as item detail graphs (`GetHistoryRangeCutoff` from ItemAnalytics).
 function Tradewright:GetAuctionHistoryQuantitySeriesForItem(itemID, rangeKey)
@@ -292,7 +365,7 @@ function Tradewright:GetAuctionHistoryQuantitySeriesForItem(itemID, rangeKey)
 	local cutoff = type(self.GetHistoryRangeCutoff) == "function" and self:GetHistoryRangeCutoff(rangeKey) or nil
 	local merge = {}
 	for storageKey in pairs(byItem) do
-		local hist = auction.history and auction.history.hourly and auction.history.hourly[storageKey]
+		local hist = currentMarketHourly(self, auction, storageKey)
 		if type(hist) == "table" then
 			for hourKey, bucket in pairs(hist) do
 				local at = tonumber(hourKey)

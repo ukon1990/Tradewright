@@ -225,7 +225,19 @@ local function keyByListingInsteadOfItemID(saved, pe)
 	auction.indexes.byItemID = nil
 end
 
-AuctionFormatLogic.STEPS = { repairStorageKeys, shrinkHourlyHistory, packDailyHistory, keyByListingInsteadOfItemID }
+-- Forever prices were saved under a realm number (Forever has no realms) and move to an auction house
+-- key once the house is certain (see Tradewright:MoveForeverRealmPrices). This step often moves
+-- nothing, because the characters that decide the house are not loaded yet; the same move then runs
+-- at every login until it is done. Either way it is safe to run again.
+local function keyForeverPricesByHouse(saved, pe)
+	if type(saved.auction) == "table" and pe.MoveForeverRealmPrices then
+		pe:MoveForeverRealmPrices(saved.auction)
+	end
+end
+
+AuctionFormatLogic.STEPS = {
+	repairStorageKeys, shrinkHourlyHistory, packDailyHistory, keyByListingInsteadOfItemID, keyForeverPricesByHouse,
+}
 Tradewright.SavedFormatLogic.STEPS.TradewrightAuctionDB = AuctionFormatLogic.STEPS
 
 local function addListings(index, root, parseItemID)
@@ -248,6 +260,115 @@ function AuctionFormatLogic.BuildItemIndex(auction, parseItemID)
 		addListings(index, root, parseItemID)
 	end
 	return index
+end
+
+-- Merging an old listing into one already under the new key, which is the newer of the two (moved
+-- from a newer market, or saved after the move was due): nothing of either is lost, and where both
+-- hold the same hour or day, the newer listing's stays.
+local function newerByTime(old, kept)
+	return (tonumber(old.t) or 0) > (tonumber(kept.t) or 0) and old or kept
+end
+
+local function mergeHours(old, kept)
+	for hourKey, bucket in pairs(old) do
+		if kept[hourKey] == nil then
+			kept[hourKey] = bucket
+		end
+	end
+	return kept
+end
+
+local function mergeDays(old, kept)
+	local DP = Tradewright.DailyPackLogic
+	local days = DP.Unpack(kept) or {}
+	for day, entry in pairs(DP.Unpack(old) or {}) do
+		if days[day] == nil then
+			days[day] = entry
+		end
+	end
+	return DP.Pack(days)
+end
+
+local function laterTime(old, kept)
+	return math.max(tonumber(old) or 0, tonumber(kept) or 0)
+end
+
+-- Moves the entries whose key starts with `fromPrefix` to the same key under `toPrefix`, merging
+-- with `merge(old, kept)` where the new key already has an entry.
+local function moveKeys(root, fromPrefix, toPrefix, merge)
+	local moving = {}
+	for key, value in pairs(root or {}) do
+		if type(key) == "string" and key:sub(1, #fromPrefix) == fromPrefix then
+			moving[key] = value
+		end
+	end
+	local moved = 0
+	for key, value in pairs(moving) do
+		root[key] = nil
+		local newKey = toPrefix .. key:sub(#fromPrefix + 1)
+		root[newKey] = root[newKey] == nil and value or merge(value, root[newKey])
+		moved = moved + 1
+	end
+	return moved
+end
+
+-- Per-market times (`lastFullScanAt`, …): the later of the two is kept under the new market.
+local function moveMarketTime(byMarket, fromMarket, toMarket)
+	local from = type(byMarket) == "table" and tonumber(byMarket[fromMarket])
+	if from then
+		byMarket[toMarket] = math.max(from, tonumber(byMarket[toMarket]) or 0)
+		byMarket[fromMarket] = nil
+	end
+end
+
+--- Moves every listing of market `fromMarket` ("<region>:<realm part>") to `toMarket`, with its
+--- prices, history, price steps, scan times and full scan times, merged into what is already there.
+--- Safe to run again: once moved, nothing is left under the old market. Returns how many entries
+--- moved; the item index must be rebuilt after a move.
+function AuctionFormatLogic.MoveMarket(auction, fromMarket, toMarket)
+	local snapshot, history = auction.snapshot or {}, auction.history or {}
+	local moved = 0
+	local merges = {
+		{ snapshot.items, newerByTime }, { history.hourly, mergeHours }, { history.dailyPacked, mergeDays },
+		{ auction.priceSteps, newerByTime }, { auction.itemLastScanAt, laterTime },
+	}
+	for _, rootAndMerge in ipairs(merges) do
+		moved = moved + moveKeys(rootAndMerge[1], fromMarket .. ":", toMarket .. ":", rootAndMerge[2])
+	end
+	moveMarketTime(auction.lastFullScanAt, fromMarket, toMarket)
+	moveMarketTime(auction.lastFullScanRequestAt, fromMarket, toMarket)
+	return moved
+end
+
+-- Distinct markets ("<region>:<realm part>") of the listings that `isOld(storageKey)` picks.
+local function oldMarkets(auction, isOld)
+	local markets = {}
+	local snapshot, history = auction.snapshot or {}, auction.history or {}
+	for _, root in ipairs({ snapshot.items, history.hourly, history.dailyPacked }) do
+		for storageKey in pairs(root or {}) do
+			if isOld(storageKey) then
+				markets[storageKey:match("^([^:]+:[^:]+):")] = true
+			end
+		end
+	end
+	return markets
+end
+
+--- Moves every listing `isOld(storageKey)` picks to market `toMarket`, newest market first, so where
+--- two old markets held the same item their history is merged and the newer prices win. Returns
+--- how many entries moved.
+function AuctionFormatLogic.MoveOldMarkets(auction, isOld, toMarket)
+	local markets = {}
+	for market in pairs(oldMarkets(auction, isOld)) do
+		markets[#markets + 1] = market
+	end
+	local scans = type(auction.lastFullScanAt) == "table" and auction.lastFullScanAt or {}
+	table.sort(markets, function(a, b) return (tonumber(scans[a]) or 0) > (tonumber(scans[b]) or 0) end)
+	local moved = 0
+	for _, market in ipairs(markets) do
+		moved = moved + AuctionFormatLogic.MoveMarket(auction, market, toMarket)
+	end
+	return moved
 end
 
 local DAY = 24 * 3600

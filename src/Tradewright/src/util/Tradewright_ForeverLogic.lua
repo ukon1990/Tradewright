@@ -34,6 +34,125 @@ if type(GetBuildInfo) == "function" then
 	ForeverLogic.ApplyClientFlags(Tradewright)
 end
 
+--- Forever rulesets as the web API numbers them (`/data/wow/ruleset/index`). Forever has no realm list,
+--- so the ruleset is what tells a website which auction house a realm's prices belong to.
+ForeverLogic.RULESETS = {
+	pvp = { id = 1, name = "PvP" },
+	normal = { id = 2, name = "Normal" },
+	roleplay = { id = 3, name = "Roleplay" },
+	hardcore = { id = 4, name = "Hardcore" },
+	roleplayPvp = { id = 15, name = "Roleplay PvP" },
+}
+
+local function rulesetKey(rules)
+	if rules.hardcore then
+		return "hardcore"
+	elseif rules.roleplay then
+		return rules.pvp and "roleplayPvp" or "roleplay"
+	end
+	return rules.pvp and "pvp" or "normal"
+end
+
+--- Ruleset from the active game rules `{ pvp, roleplay, hardcore }` (booleans); nil when the rules are unknown.
+--- Hardcore wins over the others, as on the realm list; RP plus PvP is its own ruleset.
+function ForeverLogic.RulesetFromRules(rules)
+	if type(rules) ~= "table" then
+		return nil
+	end
+	local ruleset = ForeverLogic.RULESETS[rulesetKey(rules)]
+	return { id = ruleset.id, name = ruleset.name }
+end
+
+-- Auction house ids of the web API, per ruleset id and house: Alliance, Horde, and the neutral
+-- Blackwater house (goblin auctioneers in Booty Bay, Gadgetzan and Everlook).
+local AUCTION_HOUSE_IDS = {
+	[1] = { Alliance = 110, Horde = 113, Blackwater = 116 },
+	[2] = { Alliance = 111, Horde = 114, Blackwater = 117 },
+	[4] = { Alliance = 112, Horde = 115, Blackwater = 118 },
+	[3] = { Alliance = 119, Horde = 120, Blackwater = 121 },
+	[15] = { Alliance = 123, Horde = 124, Blackwater = 125 },
+}
+
+--- The house an auctioneer belongs to, from its faction group (`UnitFactionGroup("npc")`): auctioneers
+--- with no faction are the neutral Blackwater house.
+function ForeverLogic.AuctionHouseFaction(auctioneerFaction)
+	if auctioneerFaction == "Alliance" or auctioneerFaction == "Horde" then
+		return auctioneerFaction
+	end
+	return "Blackwater"
+end
+
+--- Web API auction house id for a ruleset id and house ("Alliance", "Horde", "Blackwater"); nil if unknown.
+function ForeverLogic.AuctionHouseID(rulesetID, houseFaction)
+	local byHouse = AUCTION_HOUSE_IDS[rulesetID]
+	return byHouse and byHouse[houseFaction] or nil
+end
+
+local function characterMeta(character)
+	return type(character) == "table" and type(character.meta) == "table" and character.meta or {}
+end
+
+local function guidServer(meta)
+	return type(meta.guid) == "string" and meta.guid:match("^Player%-(%d+)%-") or nil
+end
+
+-- Ruleset id per game server (the number in "Player-<server>-…" GUIDs) from the characters whose
+-- ruleset is known: a server runs one ruleset, so its other characters share it.
+local function rulesetByServer(characters)
+	local byServer = {}
+	for _, character in pairs(characters or {}) do
+		local meta = characterMeta(character)
+		local server = guidServer(meta)
+		if server and type(meta.ruleset) == "table" then
+			byServer[server] = meta.ruleset.id
+		end
+	end
+	return byServer
+end
+
+--- The one auction house every saved character trades at, from each character's `meta.ruleset` (or
+--- that of a character on the same server) and `meta.faction`; nil when a character's ruleset is not
+--- known yet (it is saved at its next login) or the characters trade at different houses.
+function ForeverLogic.SoleAuctionHouse(characters)
+	local byServer = rulesetByServer(characters)
+	local sole
+	for _, character in pairs(characters or {}) do
+		local meta = characterMeta(character)
+		local rulesetID = type(meta.ruleset) == "table" and meta.ruleset.id or byServer[guidServer(meta) or ""]
+		local houseID = ForeverLogic.AuctionHouseID(rulesetID, meta.faction)
+		if not houseID or (sole and sole ~= houseID) then
+			return nil
+		end
+		sole = houseID
+	end
+	return sole
+end
+
+--- Realm part of Forever listing keys: "ah<auctionHouseID>" (e.g. "ah111"). Forever has no realms
+--- (`GetRealmID()` is 0), so its prices belong to an auction house instead.
+function ForeverLogic.AuctionHouseKey(auctionHouseID)
+	return auctionHouseID and ("ah" .. auctionHouseID) or nil
+end
+
+--- True when a listing key belongs to the market `marketKey` ("<region>:<realm part>"). Commodity
+--- keys ("<region>:<itemID>") have no realm part and belong to every market of their region.
+function ForeverLogic.IsListingOfMarket(storageKey, marketKey)
+	if type(storageKey) ~= "string" or type(marketKey) ~= "string" then
+		return false
+	end
+	if storageKey:sub(1, #marketKey + 1) == marketKey .. ":" then
+		return true
+	end
+	local region = storageKey:match("^([^:]+):%d+$")
+	return region ~= nil and marketKey:sub(1, #region + 1) == region .. ":"
+end
+
+--- True when a listing key is from before Forever prices were keyed by auction house: its realm part
+--- is a number (Forever has no realms; the game has given 0 and, in earlier patches, the server id).
+function ForeverLogic.IsOldForeverListing(storageKey)
+	return type(storageKey) == "string" and storageKey:match("^[^:]+:%d+:%d") ~= nil
+end
+
 --- Item ID from auction storage keys (`region:itemID` or `region:realm:itemID`).
 --- Storage keys: commodities "<region>:<itemID>"; items "<region>:<realmID>:<itemID>[:<ilvl>:<suffix>:<pet>]".
 --- The item ID sits at a fixed position; keys that do not have one there (such as legacy keys built

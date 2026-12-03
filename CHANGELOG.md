@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Export: On WoW Forever, saved data now records each character's ruleset.
+- Auction house: On WoW Forever, prices are kept apart for the Alliance, Horde and Blackwater auction houses of each ruleset.
+
 ## 1.2.1
 
 - Craft queue: Queued crafting orders now show their profit.

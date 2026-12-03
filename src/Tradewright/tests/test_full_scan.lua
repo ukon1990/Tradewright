@@ -73,6 +73,7 @@ pe.PrimeAuctionPanelRows = function() end
 pe.StopAuctionScanForDump = function() end
 pe.IsAuctionHouseFrameOpen = function() return true end
 pe.CanUseReplicateAuctionDump = function() return false end
+local realCooldownRemaining = pe.GetFullAuctionDumpCooldownRemaining
 pe.GetFullAuctionDumpCooldownRemaining = function() return 0 end
 pe.SetLastFullAuctionScanAt = function() end
 pe.PersistDumpAggregate = function(_, itemID) saved[#saved + 1] = itemID end
@@ -135,6 +136,16 @@ table.insert(pendingQueries, 1, { name = "Linen Cloth", page = 0 })
 runScan()
 check("Full scan ignores the answer to an earlier reagent search", #saved == #listings,
 	#saved .. " of " .. #listings .. " saved")
+
+-- The server answers one full scan request per cooldown: a request starts the wait on its own.
+do
+	local auction = { lastFullScanAt = {} }
+	pe.InitAuctionDB = function() return auction end
+	pe.GetLastFullAuctionScanAt = function() return nil end
+	pe:SetLastFullAuctionScanRequestAt(pe:Now())
+	check("Full scan request is saved under the current market", auction.lastFullScanRequestAt[pe:GetAuctionMarketKey()] == pe:Now())
+	check("Full scan request starts the cooldown", realCooldownRemaining(pe) == pe:GetFullScanCooldownSec())
+end
 
 if failed > 0 then
 	print(failed .. " test(s) failed")

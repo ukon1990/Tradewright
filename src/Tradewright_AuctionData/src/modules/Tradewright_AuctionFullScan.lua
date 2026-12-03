@@ -43,7 +43,7 @@ end
 function Tradewright:GetLastFullAuctionScanAt()
 	local auction = self:InitAuctionDB()
 	local byRealm = auction and auction.lastFullScanAt
-	local realmKey = self:GetAuctionRegionKey() .. ":" .. self:GetAuctionConnectedRealmID()
+	local realmKey = self:GetAuctionMarketKey()
 	return type(byRealm) == "table" and tonumber(byRealm[realmKey]) or nil
 end
 
@@ -53,7 +53,7 @@ function Tradewright:SetLastFullAuctionScanAt(ts)
 		return
 	end
 	auction.lastFullScanAt = type(auction.lastFullScanAt) == "table" and auction.lastFullScanAt or {}
-	auction.lastFullScanAt[self:GetAuctionRegionKey() .. ":" .. self:GetAuctionConnectedRealmID()] = ts
+	auction.lastFullScanAt[self:GetAuctionMarketKey()] = ts
 end
 
 --- The server answers one full scan request per cooldown, so the cooldown also runs from the last
@@ -62,7 +62,7 @@ end
 function Tradewright:SetLastFullAuctionScanRequestAt(ts)
 	local auction = self:InitAuctionDB()
 	auction.lastFullScanRequestAt = type(auction.lastFullScanRequestAt) == "table" and auction.lastFullScanRequestAt or {}
-	auction.lastFullScanRequestAt[self:GetAuctionRegionKey() .. ":" .. self:GetAuctionConnectedRealmID()] = ts
+	auction.lastFullScanRequestAt[self:GetAuctionMarketKey()] = ts
 end
 
 -- How long the server makes the player wait between two full scans.
@@ -73,7 +73,7 @@ end
 function Tradewright:GetFullAuctionDumpCooldownRemaining()
 	local requests = self:InitAuctionDB().lastFullScanRequestAt
 	local requestedAt = type(requests) == "table"
-		and tonumber(requests[self:GetAuctionRegionKey() .. ":" .. self:GetAuctionConnectedRealmID()]) or 0
+		and tonumber(requests[self:GetAuctionMarketKey()]) or 0
 	local lastAt = math.max(self:GetLastFullAuctionScanAt() or 0, requestedAt)
 	return math.max(0, lastAt + FULL_AH_DUMP_COOLDOWN_SEC - Tradewright:Now())
 end

@@ -349,6 +349,49 @@ do
 	check("Paging: no page size", bounds(900, nil, 3) == "1,1,1,900")
 end
 
+do
+	local Logic = pe.ForeverLogic
+	local function ruleset(rules)
+		local r = Logic.RulesetFromRules(rules)
+		return r and (r.id .. ":" .. r.name)
+	end
+	check("Ruleset: no rules is Normal", ruleset({}) == "2:Normal")
+	check("Ruleset: PvP", ruleset({ pvp = true }) == "1:PvP")
+	check("Ruleset: RP", ruleset({ roleplay = true }) == "3:Roleplay")
+	check("Ruleset: RP and PvP", ruleset({ roleplay = true, pvp = true }) == "15:Roleplay PvP")
+	check("Ruleset: Hardcore wins", ruleset({ hardcore = true, pvp = true }) == "4:Hardcore")
+	check("Ruleset: unknown rules", Logic.RulesetFromRules(nil) == nil)
+	check("House: faction auctioneers", Logic.AuctionHouseFaction("Horde") == "Horde" and Logic.AuctionHouseFaction("Alliance") == "Alliance")
+	check("House: no faction is Blackwater", Logic.AuctionHouseFaction(nil) == "Blackwater" and Logic.AuctionHouseFaction("Neutral") == "Blackwater")
+	check("House ids", Logic.AuctionHouseID(2, "Alliance") == 111 and Logic.AuctionHouseID(15, "Blackwater") == 125
+		and Logic.AuctionHouseID(3, "Horde") == 120 and Logic.AuctionHouseID(4, "Blackwater") == 118)
+	check("House key", Logic.AuctionHouseKey(111) == "ah111" and Logic.AuctionHouseKey(nil) == nil)
+	check("Market: own house listing", Logic.IsListingOfMarket("3:ah111:2589", "3:ah111")
+		and Logic.IsListingOfMarket("3:ah111:2589:20:0:0", "3:ah111"))
+	check("Market: other house listing", not Logic.IsListingOfMarket("3:ah117:2589", "3:ah111")
+		and not Logic.IsListingOfMarket("3:ah1110:2589", "3:ah111"))
+	check("Market: commodities of the region", Logic.IsListingOfMarket("3:2589", "3:ah111")
+		and not Logic.IsListingOfMarket("1:2589", "3:ah111"))
+	local function character(rulesetID, faction)
+		return { meta = { faction = faction, ruleset = rulesetID and { id = rulesetID } or nil } }
+	end
+	check("Sole house: every character on one house", Logic.SoleAuctionHouse({
+		A = character(1, "Horde"), B = character(1, "Horde") }) == 113)
+	check("Sole house: two houses", Logic.SoleAuctionHouse({ A = character(1, "Horde"), B = character(1, "Alliance") }) == nil
+		and Logic.SoleAuctionHouse({ A = character(1, "Horde"), B = character(2, "Horde") }) == nil)
+	check("Sole house: a character without a known ruleset", Logic.SoleAuctionHouse({
+		A = character(1, "Horde"), B = character(nil, "Horde") }) == nil)
+	local known = { meta = { faction = "Horde", ruleset = { id = 1 }, guid = "Player-6942-0583F721" } }
+	local sameServer = { meta = { faction = "Horde", guid = "Player-6942-0041304B" } }
+	check("Sole house: a character shares the ruleset of its server", Logic.SoleAuctionHouse({ A = known, B = sameServer }) == 113)
+	check("Sole house: another server stays unknown", Logic.SoleAuctionHouse({
+		A = known, B = { meta = { faction = "Horde", guid = "Player-7000-1" } } }) == nil)
+	check("Old listings: numeric realm part", Logic.IsOldForeverListing("3:0:2589") and Logic.IsOldForeverListing("3:6942:2589:20:0:0")
+		and not Logic.IsOldForeverListing("3:ah113:2589") and not Logic.IsOldForeverListing("3:2589"))
+	check("Sole house: no characters", Logic.SoleAuctionHouse({}) == nil and Logic.SoleAuctionHouse(nil) == nil)
+	check("House id unknown", Logic.AuctionHouseID(9, "Horde") == nil and Logic.AuctionHouseID(2, nil) == nil)
+end
+
 -- TOC sniff (Forever load markers)
 local toc = assert(io.open(root .. "/Tradewright.toc", "r")):read("*a")
 check("TOC Interface 16001", toc:find("Interface: 16001", 1, true) ~= nil)

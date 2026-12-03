@@ -215,8 +215,8 @@ local function bestStorageKey(pe, itemID)
 	local keys = auction and auction.indexes.byItemID[tostring(itemID)]
 	local best, bestDays
 	for storageKey in pairs(keys or {}) do
-		local days = pricedDayCount(pe, storageKey)
-		if not best or days > bestDays then
+		local days = pe:IsCurrentMarketListing(storageKey) and pricedDayCount(pe, storageKey) or -1
+		if days >= 0 and (not best or days > bestDays) then
 			best, bestDays = storageKey, days
 		end
 	end
@@ -244,7 +244,7 @@ local function busiestHourlyHistory(pe, itemID)
 	local keys = auction and auction.indexes.byItemID[tostring(itemID)]
 	local best, bestKey, bestHours = nil, nil, 0
 	for storageKey in pairs(keys or {}) do
-		local byHour = auction.history.hourly[storageKey]
+		local byHour = pe:IsCurrentMarketListing(storageKey) and auction.history.hourly[storageKey]
 		local hours = 0
 		for _ in pairs(byHour or {}) do
 			hours = hours + 1

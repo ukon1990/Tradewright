@@ -240,6 +240,60 @@ step4(noIndex, pe)
 check("Auction step 4: run again it keeps what is keyed by listing", noIndex.auction.priceSteps["3:1084:2589"]
 	and noIndex.auction.itemLastScanAt["3:1084:2589"] == today - HOUR)
 
+-- Auction step 5: Forever prices saved under realm 0 move to the auction house key.
+do
+	local function foreverAuction()
+		return {
+			snapshot = { items = { ["3:0:2589"] = { t = 10, p = 5 }, ["3:ah111:2590"] = { t = 30, p = 7 } }, commodities = {} },
+			history = { hourly = { ["3:0:2589"] = { ["3600"] = { a = 5 } } }, dailyPacked = { ["3:0:2589"] = "x" } },
+			priceSteps = { ["3:0:2589"] = { t = 10 } },
+			itemLastScanAt = { ["3:0:2589"] = 10, ["3:ah111:2589"] = 20 },
+			lastFullScanAt = { ["3:0"] = 100, ["3:ah111"] = 50 },
+			lastFullScanRequestAt = { ["3:0"] = 90 },
+		}
+	end
+	local moved = foreverAuction()
+	local count = pe.AuctionFormatLogic.MoveMarket(moved, "3:0", "3:ah111")
+	check("Move market: listings go to the house", moved.snapshot.items["3:ah111:2589"].p == 5
+		and moved.history.hourly["3:ah111:2589"] and moved.history.dailyPacked["3:ah111:2589"] == "x"
+		and moved.priceSteps["3:ah111:2589"] and moved.snapshot.items["3:0:2589"] == nil and count == 5)
+	check("Move market: the later scan time stays", moved.itemLastScanAt["3:ah111:2589"] == 20)
+	check("Move market: other houses' listings stay", moved.snapshot.items["3:ah111:2590"].p == 7)
+	check("Move market: full scan times keep the later", moved.lastFullScanAt["3:ah111"] == 100
+		and moved.lastFullScanAt["3:0"] == nil and moved.lastFullScanRequestAt["3:ah111"] == 90)
+	check("Move market: run again moves nothing", pe.AuctionFormatLogic.MoveMarket(moved, "3:0", "3:ah111") == 0)
+
+	local twoOld = foreverAuction()
+	twoOld.snapshot.items["3:6942:2589"] = { t = 5, p = 99 }
+	twoOld.snapshot.items["3:6942:2591"] = { t = 5, p = 8 }
+	twoOld.lastFullScanAt["3:6942"] = 40
+	pe.AuctionFormatLogic.MoveOldMarkets(twoOld, pe.ForeverLogic.IsOldForeverListing, "3:ah113")
+	check("Move old markets: the newer market's price wins", twoOld.snapshot.items["3:ah113:2589"].p == 5)
+	local DPL = pe.DailyPackLogic
+	local merged = foreverAuction()
+	merged.history.hourly["3:6942:2589"] = { ["3600"] = { a = 1 }, ["7200"] = { a = 2 } }
+	merged.history.dailyPacked["3:0:2589"] = DPL.Pack({ [DAY * 20] = { p = 10 } })
+	merged.history.dailyPacked["3:6942:2589"] = DPL.Pack({ [DAY * 20] = { p = 99 }, [DAY * 10] = { p = 7 } })
+	merged.lastFullScanAt["3:6942"] = 40
+	pe.AuctionFormatLogic.MoveOldMarkets(merged, pe.ForeverLogic.IsOldForeverListing, "3:ah113")
+	local mergedHours = merged.history.hourly["3:ah113:2589"]
+	local days = DPL.Unpack(merged.history.dailyPacked["3:ah113:2589"])
+	check("Move old markets: hours of both are kept, the newer market's hour wins", mergedHours["3600"].a == 5 and mergedHours["7200"].a == 2)
+	check("Move old markets: days of both are kept, the newer market's day wins", days[DAY * 20].p == 10 and days[DAY * 10].p == 7)
+	check("Move old markets: every old market moves", twoOld.snapshot.items["3:ah113:2591"].p == 8
+		and twoOld.snapshot.items["3:6942:2589"] == nil and twoOld.lastFullScanAt["3:ah113"] == 100)
+
+	local step5 = SFL.STEPS.TradewrightAuctionDB[5]
+	local unknown = { auction = foreverAuction() }
+	step5(unknown, pe)
+	check("Auction step 5: without the house known, nothing moves (login does it)", unknown.auction.snapshot.items["3:0:2589"] ~= nil)
+	local known = { auction = foreverAuction() }
+	step5(known, { MoveForeverRealmPrices = function(_, auction)
+		return pe.AuctionFormatLogic.MoveMarket(auction, "3:0", "3:ah114")
+	end })
+	check("Auction step 5: with the house known, prices move", known.auction.snapshot.items["3:ah114:2589"] ~= nil)
+end
+
 -- A day that would not pack back the same stops the step and changes nothing.
 local unpackable = auctionFrom110()
 unpackable.formatVersion = 2

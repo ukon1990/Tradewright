@@ -622,10 +622,10 @@
   "src/Tradewright_AuctionData/src/modules/Tradewright_AuctionPricing.lua": {
    "Tradewright:GetItemEconomySummary": {
     "lines": [
-     48
+     41
     ],
     "ccn": [
-     33
+     25
     ]
    },
    "Tradewright:ResolveCurrentAuctionPrice": {
@@ -761,7 +761,7 @@
      46
     ],
     "ccn": [
-     22
+     20
     ]
    },
    "Tradewright:InitAuctionDB": {

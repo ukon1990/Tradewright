@@ -252,6 +252,7 @@ read_globals = {
 	"UnitClass",
 	"UnitExists",
 	"UnitFactionGroup",
+	"C_GameRules",
 	"UnitFullName",
 	"UnitGUID",
 	"UnitLevel",

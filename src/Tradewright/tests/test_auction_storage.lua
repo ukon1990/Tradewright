@@ -173,6 +173,20 @@ check("Compacting keeps the long row's price", compacted and compacted.p == 5000
 	and compacted.marketLow == nil)
 check("Compacting keeps the commodity row", pe.db.auction.snapshot.commodities["3:2592"].p == 40)
 
+-- Forever: views that list every item show the current auction house's rows only.
+do
+	local market = pe:GetAuctionMarketKey()
+	local rows = { [market .. ":2589"] = {}, ["3:ah999:2589"] = {}, ["3:2592"] = {} }
+	local wasForever = pe.IS_FOREVER
+	pe.IS_FOREVER = true
+	local current = pe:GetCurrentMarketRows(rows)
+	check("Current market rows: own house and region commodities kept", current[market .. ":2589"] and current["3:2592"])
+	check("Current market rows: another house left out", current["3:ah999:2589"] == nil)
+	pe.IS_FOREVER = false
+	check("Current market rows: retail keeps every row", pe:GetCurrentMarketRows(rows) == rows)
+	pe.IS_FOREVER = wasForever
+end
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

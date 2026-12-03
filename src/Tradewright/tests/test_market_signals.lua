@@ -481,6 +481,7 @@ local DP = pe.DailyPackLogic
 local state = { auctionDataRevision = 1 }
 function pe:InitAuctionDB() return auction end
 function pe:GetState() return state end
+function pe:IsCurrentMarketListing() return true end
 function pe:GetSetting(path, default) -- luacheck: ignore 212
 	if settings[path] ~= nil then
 		return settings[path]

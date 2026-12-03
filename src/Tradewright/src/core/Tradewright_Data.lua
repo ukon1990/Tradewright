@@ -42,10 +42,58 @@ function Tradewright:AggregateNeedsRebuild()
 	return s.builtAggregateRevision ~= (s.dataRevision or 0)
 end
 
+-- The game rule ids that tell the ruleset, or nil when the client lacks the PvP or RP rule.
+local function rulesetGameRules()
+	local rule = type(Enum) == "table" and Enum.GameRule
+	if C_GameRules and C_GameRules.IsGameRuleActive and rule and rule.PvPRuleset and rule.RPRuleset then
+		return rule
+	end
+	return nil
+end
+
+local function isHardcoreActive(rule)
+	if rule.HardcoreRuleset then
+		return C_GameRules.IsGameRuleActive(rule.HardcoreRuleset)
+	end
+	return C_GameRules.IsHardcoreActive ~= nil and C_GameRules.IsHardcoreActive()
+end
+
+-- Forever only: the realm's ruleset from its game rules, since Forever has no realm list API.
+-- Nil on retail and when the rules are missing, rather than guessing Normal.
+function Tradewright:GetForeverRuleset()
+	local rule = self.IS_FOREVER and rulesetGameRules()
+	if not rule then
+		return nil
+	end
+	return self.ForeverLogic.RulesetFromRules({
+		pvp = C_GameRules.IsGameRuleActive(rule.PvPRuleset),
+		roleplay = C_GameRules.IsGameRuleActive(rule.RPRuleset),
+		hardcore = isHardcoreActive(rule),
+	})
+end
+
+-- The Forever auction house of the character's own faction (Alliance or Horde) on its ruleset.
+local function factionAuctionHouseID(pe, ruleset)
+	return ruleset and pe.ForeverLogic.AuctionHouseID(ruleset.id, UnitFactionGroup("player")) or nil
+end
+
+-- Refreshes the ruleset of the logged-in character's saved record, which otherwise only
+-- changes on a profession scan; the other fields stay as the last scan left them.
+function Tradewright:RecordCharacterRuleset()
+	local characters = self.db and self.db.characters
+	local record = type(characters) == "table" and characters[self:GetCharacterKey()]
+	local ruleset = self:GetForeverRuleset()
+	if ruleset and type(record) == "table" and type(record.meta) == "table" then
+		record.meta.ruleset = ruleset
+		record.meta.auctionHouseId = factionAuctionHouseID(self, ruleset)
+	end
+end
+
 function Tradewright:GetCharacterMetadata()
 	local _, classFile = UnitClass("player")
 	local _, raceFile = UnitRace("player")
 	local name, realm = UnitFullName("player")
+	local ruleset = self:GetForeverRuleset()
 
 	return {
 		key = self:GetCharacterKey(),
@@ -59,6 +107,8 @@ function Tradewright:GetCharacterMetadata()
 		locale = GetLocale(),
 		timestamp = time(),
 		build = self:GetBuildMetadata(),
+		ruleset = ruleset,
+		auctionHouseId = factionAuctionHouseID(self, ruleset),
 	}
 end
 

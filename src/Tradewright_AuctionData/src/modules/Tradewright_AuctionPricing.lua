@@ -75,6 +75,20 @@ function Tradewright:FormatAuctionScanAge(ts)
 	return tostring(ts)
 end
 
+-- The newest snapshot row of an item among its listings in the current market (items can have
+-- several variants), or nil.
+local function newestCurrentMarketSnapshot(pe, auction, itemID)
+	local best
+	for storageKey in pairs(auction.indexes.byItemID[tostring(itemID)] or {}) do
+		local snap = pe:IsCurrentMarketListing(storageKey)
+			and pe:NormalizeAuctionSnapshotEntry(auction.snapshot.commodities[storageKey] or auction.snapshot.items[storageKey])
+		if snap and (not best or (tonumber(snap.seenAt) or 0) > (tonumber(best.seenAt) or 0)) then
+			best = snap
+		end
+	end
+	return best
+end
+
 function Tradewright:GetItemEconomySummary(itemID, opts)
 	opts = opts or {}
 	itemID = normalizeItemID(itemID)
@@ -82,14 +96,7 @@ function Tradewright:GetItemEconomySummary(itemID, opts)
 		return nil
 	end
 	local auction = self:InitAuctionDB()
-	local byItem = auction.indexes.byItemID[tostring(itemID)] or {}
-	local bestSnap = nil
-	for storageKey in pairs(byItem) do
-		local snap = self:NormalizeAuctionSnapshotEntry(auction.snapshot.commodities[storageKey] or auction.snapshot.items[storageKey])
-		if snap and (not bestSnap or (tonumber(snap.seenAt) or 0) > (tonumber(bestSnap.seenAt) or 0)) then
-			bestSnap = snap
-		end
-	end
+	local bestSnap = newestCurrentMarketSnapshot(self, auction, itemID)
 	if not bestSnap then
 		bestSnap = self:GetAuctionSnapshot(itemID, "item")
 	end

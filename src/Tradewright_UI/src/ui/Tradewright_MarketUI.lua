@@ -565,7 +565,8 @@ function Tradewright:CollectMarketBrowserRows()
 	end
 	local query = self:Trim(ui.marketSearchBox and ui.marketSearchBox:GetText() or "")
 	local sortKey, sortAsc = self:GetMarketSort()
-	return MarketLogic.BuildMarketBrowserRows(auction.snapshot.commodities, auction.snapshot.items, {
+	local snapshot = auction.snapshot
+	return MarketLogic.BuildMarketBrowserRows(self:GetCurrentMarketRows(snapshot.commodities), self:GetCurrentMarketRows(snapshot.items), {
 		query = query,
 		sortKey = sortKey,
 		sortAsc = sortAsc,
