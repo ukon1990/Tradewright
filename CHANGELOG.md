@@ -1,8 +1,15 @@
 # Changelog
 
-## Unreleased
+## 1.3.0
 
+- Opportunities: Flips, price gaps and sure things now fit the gold you can spend, with an optional spending limit.
+- Opportunities: A new My flips list shows what the flips you bought made.
+- Opportunities: You can choose how often an item must sell before it shows as a flip.
+- Supplies: The Supplies tab is grouped by character, with search, status badges and a side pane showing progress.
+- Supplies: You can choose how to get each supply: cheapest, craft, auction house, vendor or another character.
 - Export: On WoW Forever, saved data now records each character's ruleset.
+- Sightings: NPCs and monsters now remember their level, health, title, creature type, race, whether they can be skinned and how they stand to each faction.
+- Sightings: Loot in dungeons, raids, scenarios and keystones is counted per difficulty, and every record notes the game build it was seen in.
 - Auction house: On WoW Forever, prices are kept apart for the Alliance, Horde and Blackwater auction houses of each ruleset.
 
 ## 1.2.1
