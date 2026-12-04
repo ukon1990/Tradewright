@@ -4,7 +4,8 @@
 
 - Routes: Zone: where you are now follows you as you travel and names the zone it shows.
 - Routes: You can now pick any zone you looted in, not only dungeons.
-- Rogues: Enemies you can pick the pocket of show a bag icon above their nameplate, greyed once picked, and in the routes list.
+- Rogues: Enemies whose pocket you picked show a bag icon above their nameplate, and mobs with pockets show it in the routes list. It can be turned off in Settings.
+- Dungeons: Mobs you loot or pick the pocket of now count as seen in the run, even where nameplates cannot be read.
 
 ## 1.3.0
 

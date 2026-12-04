@@ -117,6 +117,12 @@ local function noteMet(pe, guid, npcID)
 	end
 end
 
+--- A mob met another way than by its unit: looted or pickpocketed, the loot window gives its guid
+--- in the clear where the unit's is secret. Counts it as seen in the run in progress, once.
+function Tradewright:NoteDungeonMet(guid, npcID)
+	noteMet(self, guid, npcID)
+end
+
 --- A mob of `npcID` was looted (Tradewright:RecordLootSighting): counts for the run in progress.
 function Tradewright:NoteDungeonLoot(npcID)
 	local run = activeRun(self)

@@ -148,6 +148,17 @@ local function nameOfSource(pe, kind, guid)
 	return nameOfCreature(guid)
 end
 
+-- The loot window gives a creature's guid in the clear where its unit's is secret: the one place
+-- a dungeon run learns which creature (and which copy of the dungeon) was met.
+local function noteCreatureLooted(pe, kind, guid)
+	if kind == "pickpocket" then
+		pe:MarkPocketPicked(guid)
+	end
+	if kind and kind ~= "object" then
+		pe:NoteDungeonMet(guid, (select(2, SourceLogic.SourceOfGUID(guid))))
+	end
+end
+
 local function recordLootWindow(pe)
 	local bySource = SourceLogic.LootBySource(readLootSlots(pe))
 	if IsFishingLoot and IsFishingLoot() then
@@ -157,9 +168,7 @@ local function recordLootWindow(pe)
 	local recentCast = recentCastKind(pe)
 	for guid, loot in pairs(bySource) do
 		local kind = lootKind(guid, recentCast)
-		if kind == "pickpocket" then
-			pe:MarkPocketPicked(guid)
-		end
+		noteCreatureLooted(pe, kind, guid)
 		-- A quest object gives nothing that sells or crafts: it is no source worth keeping.
 		local worthKeeping = kind ~= "object" or SourceLogic.HoldsAnything(loot)
 		if kind and worthKeeping and countOnce(kind, guid) then

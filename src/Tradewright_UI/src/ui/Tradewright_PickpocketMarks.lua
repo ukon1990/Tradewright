@@ -1,14 +1,16 @@
 local _, Tradewright = ...
 
--- For a rogue: the Pick Pocket icon above the nameplate of each enemy whose pocket can be picked
--- (Tradewright:IsPickpocketable), greyed once its pocket was picked. Only draws a texture on the
+-- For a rogue: a greyed Pick Pocket icon above the nameplate of each enemy whose pocket was
+-- picked, so the ones still worth robbing are those without it. Only draws a texture on the
 -- plate; it never targets or casts. Plates the game forbids addons to touch are left alone.
--- Forever can keep a unit's guid secret: then the creature type alone says whether it has a
--- pocket, and a pick is remembered on its nameplate (forgotten when the plate goes away).
+-- Forever keeps a unit's guid and creature type secret, so whether a mob has a pocket at all
+-- cannot be read; a pick is remembered on its nameplate (forgotten when the plate goes away)
+-- and, where the guid is readable, by the creature itself.
 
 local PICK_POCKET_SPELL = 921
 local ICON = "Interface\\Icons\\INV_Misc_Bag_11"
 local ICON_SIZE = 16
+local SHOW_SETTING = "farm.pickpocketMarks"
 local markByPlate, pickedPlates = {}, {}
 
 local function plateOf(unit)
@@ -40,40 +42,8 @@ local function readable(pe, value)
 	return not pe:IsSecret(value) and value or nil
 end
 
--- The unit's npc id and guid; both nil when the guid is secret.
-local function creatureOf(pe, unit)
-	local guid = readable(pe, UnitGUID(unit))
-	local kind, npcID = pe.SourceLogic.SourceOfGUID(guid)
-	return kind == "npc" and npcID or nil, guid
-end
-
--- Whether the game lets Pick Pocket aim at the unit: the range check answers nil for a unit the
--- spell cannot be cast on (no pocket) and true/false (in reach or not) for one it can. Used when
--- the creature type is secret. nil when the client gives no clear answer.
-local function pickPocketAims(pe, unit)
-	local inRange
-	if C_Spell and C_Spell.IsSpellInRange then
-		inRange = C_Spell.IsSpellInRange(PICK_POCKET_SPELL, unit)
-	elseif IsSpellInRange and GetSpellInfo then
-		inRange = IsSpellInRange(GetSpellInfo(PICK_POCKET_SPELL), unit)
-	end
-	if pe:IsSecret(inRange) then
-		return nil
-	end
-	return inRange ~= nil
-end
-
 local function isEnemyCreature(pe, unit)
 	return readable(pe, UnitCanAttack("player", unit)) and not readable(pe, UnitPlayerControlled(unit))
-end
-
--- From the records and creature type when the client shows them, else from Pick Pocket's aim.
-local function hasPocket(pe, unit, npcID)
-	local typeID = tonumber(readable(pe, select(2, UnitCreatureType(unit))))
-	if npcID or typeID then
-		return pe:IsPickpocketable(npcID, typeID)
-	end
-	return pickPocketAims(pe, unit)
 end
 
 local function update(pe, unit)
@@ -81,17 +51,17 @@ local function update(pe, unit)
 	if not plate then
 		return
 	end
-	local npcID, guid = creatureOf(pe, unit)
-	if not (isEnemyCreature(pe, unit) and hasPocket(pe, unit, npcID)) then
+	local guid = readable(pe, UnitGUID(unit))
+	local picked = pickedPlates[plate] or (guid ~= nil and pe:WasPocketPicked(guid))
+	if not (picked and pe:GetSetting(SHOW_SETTING, true) == true and isEnemyCreature(pe, unit)) then
 		if markByPlate[plate] then
 			markByPlate[plate]:Hide()
 		end
 		return
 	end
-	local picked = pickedPlates[plate] or (guid ~= nil and pe:WasPocketPicked(guid))
 	local mark = markOn(plate)
-	mark:SetDesaturated(picked)
-	mark:SetAlpha(picked and 0.5 or 1)
+	mark:SetDesaturated(true)
+	mark:SetAlpha(0.7)
 	mark:Show()
 end
 
@@ -105,14 +75,28 @@ local function forget(unit)
 	end
 end
 
+local function markTargetPicked(pe)
+	local plate = plateOf("target")
+	if plate then
+		pickedPlates[plate] = true
+		update(pe, "target")
+	end
+end
+
 -- Pick Pocket is cast on the target: grey its plate's mark.
 local function onCast(pe, unit, spellID)
 	if unit == "player" and readable(pe, spellID) == PICK_POCKET_SPELL then
-		local plate = plateOf("target")
-		if plate then
-			pickedPlates[plate] = true
-			update(pe, "target")
-		end
+		markTargetPicked(pe)
+	end
+end
+
+-- The game's "already had its pockets picked" error: someone (maybe on another visit) robbed the
+-- target before. Matched against the game's own string; the event gives (type, message), older
+-- clients only the message.
+local function onErrorMessage(pe, first, second)
+	local message = readable(pe, type(second) == "string" and second or first)
+	if message and message == ERR_ALREADY_PICKPOCKETED then
+		markTargetPicked(pe)
 	end
 end
 
@@ -130,6 +114,7 @@ local HANDLERS = {
 	NAME_PLATE_UNIT_ADDED = function(pe, unit) update(pe, unit) end,
 	NAME_PLATE_UNIT_REMOVED = function(_, unit) forget(unit) end,
 	UNIT_SPELLCAST_SUCCEEDED = function(pe, unit, _, spellID) onCast(pe, unit, spellID) end,
+	UI_ERROR_MESSAGE = onErrorMessage,
 }
 
 -- The class is checked on each event: at load the game may not know it yet. A failed draw is

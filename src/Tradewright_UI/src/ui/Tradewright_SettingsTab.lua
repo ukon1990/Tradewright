@@ -129,6 +129,7 @@ end
 local function farmingSection()
 	return { title = L["Farming"], items = {
 		{ kind = "check", label = L["Show the farm window when a farm starts"], path = "farm.showWindow", default = true },
+		{ kind = "check", label = L["Rogues: bag icon on mobs whose pocket you picked"], path = "farm.pickpocketMarks", default = true },
 		{ kind = "select", label = L["Pause a farm after standing still for"], path = "farm.idlePauseMinutes", default = 5,
 			options = { { value = 0, label = L["Never"] }, { value = 2, label = L["2 minutes"] }, { value = 5, label = L["5 minutes"] },
 				{ value = 10, label = L["10 minutes"] } } },

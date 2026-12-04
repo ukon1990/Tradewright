@@ -173,7 +173,7 @@ local function targetColumns(pe)
 			id = "name", label = L["Mob or node"], width = 200, minWidth = 140, flex = 1, sortable = true, defaultSort = "asc",
 			sortValue = function(row) return row.name or "~" end,
 			getText = function(row)
-				local mark = isRogue and row.target.type == "npc"
+				local mark = isRogue and row.target.type == "npc" and pe:GetSetting("farm.pickpocketMarks", true) == true
 					and pe:IsPickpocketable(row.target.id) and PICKPOCKET_MARK or ""
 				return string.format("%s%s  |cff99a1ab%s · %s|r", mark, row.name or L["an unknown creature"], kindDetail(row), row.zone)
 			end,
