@@ -1,6 +1,6 @@
 -- Run with: lua5.1 tests/test_mob_density.lua (from Tradewright root)
 -- The nameplate tracker (Tradewright_MobDensity.lua) with the game's calls faked: a mob coming into
--- view outside instances is noted where the player stands, and counted.
+-- view is noted where the player stands, and counted; in a dungeon without a position only counted.
 local root = arg and arg[0] and arg[0]:match("^(.*)[/\\]tests[/\\]") or "."
 
 local failed = 0
@@ -36,7 +36,16 @@ for _, file in ipairs({ "/src/util/Tradewright_SourceLogic.lua", "/src/util/Trad
 	chunk("Tradewright", pe)
 end
 function pe:IsSecret() return false end
-function pe:GetPlayerPlace() return { mapID = 2548, x = 0.5, y = 0.5 } end
+local playerPlace = { mapID = 2548, x = 0.5, y = 0.5 }
+function pe:GetPlayerPlace() return playerPlace end
+pe.logged = {}
+function pe:DebugLog(area, text) self.logged[#self.logged + 1] = area .. ": " .. text end
+function pe:RunQuietly(area, func, ...)
+	local ok, err = pcall(func, ...)
+	if not ok then
+		self:DebugLog(area, tostring(err))
+	end
+end
 function pe:GetDungeonRun() return nil end
 function pe:RecordSeenPlace(npcID, name, place) self.sightings[#self.sightings + 1] = { npcID = npcID, name = name, place = place } end
 function pe:RecordSeenInWindow(npcID, _, count) self.counts[npcID] = count end
@@ -58,9 +67,15 @@ check("Different spawns are counted", pe.counts[259055] == 2 and #pe.sightings =
 units.nameplate4 = { guid = "Creature-0-4460-0-12-1-00009", name = "Townsfolk", attackable = false }
 eventFrame.onEvent(eventFrame, "NAME_PLATE_UNIT_ADDED", "nameplate4")
 check("A mob that cannot be attacked is not noted", #pe.sightings == 2)
-inInstance = true
+inInstance, playerPlace = true, { mapID = 300 }
+pe.counts = {}
 plateAdded("nameplate5", "Creature-0-4460-0-12-259055-00003", "Wildplains Huntress")
-check("Nothing is noted inside an instance", #pe.sightings == 2)
+plateAdded("nameplate7", "Creature-0-4460-0-12-259055-00005", "Wildplains Huntress")
+check("In a dungeon without a position: counted, no place noted", #pe.sightings == 2 and pe.counts[259055] == 2)
+
+_G.UnitCanAttack = function() error("not on this client") end
+local ok = pcall(plateAdded, "nameplate6", "Creature-0-4460-0-12-259055-00004", "Wildplains Huntress")
+check("A failing game call is logged, not raised", ok and #pe.logged == 1, pe.logged[1])
 
 if failed > 0 then
 	print(failed .. " check(s) failed")

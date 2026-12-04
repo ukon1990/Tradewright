@@ -13,6 +13,15 @@ function Tradewright:SafeCall(func, ...)
 	return nil
 end
 
+--- Runs an event handler that only records what the player saw. A failure (a call missing on this
+--- client, a secret value) is written to the debug log instead of showing a Lua error.
+function Tradewright:RunQuietly(area, func, ...)
+	local ok, err = pcall(func, ...)
+	if not ok then
+		self:DebugLog(area, tostring(err))
+	end
+end
+
 function Tradewright:ShallowArrayCopy(source)
 	local result = {}
 	if type(source) ~= "table" then

@@ -71,6 +71,14 @@ local function readCreatureName(npcID)
 	return text
 end
 
+-- Puts a found name onto the saved NPC looted without one, so the saved data names it on its own.
+local function saveCreatureName(npcID, name)
+	local npc = name and savedStore().npcs[npcID]
+	if npc and not npc.name then
+		npc.name = name
+	end
+end
+
 --- The name the client knows for creature `npcID`, or nil when it has none (yet) or the client
 --- lacks the lookup. Never raises: a lookup that fails counts as no name.
 function Tradewright:GetCreatureName(npcID)
@@ -87,6 +95,7 @@ function Tradewright:GetCreatureName(npcID)
 	nameTriedAt[npcID] = now
 	local ok, name = pcall(readCreatureName, npcID)
 	creatureNames[npcID] = ok and name or nil
+	saveCreatureName(npcID, creatureNames[npcID])
 	return creatureNames[npcID]
 end
 
@@ -201,6 +210,7 @@ function Tradewright:RecordLootSighting(source)
 	if source.kind == "object" then
 		SourceLogic.RememberObject(store, source.id, place, source.name)
 	elseif source.kind ~= "fishing" then
+		nameCreatureSource(self, source)
 		SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = place })
 	end
 	local difficulty = source.kind ~= "fishing" and self.GetDifficultyKey and self:GetDifficultyKey() or nil
@@ -456,6 +466,31 @@ function Tradewright:HandleSourcesSlash(rest)
 	end
 end
 
+--- Looks up a name for every saved NPC kept without one (looted in a dungeon); GetCreatureName saves
+--- each name it finds. Returns how many are still unnamed.
+function Tradewright:NameUnnamedNpcs()
+	local unnamed = 0
+	for npcKey, npc in pairs(savedStore().npcs) do
+		if type(npcKey) == "number" and not npc.name and not self:GetCreatureName(npcKey) then
+			unnamed = unnamed + 1
+		end
+	end
+	return unnamed
+end
+
+-- The client asks the server for creatures it has not cached, so a first pass can miss names that a
+-- second one, after the retry wait, finds.
+local NAME_PASS_DELAYS = { 5, 5 + NAME_RETRY_SECONDS + 5 }
+
+local function nameUnnamedNpcsSoon()
+	if not (C_Timer and C_Timer.After) then
+		return
+	end
+	for _, delay in ipairs(NAME_PASS_DELAYS) do
+		C_Timer.After(delay, function() Tradewright:RunQuietly("Sources", Tradewright.NameUnnamedNpcs, Tradewright) end)
+	end
+end
+
 local frame = CreateFrame("Frame")
 frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function()
@@ -463,6 +498,7 @@ frame:SetScript("OnEvent", function()
 	moveEarlierSightings(Tradewright)
 	-- Whatever the shipped data already states need not be saved a second time.
 	SourceLogic.Prune(savedStore(), shippedStore)
+	nameUnnamedNpcsSoon()
 	-- Not needed for anything the player does: a failure costs only this session's build stamp.
 	local ok, err = pcall(stampEpochBuild, savedStore())
 	if not ok then

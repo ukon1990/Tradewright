@@ -201,7 +201,7 @@ local HANDLERS = {
 
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", function(_, event, ...)
-	HANDLERS[event](...)
+	Tradewright:RunQuietly("Loot", HANDLERS[event], ...)
 end)
 -- pcall: an event name the client does not know raises an error.
 for event in pairs(HANDLERS) do

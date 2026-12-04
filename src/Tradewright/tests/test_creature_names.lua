@@ -77,6 +77,20 @@ check("Retry: a failed look is not repeated right away", pe:GetCreatureName(ZEAL
 now = now + 30
 check("Retry: tried again after a while", pe:GetCreatureName(ZEALOT) == "Scarlet Zealot")
 
+local CRYPT_FIEND = 8558
+_G.TradewrightSourcesDB = { npcs = { [CRYPT_FIEND] = { places = {} } } }
+answers[CRYPT_FIEND] = "Crypt Fiend"
+pe:GetCreatureName(CRYPT_FIEND)
+check("Saved: a found name is kept on the saved NPC", TradewrightSourcesDB.npcs[CRYPT_FIEND].name == "Crypt Fiend")
+
+local SKELETAL, UNKNOWN_ONE = 7341, 7342
+TradewrightSourcesDB.npcs[SKELETAL] = { places = {} }
+TradewrightSourcesDB.npcs[UNKNOWN_ONE] = { places = {} }
+TradewrightSourcesDB.npcs["name:Old Vendor"] = { places = {} }
+answers[SKELETAL] = "Skeletal Summoner"
+check("Pass: names every unnamed NPC it can, counts the rest", pe:NameUnnamedNpcs() == 1
+	and TradewrightSourcesDB.npcs[SKELETAL].name == "Skeletal Summoner")
+
 _G.C_TooltipInfo = nil
 check("No lookup in the client: no name, no error", pe:GetCreatureName(9999) == nil)
 

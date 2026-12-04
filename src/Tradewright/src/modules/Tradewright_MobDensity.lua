@@ -1,9 +1,10 @@
 local _, Tradewright = ...
 
 -- How many mobs the player meets (Tradewright_DensityLogic.lua):
--- - Outside instances, the most of a mob whose nameplates are on screen together, per zone; the
+-- - Everywhere, the most of a mob whose nameplates are on screen together, per zone; the
 --   most different ones seen within ten minutes; and where the player stood when each came into
---   view (a mob shows a nameplate only within the nameplate range, so it was about there).
+--   view (a mob shows a nameplate only within the nameplate range, so it was about there). In a
+--   dungeon without a player position, the counts are kept per map and no place is noted.
 -- - In a dungeon, each run counts the different mobs met (nameplates, target, mouseover) and
 --   looted. The combat log is not read: registering for it is reserved for the Blizzard UI, and an
 --   addon that tries is blocked with a popup (a pcall does not stop that). A run starts on entering the dungeon and goes on after leaving and
@@ -125,11 +126,7 @@ function Tradewright:NoteDungeonLoot(npcID)
 	end
 end
 
--- ---------- Seen at once, outside instances ----------
-
-local function outsideInstances()
-	return not (IsInInstance and IsInInstance())
-end
+-- ---------- Seen at once ----------
 
 -- The unit's name, unless the client keeps it secret.
 local function nameOfUnit(pe, unit)
@@ -137,10 +134,10 @@ local function nameOfUnit(pe, unit)
 	return not pe:IsSecret(name) and name or nil
 end
 
--- A spawn newly in view outside instances: where the player stands, and how many different ones
+-- A spawn newly in view: where the player stands (when the client gives a position), and how many different ones
 -- of that mob were seen lately.
 local function noteSeenSpawn(pe, unit, guid, npcID, place)
-	if not placeNoted[guid] then
+	if place.x and not placeNoted[guid] then
 		if placeNotedCount >= MAX_NOTED_SPAWNS then
 			placeNoted, placeNotedCount = {}, 0
 		end
@@ -162,8 +159,10 @@ local function onPlateAdded(pe, unit)
 	end
 	npcByPlate[unit] = npcID
 	noteMet(pe, guid, npcID)
-	local place = outsideInstances() and pe:GetPlayerPlace()
-	if not (place and place.mapID) then
+	-- Dungeons have a map but often no player position: counts are kept per map there, a place only
+	-- where the client gives one.
+	local place = pe:GetPlayerPlace()
+	if not place.mapID then
 		return
 	end
 	noteSeenSpawn(pe, unit, guid, npcID, place)
@@ -192,7 +191,7 @@ local HANDLERS = {
 local frame = CreateFrame("Frame")
 frame:SetScript("OnEvent", function(_, event, ...)
 	if Tradewright.db then
-		HANDLERS[event](Tradewright, ...)
+		Tradewright:RunQuietly("Density", HANDLERS[event], Tradewright, ...)
 	end
 end)
 -- pcall: an event name the client does not know (or no longer lets addons see) raises an error.
