@@ -498,20 +498,25 @@ function Tradewright:RefreshShellStatus()
 	self:RefreshGetStarted()
 end
 
-function Tradewright:ApplyThemeToUI()
+function Tradewright:ApplyThemeToTab(tabId)
 	local ui = self.ui
-	local theme = self:GetTheme()
-	if ui.mainFrame then
-		for tabId, button in pairs(ui.tabButtons or {}) do
-			self:StyleDashboardTab(button, tabId == self:GetActiveMainTab())
-		end
+	local module = ui.tabInited and ui.tabInited[tabId] and ui.tabModules[tabId]
+	if module and module.ApplyTheme then
+		module:ApplyTheme(self:GetTheme())
 	end
-	for tabId, module in pairs(ui.tabModules or {}) do
-		if ui.tabInited and ui.tabInited[tabId] and module and module.ApplyTheme then
-			module:ApplyTheme(theme)
-		end
+	self:SkinTree(ui.tabPanels[tabId])
+end
+
+-- The whole window, after a theme change. Opening a tab themes only that tab: walking every built
+-- tab's tables each time can run past the game's script time limit.
+function Tradewright:ApplyThemeToUI()
+	for tabId, button in pairs(self.ui.tabButtons or {}) do
+		self:StyleDashboardTab(button, tabId == self:GetActiveMainTab())
 	end
-	self:SkinTree(ui.mainFrame)
+	for tabId in pairs(self.ui.tabModules or {}) do
+		self:ApplyThemeToTab(tabId)
+	end
+	self:SkinTree(self.ui.mainFrame)
 end
 
 --- Redraws what is open after a theme change: row and cell colours are set again on every redraw.
@@ -609,7 +614,7 @@ function Tradewright:ShowDashboardTab(tabId)
 		self:FocusCraftsQueuePanel()
 	end
 	self:RefreshShellStatus()
-	self:ApplyThemeToUI()
+	self:ApplyThemeToTab(tabId)
 end
 
 function Tradewright:RefreshDashboard(skipRebuild)

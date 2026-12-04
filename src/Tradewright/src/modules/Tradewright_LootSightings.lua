@@ -173,7 +173,7 @@ local function recordLootWindow(pe)
 		local worthKeeping = kind ~= "object" or SourceLogic.HoldsAnything(loot)
 		if kind and worthKeeping and countOnce(kind, guid) then
 			local _, id = SourceLogic.SourceOfGUID(guid)
-			pe:RecordLootSighting({ kind = kind, id = id, name = nameOfSource(pe, kind, guid), loot = loot })
+			pe:RecordLootSighting({ kind = kind, id = id, guid = guid, name = nameOfSource(pe, kind, guid), loot = loot })
 		end
 	end
 end

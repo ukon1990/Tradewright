@@ -6,6 +6,8 @@
 - Routes: You can now pick any zone you looted in, not only dungeons.
 - Rogues: Enemies whose pocket you picked show a bag icon above their nameplate, and mobs with pockets show it in the routes list. It can be turned off in Settings.
 - Dungeons: Mobs you loot or pick the pocket of now count as seen in the run, even where nameplates cannot be read.
+- Routes: Mobs you pull and kill elsewhere are placed where you first saw them, not where they died.
+- Routes: The map in the side pane now works on retail too.
 
 ## 1.3.0
 

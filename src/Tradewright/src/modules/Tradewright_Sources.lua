@@ -202,16 +202,21 @@ function Tradewright:RecordRecipeItem(itemID, itemName, classID)
 	end
 end
 
---- Records one opened loot. `source = { kind, id, name, loot }`: `kind` is "kill", "gather",
+-- A pulled creature belongs where it was first seen (MobDensity), not where it died at `place`.
+local function lootedNpcPlace(pe, source, place)
+	return pe.FirstSeenPlaceOf and pe:FirstSeenPlaceOf(source.guid) or place
+end
+
+--- Records one opened loot. `source = { kind, id, guid, name, loot }`: `kind` is "kill", "gather",
 --- "pickpocket", "object" or "fishing"; `name` is the creature's or node's when the client gave it;
---- `loot` as SourceLogic.RecordLoot takes it.
+--- `loot` as SourceLogic.RecordLoot takes it; `guid` the creature's, when known.
 function Tradewright:RecordLootSighting(source)
 	local store, place = savedStore(), self:GetPlayerPlace()
 	if source.kind == "object" then
 		SourceLogic.RememberObject(store, source.id, place, source.name)
 	elseif source.kind ~= "fishing" then
 		nameCreatureSource(self, source)
-		SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = place })
+		SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = lootedNpcPlace(self, source, place) })
 	end
 	local difficulty = source.kind ~= "fishing" and self.GetDifficultyKey and self:GetDifficultyKey() or nil
 	local sourceKey = SourceLogic.SourceKey(source.kind, source.id, difficulty)

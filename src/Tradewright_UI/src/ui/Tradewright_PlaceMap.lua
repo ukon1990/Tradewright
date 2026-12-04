@@ -5,8 +5,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- game's minimap tiles of that zone, in any zone (Tradewright_MapTileLogic.lua places them). Spots
 -- show their name and coordinates on hover and set the waypoint on click. Nothing is drawn on the
 -- game's own map or minimap.
--- The tile list ships for Forever only (Tradewright_MinimapTileData.lua): retail tiles are other
--- files, so retail shows a note instead of a map.
+-- The minimap tile list ships for Forever only (Tradewright_MinimapTileData.lua): retail tiles
+-- are other files, so retail draws the zone's own world map art instead.
 
 local MapTileLogic = Tradewright.MapTileLogic
 
@@ -45,6 +45,81 @@ local function tilePositionOf(mapID, x, y)
 	return continentID, tx, ty
 end
 
+-- ---------- What the map is drawn on ----------
+-- A projection places a zone's spots in tile units and names the texture of each tile:
+-- `{ points, texture(x, y), player(), yardsPerTile }`. `player()` is the player in tile units
+-- when on the map drawn, else nil.
+
+-- Forever: the continent's minimap tiles, spots placed by their world position.
+local function minimapProjection(zone)
+	local data = tileData()
+	local points, continentID = {}, nil
+	for _, spot in ipairs(data and zone.spots or {}) do
+		local continent, tx, ty = tilePositionOf(zone.mapID, spot.x, spot.y)
+		if continent then
+			continentID = continentID or continent
+			points[#points + 1] = { spot = spot, tx = tx, ty = ty }
+		end
+	end
+	local tiles = continentID and data[continentID]
+	if not tiles then
+		return nil
+	end
+	return {
+		points = points, yardsPerTile = MapTileLogic.TILE_YARDS,
+		texture = function(x, y) return tiles[MapTileLogic.TileIndex(x, y)] end,
+		player = function()
+			local place = Tradewright:GetPlayerPlace()
+			local continent, tx, ty = tilePositionOf(place.mapID, place.x, place.y)
+			return continent == continentID and continent ~= nil and { tx = tx, ty = ty } or nil
+		end,
+	}
+end
+
+-- How many yards a zone map is wide, or nil when the client cannot tell.
+local function zoneWidthYards(mapID)
+	if not (C_Map.GetWorldPosFromMapPos and CreateVector2D) then
+		return nil
+	end
+	local _, west = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(0, 0.5))
+	local _, east = C_Map.GetWorldPosFromMapPos(mapID, CreateVector2D(1, 0.5))
+	if not (west and east) then
+		return nil
+	end
+	local wx, wy = west:GetXY()
+	local ex, ey = east:GetXY()
+	return math.sqrt((ex - wx) ^ 2 + (ey - wy) ^ 2)
+end
+
+-- Elsewhere: the zone's own world map art (its first layer), cut into tiles of the art.
+local function zoneArtProjection(zone)
+	local layers = C_Map and C_Map.GetMapArtLayers and C_Map.GetMapArtLayers(zone.mapID)
+	local layer = layers and layers[1]
+	local textures = layer and C_Map.GetMapArtLayerTextures(zone.mapID, 1)
+	if not (textures and textures[1]) then
+		return nil
+	end
+	local columns = math.ceil(layer.layerWidth / layer.tileWidth)
+	local scaleX, scaleY = layer.layerWidth / layer.tileWidth, layer.layerHeight / layer.tileHeight
+	local points = {}
+	for _, spot in ipairs(zone.spots) do
+		points[#points + 1] = { spot = spot, tx = spot.x * scaleX, ty = spot.y * scaleY }
+	end
+	local width = zoneWidthYards(zone.mapID)
+	return {
+		points = points, yardsPerTile = width and width / scaleX,
+		texture = function(x, y) return x < columns and textures[y * columns + x + 1] or nil end,
+		player = function()
+			local position = C_Map.GetPlayerMapPosition and C_Map.GetPlayerMapPosition(zone.mapID, "player")
+			if not position then
+				return nil
+			end
+			local x, y = position:GetXY()
+			return x and x >= 0 and x <= 1 and y >= 0 and y <= 1 and { tx = x * scaleX, ty = y * scaleY } or nil
+		end,
+	}
+end
+
 -- ---------- Drawing ----------
 
 local function acquire(pool, index, create)
@@ -58,10 +133,10 @@ local function hideFrom(pool, first)
 	end
 end
 
-local function drawTiles(map, view, tiles)
+local function drawTiles(map, view, projection)
 	local count = 0
 	for _, tile in ipairs(MapTileLogic.VisibleTiles(view)) do
-		local fileID = tiles[MapTileLogic.TileIndex(tile.x, tile.y)]
+		local fileID = projection.texture(tile.x, tile.y)
 		if fileID then
 			count = count + 1
 			local texture = acquire(map.tiles, count, function() return map.canvas:CreateTexture(nil, "ARTWORK") end)
@@ -135,14 +210,9 @@ local function drawDots(pe, map, view, points)
 	hideFrom(map.dots, #points + 1)
 end
 
--- Where the player is, in tile units, when on the continent drawn (`map.continentID`); else nil.
+-- Where the player is, in tile units, when on the map drawn; else nil.
 local function playerPoint(map)
-	local place = Tradewright:GetPlayerPlace()
-	local continentID, tx, ty = tilePositionOf(place.mapID, place.x, place.y)
-	if continentID == nil or continentID ~= map.continentID then
-		return nil
-	end
-	return { tx = tx, ty = ty }
+	return map.projection and map.projection.player() or nil
 end
 
 -- "340 yd to the nearest spot", or that the player is on another continent or inside.
@@ -150,7 +220,9 @@ local function distanceText(map, player)
 	if not player then
 		return L["you are elsewhere"]
 	end
-	local yards = MapTileLogic.NearestYards(map.points, player.tx, player.ty)
+	local perTile = map.projection.yardsPerTile
+	local tiles = perTile and MapTileLogic.NearestYards(map.points, player.tx, player.ty)
+	local yards = tiles and tiles / MapTileLogic.TILE_YARDS * perTile
 	return yards and string.format(L["%s yd away"], Tradewright:FormatNumberGrouped(math.floor(yards + 0.5))) or ""
 end
 
@@ -182,21 +254,8 @@ end
 
 -- ---------- One zone ----------
 
--- The spots of a zone in tile units, and the continent they are on.
-local function zonePoints(zone)
-	local points, continentID = {}, nil
-	for _, spot in ipairs(zone.spots) do
-		local continent, tx, ty = tilePositionOf(zone.mapID, spot.x, spot.y)
-		if continent then
-			continentID = continentID or continent
-			points[#points + 1] = { spot = spot, tx = tx, ty = ty }
-		end
-	end
-	return points, continentID
-end
-
 local function showNote(map, text)
-	map.view = nil
+	map.view, map.projection = nil, nil
 	map.note:SetText(text)
 	map.note:Show()
 	hideFrom(map.tiles, 1)
@@ -233,16 +292,16 @@ local function redraw(pe, map)
 	if not zone then
 		return showNote(map, map.emptyText or L["No places kept"])
 	end
-	local points, continentID = zonePoints(zone)
-	local tiles = continentID and tileData() and tileData()[continentID]
-	if not (tiles and points[1]) then
+	local projection = minimapProjection(zone) or zoneArtProjection(zone)
+	local points = projection and projection.points
+	if not (points and points[1]) then
 		return showNote(map, L["No map of this zone on this client"])
 	end
 	map.note:Hide()
-	map.continentID, map.points = continentID, points
+	map.projection, map.points = projection, points
 	local view = MapTileLogic.View(viewPoints(map, points), width, height, map.zoom)
 	map.view = view
-	drawTiles(map, view, tiles)
+	drawTiles(map, view, projection)
 	drawDots(pe, map, view, points)
 	drawPlayer(map)
 end

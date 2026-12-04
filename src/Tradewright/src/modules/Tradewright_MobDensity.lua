@@ -20,7 +20,8 @@ local DensityLogic = Tradewright.DensityLogic
 local MIN_SEEN_AT_ONCE = 2
 
 local npcByPlate = {}
--- Spawns whose place was noted this session: one place per spawn. Emptied when it grows large.
+-- Where the player stood when each spawn first came into view this session, by guid: near where
+-- it stood before it was pulled. Emptied when it grows large.
 local placeNoted, placeNotedCount = {}, 0
 local MAX_NOTED_SPAWNS = 5000
 -- Per NPC and map, the spawns seen lately (DensityLogic.CountInWindow).
@@ -123,6 +124,13 @@ function Tradewright:NoteDungeonMet(guid, npcID)
 	noteMet(self, guid, npcID)
 end
 
+--- Where the player stood when the creature `guid` first came into view this session, `{ zone,
+--- mapID, x, y }`; nil when it was not seen with a position. A pulled mob is looted where it died,
+--- often far from where it stood.
+function Tradewright:FirstSeenPlaceOf(guid)
+	return guid and placeNoted[guid] or nil
+end
+
 --- A mob of `npcID` was looted (Tradewright:RecordLootSighting): counts for the run in progress.
 function Tradewright:NoteDungeonLoot(npcID)
 	local run = activeRun(self)
@@ -147,7 +155,7 @@ local function noteSeenSpawn(pe, unit, guid, npcID, place)
 		if placeNotedCount >= MAX_NOTED_SPAWNS then
 			placeNoted, placeNotedCount = {}, 0
 		end
-		placeNoted[guid], placeNotedCount = true, placeNotedCount + 1
+		placeNoted[guid], placeNotedCount = place, placeNotedCount + 1
 		pe:RecordSeenPlace(npcID, nameOfUnit(pe, unit), place)
 	end
 	local key = npcID .. ":" .. place.mapID
