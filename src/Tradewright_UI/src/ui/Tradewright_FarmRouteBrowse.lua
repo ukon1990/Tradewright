@@ -16,12 +16,22 @@ local WAY_TEXT = {
 	kill = L["drop"], pickpocket = L["Pick Pocket"], chest = L["chest"],
 	skinning = L["Skinning"], mining = L["Mining"], herbalism = L["Herbalism"],
 }
+-- The Pick Pocket icon, shown before a mob a rogue can pick the pocket of.
+local PICKPOCKET_MARK = "|TInterface\\Icons\\INV_Misc_Bag_11:14:14|t "
 local KIND_TEXT = { mob = L["Mob"], node = L["Node"], chest = L["Chest"] }
 local TYPE_TEXT = { trade = L["Trade goods"], gear = L["Gear"], junk = L["Junk"], other = L["Other"] }
 
--- Where you are, all zones, then each dungeon run ("dungeon:<instanceID>").
+-- Where you are (named, so a wrong place shows), all zones, each zone something was looted in
+-- ("map:<mapID>"), then each dungeon run ("dungeon:<instanceID>").
 local function zoneChoices(pe)
-	local choices = { { value = "here", label = L["Zone: where you are"] }, { value = "all", label = L["Zone: all zones"] } }
+	local here = pe:GetMapName(pe:GetPlayerPlace().mapID)
+	local choices = {
+		{ value = "here", label = here and string.format(L["Zone: where you are (%s)"], here) or L["Zone: where you are"] },
+		{ value = "all", label = L["Zone: all zones"] },
+	}
+	for _, zone in ipairs(pe:GetBrowseZones()) do
+		choices[#choices + 1] = { value = "map:" .. zone.mapID, label = string.format(L["Zone: %s"], zone.name) }
+	end
 	for _, dungeon in ipairs(pe:GetDungeons()) do
 		choices[#choices + 1] = { value = "dungeon:" .. dungeon.instanceID, label = string.format(L["Zone: %s (dungeon)"], dungeon.name) }
 	end
@@ -41,9 +51,10 @@ local HELP = L["Everything you looted, ranked by what one loot of it gives you:"
 	.. L[" Items ranks each item by its best mob or node, counting all that mob or node gives, not only the item.\n\n"]
 	.. L["Counts for me leaves out skinning, mining, herbs and pockets this character cannot take. Only loots you opened count."]
 
--- The dungeon of the run going on now, as GetDungeon gives it; nil outside one.
+-- The dungeon of the run going on now, as GetDungeon gives it; nil outside one. A run whose leave
+-- was missed (logged out inside) must not hold "where you are" once back in the open world.
 local function dungeonHere(pe)
-	local run = pe:GetDungeonRun()
+	local run = IsInInstance and IsInInstance() and pe:GetDungeonRun()
 	return run and not run.leftAt and pe:GetDungeon(run.instanceID) or nil
 end
 
@@ -56,6 +67,8 @@ local function currentFilters(pe)
 	if zone == "here" then
 		filters.dungeon = dungeonHere(pe)
 		filters.mapID = not filters.dungeon and pe:GetPlayerPlace().mapID or nil
+	elseif tostring(zone):match("^map:%d+$") then
+		filters.mapID = tonumber(zone:sub(5))
 	elseif instanceID then
 		filters.dungeon = pe:GetDungeon(instanceID)
 	end
@@ -154,12 +167,15 @@ local function spotCount(row)
 end
 
 local function targetColumns(pe)
+	local isRogue = select(2, UnitClass("player")) == "ROGUE"
 	return {
 		{
 			id = "name", label = L["Mob or node"], width = 200, minWidth = 140, flex = 1, sortable = true, defaultSort = "asc",
 			sortValue = function(row) return row.name or "~" end,
 			getText = function(row)
-				return string.format("%s  |cff99a1ab%s · %s|r", row.name or L["an unknown creature"], kindDetail(row), row.zone)
+				local mark = isRogue and row.target.type == "npc"
+					and pe:IsPickpocketable(row.target.id) and PICKPOCKET_MARK or ""
+				return string.format("%s%s  |cff99a1ab%s · %s|r", mark, row.name or L["an unknown creature"], kindDetail(row), row.zone)
 			end,
 		},
 		{
@@ -615,6 +631,14 @@ function Tradewright:CreateFarmRouteBrowse(view, modeId)
 	function browse:Refresh()
 		refresh(pe, self)
 	end
+	-- "Where you are" follows the player: refresh when they move to another zone or subzone.
+	browse:SetScript("OnEvent", function(self)
+		if self:IsVisible() and pe:GetSetting("farming.browseZone", "here") == "here" then
+			self:Refresh()
+		end
+	end)
+	browse:RegisterEvent("ZONE_CHANGED_NEW_AREA")
+	browse:RegisterEvent("ZONE_CHANGED")
 	browse:Hide()
 	return browse
 end

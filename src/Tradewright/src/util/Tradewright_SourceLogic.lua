@@ -425,6 +425,18 @@ function SourceLogic.Tallies(stores)
 	return bySource
 end
 
+--- Every NPC whose pocket was picked, from Tallies: `{ [npcID] = true }`.
+function SourceLogic.PickpocketedNpcs(tallies)
+	local npcs = {}
+	for sourceKey in pairs(tallies) do
+		local kind, id = SourceLogic.ParseSourceKey(sourceKey)
+		if kind == "pickpocket" then
+			npcs[id] = true
+		end
+	end
+	return npcs
+end
+
 --- What a source key points at: `{ kind, id, name, places = { { mapID, x, y }, … } }`. Fishing has
 --- no name or places: its id is the map.
 function SourceLogic.DescribeSource(stores, sourceKey)

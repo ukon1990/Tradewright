@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Routes: Zone: where you are now follows you as you travel and names the zone it shows.
+- Routes: You can now pick any zone you looted in, not only dungeons.
+- Rogues: Enemies you can pick the pocket of show a bag icon above their nameplate, greyed once picked, and in the routes list.
+
 ## 1.3.0
 
 - Opportunities: Flips, price gaps and sure things now fit the gold you can spend, with an optional spending limit.

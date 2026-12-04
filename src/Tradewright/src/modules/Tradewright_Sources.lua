@@ -388,6 +388,46 @@ function Tradewright:GetLootTallies()
 	return tallies()
 end
 
+-- ---------- Pick Pocket ----------
+
+-- The game's creature type id for humanoids, the ones Pick Pocket works on.
+local HUMANOID_TYPE = 7
+local pickedNpcs, pickedFrom
+-- Creatures whose pocket was picked this session; a creature's pocket can be picked once.
+local pickedGuids, pickedCount = {}, 0
+local MAX_PICKED_GUIDS = 2000
+
+--- Whether Pick Pocket works on the NPC as far as known: its pocket was picked before, or it is a
+--- humanoid. `creatureType` is the type id of the unit in view, when there is one; `npcID` may be
+--- nil when the client keeps the unit's guid secret.
+function Tradewright:IsPickpocketable(npcID, creatureType)
+	if not npcID then
+		return creatureType == HUMANOID_TYPE
+	end
+	local current = tallies()
+	if pickedFrom ~= current then
+		pickedNpcs, pickedFrom = SourceLogic.PickpocketedNpcs(current), current
+	end
+	if pickedNpcs[npcID] then
+		return true
+	end
+	return (creatureType or (self:GetNpcDetails(npcID) or {}).type) == HUMANOID_TYPE
+end
+
+function Tradewright:MarkPocketPicked(guid)
+	if pickedCount >= MAX_PICKED_GUIDS then
+		pickedGuids, pickedCount = {}, 0
+	end
+	pickedGuids[guid], pickedCount = true, pickedCount + 1
+	if self.OnPocketPicked then
+		self:OnPocketPicked(guid)
+	end
+end
+
+function Tradewright:WasPocketPicked(guid)
+	return pickedGuids[guid] == true
+end
+
 --- The dungeon each NPC was looted in, by name: `{ [npcID] = dungeonName }`. Inside instances the
 --- client hides where the player stands, so a dungeon mob has no zone but this one.
 function Tradewright:GetDungeonNamesByNpc()

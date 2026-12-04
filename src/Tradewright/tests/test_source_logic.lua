@@ -314,6 +314,11 @@ do
 	check("Cleanup: creature tallies are untouched", saved.tallies[1].n7 ~= nil)
 end
 
+do
+	local picked = SL.PickpocketedNpcs({ p1234 = {}, ["p77@2"] = {}, n55 = {}, g66 = {} })
+	check("PickpocketedNpcs: only pockets, any difficulty", picked[1234] and picked[77] and not picked[55] and not picked[66])
+end
+
 if failed > 0 then
 	print(failed .. " check(s) failed")
 	os.exit(1)

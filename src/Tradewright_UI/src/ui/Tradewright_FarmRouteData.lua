@@ -169,6 +169,21 @@ function Tradewright:ItemBrowseType(itemID)
 	return self:GetItemClassID(itemID) == TRADE_GOODS_CLASS and "trade" or "other"
 end
 
+--- Every zone a mob or node was looted in, by name: `{ { mapID, name }, … }`.
+function Tradewright:GetBrowseZones()
+	local zones, seen = {}, {}
+	for _, entry in ipairs(RouteLogic.BrowseTargets(browseInput(self, {}))) do
+		for _, place in ipairs(entry.places or {}) do
+			local name = not seen[place[1]] and self:GetMapName(place[1])
+			if name then
+				seen[place[1]], zones[#zones + 1] = true, { mapID = place[1], name = name }
+			end
+		end
+	end
+	table.sort(zones, function(a, b) return a.name < b.name end)
+	return zones
+end
+
 --- Every mob and node looted, best worth a loot first (RouteLogic.BrowseTargets), each with its
 --- `zone` and density (addDensity). `filters = { mapID, dungeon, countsForMe, kind }`: `mapID`
 --- keeps one zone (nil: all), `dungeon` (GetDungeon) one dungeon's mobs, `kind` "mob", "node" or

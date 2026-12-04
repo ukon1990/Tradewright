@@ -157,6 +157,9 @@ local function recordLootWindow(pe)
 	local recentCast = recentCastKind(pe)
 	for guid, loot in pairs(bySource) do
 		local kind = lootKind(guid, recentCast)
+		if kind == "pickpocket" then
+			pe:MarkPocketPicked(guid)
+		end
 		-- A quest object gives nothing that sells or crafts: it is no source worth keeping.
 		local worthKeeping = kind ~= "object" or SourceLogic.HoldsAnything(loot)
 		if kind and worthKeeping and countOnce(kind, guid) then
