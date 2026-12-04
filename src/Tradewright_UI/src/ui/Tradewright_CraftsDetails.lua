@@ -156,7 +156,7 @@ function Tradewright:CraftDetailFacts(row, evaluation)
 end
 
 -- Where a material's price comes from, in the reader's words; other sources are auction prices.
-local FROM_LABELS = { Craft = "Craft", Vendor = "Vendor", Ledger = "Bought" }
+local FROM_LABELS = { Craft = "Craft", Vendor = "Vendor", Ledger = "Bought", server = L["Server"] }
 
 local function materialRows(evaluation)
 	local materials = {}

@@ -1,0 +1,2 @@
+-- Sightings of all Tradewright players (vendors, trainers, loot). The Tradewright desktop app
+-- replaces this file with a TradewrightData.Load("community", ...) call; it stays empty without the app.

@@ -59,7 +59,7 @@ npm run deploy:local
 npm run package
 ```
 
-builds `dist/Tradewright-<version>.zip`: the six addon folders with the same files a deploy copies (no tests, no docs; licence files included).
+builds `dist/Tradewright-<version>.zip`: the seven addon folders with the same files a deploy copies (no tests, no docs; licence files included).
 
 The version is kept in `package.json`. `npm run release` writes it into every TOC, and the addon reads it from its TOC when it loads, so it is never typed anywhere else. `npm test` fails when a TOC differs.
 
@@ -76,6 +76,13 @@ To release a version:
 
 If the smoke test fails before the push: `git tag -d v1.0.1`, fix, and run the release command again.
 
+The workflow also writes `dist/manifest.json` (`node scripts/release-manifest.mjs`: version, sha256 of the zip, folders, interface numbers) and uploads the zip and the manifest to `s3://<bucket>/releases/addons/`, where the Tradewright desktop app looks for updates. The release job runs in the GitHub environment `addon-release`: set it up with required reviewers and a deployment rule that allows only tags (`v*`), and keep its secrets there as environment secrets, not repository secrets:
+
+- `ADDON_RELEASE_SIGNING_KEY`: the addon signing key (Ed25519 private key, PEM) made with `desktop/scripts/release-key.sh addons` in the desktop repo. The desktop app trusts this key for addon releases only and carries its public key.
+- `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`: of an IAM user that may only write `releases/addons/*` in the bucket. Only the upload step sees them.
+
+It also needs the variables `ADDON_RELEASE_BUCKET` and `AWS_REGION`; without the AWS keys or variables the upload step is skipped with a notice. The app refuses an unsigned manifest, so the workflow signs it with `ADDON_RELEASE_SIGNING_KEY`: it writes `dist/manifest.json.sig`, the base64 of `openssl pkeyutl -sign -rawin` over the manifest's bytes, and uploads it next to the manifest (no-cache, like the manifest). Without that secret nothing is uploaded for the app, with a notice.
+
 One-time CurseForge setup:
 
 - Create the project. Check that a file can be marked for the Forever game version as well as retail.
@@ -86,6 +93,14 @@ One-time CurseForge setup:
 ## Saved data
 
 A SavedVariables file is Lua code, and the game compiles each one as a single chunk. A chunk holds at most 262 143 different constants (every different string and number, the global's name included). Past that the game refuses the whole file with "constant table overflow" and the addon starts empty. The same value used many times costs one constant, a number and a string with the same digits cost two, and a string costs one however long it is. That is why prices are whole copper, daily prices are one packed string per item (`Tradewright_DailyPackLogic.lua`), and the item index is rebuilt at load instead of saved.
+
+### Data from the desktop app
+
+`Tradewright_Data` is a data-only addon. The Tradewright desktop app writes its three files from the website (the release ships them empty; a deploy keeps the ones in the game folder):
+
+- `Data_Market.lua`: one `TradewrightData.Load("market", "<market key>", <updated at>, "<rows>")` per auction house, its rows packed into one string so the file stays far below the constant limit (a test loads three houses of 40,000 rows), and `TradewrightData.Alias(...)` lines mapping each realm of a connected realm to its house. Market keys are the prefixes of the addon's listing keys (`<region>:<realm id>`, `<region>` for commodities, `<region>:ah<house>` on Forever, `:c` for its commodities). The pack uses the server's usual price as the deal baseline when it has no usual price of its own, and the server's price where it has no scan of its own; tooltips and panels then say the price is the server's.
+- `Data_Community.lua`: every player's sightings, in the shape of the shipped sightings store, read between the shipped data and the player's own. The community's loot counts include the player's own uploads, and the addon cannot tell which, so they count for a source only while the shipped and own data have fewer than 20 loots of it (`SourceLogic.OWN_TALLY_ENOUGH`): own data wins once it means something, the community fills the gaps. Prospect and mill outcomes follow the same rule per input, with fewer than 20 casts (`SalvageLogic.TRUSTED_CASTS`).
+- `Data_Personal.lua`: a restore of the player's own saved data. At login the pack adds what the saved files lack (characters, holdings, ledger events and income days, salvage log entries; nothing saved here is replaced), says so in chat and notes it in `TradewrightDataDB`, so a restore is merged once. When syncing between computers the website marks a restore `mode = "replace"` if its data was chosen as the newer one (only the server changed, or the player picked the server in a conflict): then each character it holds gets the restore's professions entry and holdings, and the warband bank is the restore's when it has one; characters it lacks stay untouched. Ledger events, income days and the salvage log are a union in both modes. The file is shared by every WoW account of the install while `TradewrightDataDB` is per account, so only an account with a character (`Name-Realm`) among the restore's characters or holdings merges it and marks it applied: the logged-in character or any character this account has saved professions or holdings for, so a new alt of the account merges it too. Ledger and salvage times are compared to the millisecond (the website keeps milliseconds of fractional mail times). Profession and recipe keys are saved as text, item, income-day and salvage keys as numbers.
 
 ### Format versions
 

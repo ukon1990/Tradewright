@@ -32,14 +32,30 @@ local function savedStore()
 	return TradewrightSourcesDB
 end
 
+-- Sightings of all players from the website (Tradewright_Data), read between the shipped ones and the
+-- player's own. Looked up on first use: the data addon may load after this file. False when there is none.
+local communityStore
+local function community()
+	if communityStore == nil then
+		local sightings = Tradewright.GetCommunitySightings and Tradewright:GetCommunitySightings()
+		communityStore = sightings and SourceLogic.EnsureStore(sightings) or false
+	end
+	return communityStore or nil
+end
+
 local function stores()
+	local communitySightings = community()
+	if communitySightings then
+		return { shippedStore, communitySightings, savedStore() }
+	end
 	return { shippedStore, savedStore() }
 end
 
 -- Every source's loot added up (SourceLogic.Tallies), kept until the next loot: tooltips ask often.
+-- The community's tallies only fill sources the player's own data knows little of.
 local mergedTallies
 local function tallies()
-	mergedTallies = mergedTallies or SourceLogic.Tallies(stores())
+	mergedTallies = mergedTallies or SourceLogic.Tallies({ shippedStore, savedStore() }, community())
 	return mergedTallies
 end
 
@@ -116,9 +132,9 @@ function Tradewright:GetSalvageYield(action, input)
 end
 
 --- Which ore or herbs `itemID` has been seen to come from when prospected or milled: see
---- SalvageLogic.SourcesOf.
+--- SalvageLogic.SourcesOf. The community's outcomes only fill inputs the player's own data knows little of.
 function Tradewright:GetSalvageSources(itemID)
-	return SalvageLogic.SourcesOf(stores(), itemID)
+	return SalvageLogic.SourcesOf({ shippedStore, savedStore() }, itemID, community())
 end
 
 --- Writes down what a salvage cast gave: see SalvageLogic.RecordOutcome for `outcome`.

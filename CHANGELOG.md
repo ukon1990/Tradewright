@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Desktop app: A new Tradewright Data addon brings in prices, sightings of all players and a restore of your saved data from the Tradewright desktop app.
+- Prices: With the desktop app, deals compare with the server's usual price until you have one of your own, and items you have not scanned show the server's price.
 - Routes: Zone: where you are now follows you as you travel and names the zone it shows.
 - Routes: You can now pick any zone you looted in, not only dungeons.
 - Rogues: Enemies whose pocket you picked show a bag icon above their nameplate, and mobs with pockets show it in the routes list. It can be turned off in Settings.

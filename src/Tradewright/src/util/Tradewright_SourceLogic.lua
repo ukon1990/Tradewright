@@ -410,17 +410,38 @@ local function addTally(total, tally)
 	end
 end
 
---- Every source's loot, added up over all `stores` and epochs:
---- `{ [sourceKey] = { opened, coin, items = { [itemID] = { held, amount } } } }`.
-function SourceLogic.Tallies(stores)
-	local bySource = {}
-	for _, store in ipairs(stores) do
-		for _, bucket in pairs(store.tallies) do
-			for sourceKey, tally in pairs(bucket) do
+-- Loots of a source the player's own data needs before the community's tallies of it are left out.
+SourceLogic.OWN_TALLY_ENOUGH = 20
+
+local function addStoreTallies(bySource, store, counts)
+	for _, bucket in pairs(store.tallies) do
+		for sourceKey, tally in pairs(bucket) do
+			if counts(sourceKey) then
 				bySource[sourceKey] = bySource[sourceKey] or { opened = 0, coin = 0, items = {} }
 				addTally(bySource[sourceKey], tally)
 			end
 		end
+	end
+end
+
+--- Every source's loot, added up over all `stores` and epochs:
+--- `{ [sourceKey] = { opened, coin, items = { [itemID] = { held, amount } } } }`.
+--- `community` (optional) is the community store: it holds the player's own uploaded loot too, so
+--- its tallies of a source count only where `stores` have fewer than OWN_TALLY_ENOUGH loots of it.
+function SourceLogic.Tallies(stores, community)
+	local bySource = {}
+	local function always() return true end
+	for _, store in ipairs(stores) do
+		addStoreTallies(bySource, store, always)
+	end
+	if community then
+		local ownOpened = {}
+		for sourceKey, tally in pairs(bySource) do
+			ownOpened[sourceKey] = tally.opened
+		end
+		addStoreTallies(bySource, community, function(sourceKey)
+			return (ownOpened[sourceKey] or 0) < SourceLogic.OWN_TALLY_ENOUGH
+		end)
 	end
 	return bySource
 end

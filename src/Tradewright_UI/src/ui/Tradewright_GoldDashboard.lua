@@ -90,6 +90,14 @@ local function rowHint(pe, buyable)
 	end
 end
 
+-- What a deal's price is compared with (MarketInsights' baseline).
+local function refLabel(row)
+	if row.refFromServer then
+		return L["Server usual price"]
+	end
+	return row.refSource == "7-day avg" and L["7-day average"] or L["Usual price"]
+end
+
 local function createDealsCard(pe, dash)
 	dash.deals = pe:CreateTableCard(dash, {
 		title = L["Deals to buy"],
@@ -115,7 +123,7 @@ local function createDealsCard(pe, dash)
 			onClick = rowClickHandler(pe, true),
 			tooltipPairs = function(row)
 				return {
-					{ row.refSource == "7-day avg" and L["7-day average"] or L["Usual price"], pe:FormatCopperFull(row.ref) },
+					{ refLabel(row), pe:FormatCopperFull(row.ref) },
 					{ L["Resale profit after cut"], pe:FormatSignedMoney(row.gain) },
 					{ "Listed", string.format(L["%s in %s auctions"], pe:FormatNumberGrouped(row.quantity), pe:FormatNumberGrouped(row.listed)) },
 				}

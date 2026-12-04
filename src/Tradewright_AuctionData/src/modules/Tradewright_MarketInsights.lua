@@ -19,13 +19,24 @@ function Tradewright:GetGoldDashboardOptions()
 	}
 end
 
+-- The server's usual price (Tradewright_Data, from the website) of a listing, or nil.
+local function serverUsualPrice(pe, storageKey)
+	local row = pe.GetServerMarketRow and pe:GetServerMarketRow(storageKey)
+	local usual = row and tonumber(row.usualPrice)
+	return usual and usual > 0 and usual or nil
+end
+
 -- What an item's price is compared with. Movers use `price` (the usual price once an item has enough
--- daily history, else the 7-day average); deals use `ref`, that same price.
+-- daily history, else the server's usual price, else the 7-day average); deals use `ref`, that same
+-- price. The server's price spans every player's scans, so it beats a few days of own ones.
 local function resolveBaseline(pe, storageKey, summary)
 	local usual = pe:GetUsualPrice(storageKey)
+	local serverUsual = not usual and serverUsualPrice(pe, storageKey)
 	local base = { price = summary.avg7d, low = summary.low7d, high = summary.high7d, refSource = "7-day avg" }
 	if usual then
 		base = { price = usual.usual, low = usual.low, high = usual.high, days = usual.days, refSource = L["usual price"] }
+	elseif serverUsual then
+		base = { price = serverUsual, refSource = L["server usual price"], fromServer = true }
 	end
 	base.ref = base.price
 	if not base.ref then
@@ -83,8 +94,7 @@ local function evaluateKey(pe, FL, auction, item, opts, ts, byItemID)
 		usualDays = base.days,
 		qtyNow = summary.qtyNow,
 		qtyAvg7d = summary.qtyAvg7d,
-		ref = ref,
-		refSource = refSource,
+		ref = ref, refSource = refSource, refFromServer = base.fromServer,
 		discount = flags.discount,
 		gain = flags.gain,
 		isDeal = flags.isDeal,

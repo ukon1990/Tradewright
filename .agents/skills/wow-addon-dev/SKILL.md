@@ -40,6 +40,7 @@ Keep Midnight-only hooks on `IS_RETAIL` (crafting orders UI/materials, concentra
 | `TradewrightAuctionDB` | AuctionData |
 | `TradewrightProfessionsDB` | Professions |
 | `TradewrightInventoryDB` | Inventory |
+| `TradewrightDataDB` | Data (which restore from the website was merged) |
 | `TradewrightBagsDB` | Bags (legacy; adopted into `TradewrightInventoryDB.holdings` and cleared on login) |
 
 ## Globals & lint

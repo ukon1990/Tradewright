@@ -12,7 +12,7 @@ local REASONS = {
 	noVendor = L["No vendor you visited sells it"], noneHeld = L["No other character holds any"],
 }
 -- Where the crafts engine priced a reagent (CraftReagentPlan's priceSource).
-local REAGENT_FROM = { Craft = L["Craft"], Vendor = L["Vendor"], Ledger = L["What you paid"] }
+local REAGENT_FROM = { Craft = L["Craft"], Vendor = L["Vendor"], Ledger = L["What you paid"], server = L["Server price"] }
 
 local function characterName(characterKey)
 	return tostring(characterKey):match("^[^%-]+") or tostring(characterKey)

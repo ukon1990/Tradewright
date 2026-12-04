@@ -3,6 +3,13 @@
 # The CurseForge upload runs once the secrets CF_API_KEY and CF_PROJECT_ID are set. The game
 # versions come from the Mainline and Forever TOCs (scripts/curseforge-versions.mjs); the
 # repository variable CF_GAME_VERSION_IDS (comma-separated ids) replaces them.
+# The zip and its manifest.json (scripts/release-manifest.mjs) also go to
+# s3://$ADDON_RELEASE_BUCKET/releases/addons/, where the Tradewright desktop app looks for updates,
+# once the secrets AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and the variables ADDON_RELEASE_BUCKET
+# and AWS_REGION are set. The app accepts only a signed manifest: the secret ADDON_RELEASE_SIGNING_KEY
+# (Ed25519 private key, PEM) signs it into manifest.json.sig; without it nothing is uploaded there.
+# The job runs in the environment addon-release (required reviewers, tags only), which holds the
+# signing key and the AWS keys as environment secrets.
 name: Release
 
 on:
@@ -15,6 +22,7 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    environment: addon-release
     env:
       CF_API_KEY: ${{ secrets.CF_API_KEY }}
       CF_PROJECT_ID: ${{ secrets.CF_PROJECT_ID }}
@@ -38,6 +46,23 @@ jobs:
       - name: Package
         run: npm run package
 
+      - name: Manifest for the desktop app
+        run: node scripts/release-manifest.mjs
+
+      # Base64 of the Ed25519 signature over the manifest's exact bytes; the app checks it before use.
+      - name: Sign the manifest
+        env:
+          ADDON_RELEASE_SIGNING_KEY: ${{ secrets.ADDON_RELEASE_SIGNING_KEY }}
+        run: |
+          if [ -z "$ADDON_RELEASE_SIGNING_KEY" ]; then
+            echo "::notice::Manifest not signed: set the secret ADDON_RELEASE_SIGNING_KEY (Ed25519 private key, PEM)."
+            exit 0
+          fi
+          key="$RUNNER_TEMP/release-signing-key.pem"
+          trap 'rm -f "$key"' EXIT
+          (umask 077 && printf '%s\n' "$ADDON_RELEASE_SIGNING_KEY" > "$key")
+          openssl pkeyutl -sign -rawin -inkey "$key" -in dist/manifest.json | base64 -w0 > dist/manifest.json.sig
+
       - name: Release notes
         run: node scripts/changelog.mjs "${GITHUB_REF_NAME#v}" > dist/notes.md
 
@@ -56,3 +81,26 @@ jobs:
           curl --fail-with-body -sS -H "X-Api-Token: $CF_API_KEY" \
             --form-string "metadata=$metadata" -F "file=@$(ls dist/*.zip)" \
             "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
+
+      # The zip first: an app that sees the new manifest must find its zip.
+      - name: Upload for the desktop app
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          AWS_REGION: ${{ vars.AWS_REGION }}
+          ADDON_RELEASE_BUCKET: ${{ vars.ADDON_RELEASE_BUCKET }}
+        run: |
+          if [ -z "$AWS_ACCESS_KEY_ID" ] || [ -z "$AWS_SECRET_ACCESS_KEY" ] || [ -z "$ADDON_RELEASE_BUCKET" ] || [ -z "$AWS_REGION" ]; then
+            echo "::notice::Desktop app upload skipped: set the secrets AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and the variables ADDON_RELEASE_BUCKET and AWS_REGION."
+            exit 0
+          fi
+          if [ ! -s dist/manifest.json.sig ]; then
+            echo "::notice::Desktop app upload skipped: the manifest is not signed (secret ADDON_RELEASE_SIGNING_KEY); the app refuses unsigned manifests."
+            exit 0
+          fi
+          zip=$(ls dist/*.zip)
+          aws s3 cp "$zip" "s3://$ADDON_RELEASE_BUCKET/releases/addons/$(basename "$zip")" --content-type application/zip
+          aws s3 cp dist/manifest.json "s3://$ADDON_RELEASE_BUCKET/releases/addons/manifest.json" \
+            --content-type application/json --cache-control no-cache
+          aws s3 cp dist/manifest.json.sig "s3://$ADDON_RELEASE_BUCKET/releases/addons/manifest.json.sig" \
+            --content-type text/plain --cache-control no-cache

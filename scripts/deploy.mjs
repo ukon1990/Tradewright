@@ -15,6 +15,9 @@ import { config, copyAddon, listAddons, readJson, sourceDir } from "./addon-file
 
 const local = readJson("deploy.config.local.json");
 const targets = { ...config.targets, ...local.targets };
+// Files the Tradewright desktop app writes into a deployed addon (its data files): a deploy keeps
+// what is there instead of putting the empty shipped ones back.
+const keep = config.keep ?? [];
 // Folders the pack used to ship under an earlier name. Left in place they would load next to
 // the current ones, so every deploy removes them.
 const retired = config.retired ?? [];
@@ -50,10 +53,16 @@ for (const name of names) {
     failed = true;
     continue;
   }
+  const kept = keep
+    .map((file) => path.join(addonsDir, file))
+    .filter((file) => fs.existsSync(file))
+    .map((file) => [file, fs.readFileSync(file)]);
   for (const addon of addons) {
     if (!dryRun) copyAddon(addon, addonsDir);
     console.log(`  ✓ ${addon}`);
   }
+  if (!dryRun) for (const [file, content] of kept) fs.writeFileSync(file, content);
+  if (kept.length) console.log(`  = kept ${kept.length} data file(s) the desktop app wrote`);
   for (const addon of retired) {
     const old = path.join(addonsDir, addon);
     if (!fs.existsSync(old)) continue;

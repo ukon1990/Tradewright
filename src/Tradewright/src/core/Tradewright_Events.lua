@@ -63,6 +63,8 @@ local function onPlayerLogin(self)
 	self:ReportSavedFormatResults()
 	callOptional(self, "RecordCharacterRuleset")
 	callOptional(self, "MoveForeverRealmPricesAtLogin")
+	-- Before the modules' own login handlers save this character's bags over a restored copy.
+	callOptional(self, "ApplyPersonalRestore")
 	if self.RecordWalletObservation then
 		C_Timer.After(0.5, function()
 			Tradewright:RecordWalletObservation(Tradewright:GetCharacterKey(), GetMoney(), time())

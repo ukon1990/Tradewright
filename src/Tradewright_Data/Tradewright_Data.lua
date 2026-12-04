@@ -1,0 +1,181 @@
+-- Tradewright Data: data the Tradewright desktop app writes into this folder, for the other
+-- Tradewright addons to read. It has no window and needs none of them.
+--
+-- The three data files call TradewrightData.Load once per entry:
+--   Data_Market.lua     Load("market", marketKey, updatedAt, rows)        one call per auction house
+--   Data_Community.lua  Load("community", gameVersion, updatedAt, store)  sightings of all players
+--   Data_Personal.lua   Load("personal", gameVersion, exportedAt, data)   a restore of the player's own data
+-- The files are written by the app, so anything in them may be missing or malformed: a call this file
+-- cannot use is ignored, and nothing here raises an error.
+--
+-- A market house's rows arrive as one packed string, which keeps the file far below the limit of
+-- constants the game loads in one file: rows split by ";", fields by ",":
+--   <itemKey>,<minBuyout>,<quantity>,<usualPrice>,<saleRatePermille>,<soldPerDayHundredths>
+-- An empty field is unknown. A house is unpacked the first time someone asks for one of its items.
+-- The server writes bare item ids (battle pets "<itemID>:0:0:<speciesID>"), the addon's item keys
+-- may carry an item level and suffix, so a full key falls back to the server's.
+-- Retail prices are per connected realm while the addon keys them by its own realm id: a market file
+-- names every realm of the house with TradewrightData.Alias("<region>:<realmID>", "<region>:<connectedRealmID>").
+
+local markets = {} -- [marketKey] = { updatedAt, packed = rows text } until unpacked, then { updatedAt, rows }
+local aliases = {} -- [marketKey] = the market key it reads
+local communities = {} -- [gameVersion] = store
+local personals = {} -- [gameVersion] = { data, exportedAt }
+local anyLoaded = false
+
+local function numberOrNil(text)
+	return text ~= "" and tonumber(text) or nil
+end
+
+local function divided(text, by)
+	local value = numberOrNil(text)
+	return value and value / by or nil
+end
+
+-- One row, or nil when it has no item key. Prices are copper; the sale rate arrives in thousandths
+-- and the sales a day in hundredths, so the file needs no decimal points.
+local function unpackRow(rowText, updatedAt)
+	local fields = {}
+	for field in (rowText .. ","):gmatch("([^,]*),") do
+		fields[#fields + 1] = field
+	end
+	local itemKey = fields[1]
+	if not (itemKey and itemKey:match("^%d+[%d:]*$")) then
+		return nil
+	end
+	return itemKey, {
+		minBuyout = numberOrNil(fields[2] or ""),
+		quantity = numberOrNil(fields[3] or ""),
+		usualPrice = numberOrNil(fields[4] or ""),
+		saleRate = divided(fields[5] or "", 1000),
+		soldPerDay = divided(fields[6] or "", 100),
+		updatedAt = updatedAt,
+	}
+end
+
+local function unpackHouse(house)
+	local rows = {}
+	for rowText in house.packed:gmatch("[^;]+") do
+		local itemKey, row = unpackRow(rowText, house.updatedAt)
+		if itemKey then
+			rows[itemKey] = row
+		end
+	end
+	house.rows, house.packed = rows, nil
+	return rows
+end
+
+-- The market behind `marketKey`, through its alias. Aliases may come before or after their house.
+local function houseOf(marketKey)
+	return markets[marketKey] or markets[aliases[marketKey]]
+end
+
+-- The key the server writes for an item key: "<itemID>", or "<itemID>:0:0:<speciesID>" for a battle pet.
+local function serverItemKey(itemKey)
+	local itemID, pet = itemKey:match("^(%d+):%d+:%d+:(%d+)$")
+	if pet and pet ~= "0" then
+		return itemID .. ":0:0:" .. pet
+	end
+	return itemKey:match("^%d+")
+end
+
+local loaders = {}
+
+function loaders.market(key, updatedAt, payload)
+	if type(payload) ~= "string" then
+		return false
+	end
+	markets[key] = { updatedAt = updatedAt, packed = payload }
+	return true
+end
+
+function loaders.community(key, _, payload)
+	if type(payload) ~= "table" then
+		return false
+	end
+	communities[key] = payload
+	return true
+end
+
+function loaders.personal(key, exportedAt, payload)
+	if type(payload) ~= "table" or not exportedAt then
+		return false
+	end
+	personals[key] = { data = payload, exportedAt = exportedAt }
+	return true
+end
+
+local function savedApplied()
+	if type(TradewrightDataDB) ~= "table" then
+		TradewrightDataDB = {}
+	end
+	if type(TradewrightDataDB.personalApplied) ~= "table" then
+		TradewrightDataDB.personalApplied = {}
+	end
+	return TradewrightDataDB.personalApplied
+end
+
+TradewrightData = {}
+
+--- Used by the data files only. `key` is the market key or the game version ("retail", "forever").
+function TradewrightData.Load(kind, key, updatedAt, payload)
+	local loader = loaders[kind]
+	if not loader or type(key) ~= "string" then
+		return
+	end
+	if loader(key, tonumber(updatedAt), payload) then
+		anyLoaded = true
+	end
+end
+
+--- Used by the market file: GetMarket(fromKey, ...) reads the market `toKey`.
+function TradewrightData.Alias(fromKey, toKey)
+	if type(fromKey) == "string" and type(toKey) == "string" then
+		aliases[fromKey] = toKey
+	end
+end
+
+--- True when any data file brought data.
+function TradewrightData.IsAvailable()
+	return anyLoaded
+end
+
+--- One item on one market: `{ minBuyout, quantity, usualPrice, saleRate, soldPerDay, updatedAt }`
+--- (any of them nil when unknown), or nil. The table is shared: read it, do not change it.
+function TradewrightData.GetMarket(marketKey, itemKey)
+	local house = houseOf(marketKey)
+	if not house or itemKey == nil then
+		return nil
+	end
+	local rows = house.rows or unpackHouse(house)
+	itemKey = tostring(itemKey)
+	return rows[itemKey] or rows[serverItemKey(itemKey) or ""]
+end
+
+--- When the server last updated a market's prices (epoch seconds), or nil.
+function TradewrightData.GetMarketUpdatedAt(marketKey)
+	local house = houseOf(marketKey)
+	return house and house.updatedAt
+end
+
+--- Sightings of all players for a game version, in the shape of the addon's sightings store, or nil.
+function TradewrightData.GetCommunity(gameVersion)
+	return communities[gameVersion]
+end
+
+--- The player's own data restored from the website: the table and when it was exported. nil when
+--- there is none, or once it has been merged (MarkPersonalApplied with that export time).
+function TradewrightData.GetPersonal(gameVersion)
+	local personal = personals[gameVersion]
+	if not personal or savedApplied()[gameVersion] == personal.exportedAt then
+		return nil
+	end
+	return personal.data, personal.exportedAt
+end
+
+--- Remembers that the restore exported at `exportedAt` was merged, so it is merged only once.
+function TradewrightData.MarkPersonalApplied(gameVersion, exportedAt)
+	if type(gameVersion) == "string" and tonumber(exportedAt) then
+		savedApplied()[gameVersion] = tonumber(exportedAt)
+	end
+end

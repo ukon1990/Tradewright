@@ -14,13 +14,14 @@
 | Inventory | `src/Tradewright_Inventory/` | Bags/bank snapshot, ledger |
 | UI | `src/Tradewright_UI/` | Tradewright window, craft panel, mail |
 | Bags (optional) | `src/Tradewright_Bags/` | Bag and bank window grouped by category, other characters as tabs, multi-select; own on/off switches |
-| Sightings | `src/Tradewright/src/modules/Tradewright_Sources.lua`, `Tradewright_LootSightings.lua`, `src/Tradewright/src/data/Tradewright_SourceData.lua` | Own record of vendors, trainers and loot sources (`TradewrightSourcesDB`), read together with the shipped data file |
+| Data (optional) | `src/Tradewright_Data/` | Files the Tradewright desktop app writes from the website (`Data_Market.lua`, `Data_Community.lua`, `Data_Personal.lua`, shipped empty) and the `TradewrightData` API that reads them. The pack reads it through `src/Tradewright/src/modules/Tradewright_ServerData.lua` (`ServerDataLogic`, `PersonalRestoreLogic`): server prices as baseline and fallback, community sightings, a restore merged once at login; everything works without it. Contract: `docs/desktop-app.md` in the website repository |
+| Sightings | `src/Tradewright/src/modules/Tradewright_Sources.lua`, `Tradewright_LootSightings.lua`, `src/Tradewright/src/data/Tradewright_SourceData.lua` | Own record of vendors, trainers and loot sources (`TradewrightSourcesDB`), read together with the shipped data file and the community sightings of `Tradewright_Data` |
 | Pure helpers | `src/Tradewright/src/util/Tradewright_*Logic.lua` | No WoW API, offline-testable: `ForeverLogic` (client flags, storage keys, export encoding), `AuctionLogic`, `MarketLogic`, `MailLogic`, `IncomeLogic`, `FlipLogic` (flips, the plan that fits the player's gold), `FlipResultLogic` (what bought flips made), `FilterLogic`, `MaterialLogic`, `SkillUpLogic`, `LevelingRouteLogic`, `StartLogic` (Get started steps), `ThemeLogic` (theme palettes, contrast), `VersionLogic` (version comparison, version message), `SourceLogic` (sightings store; shipping and pruning in `SourceShipping`), `RouteLogic` (farming routes, worth per loot, browsing in `RouteBrowseLogic`), `DensityLogic` (mobs seen at once, dungeon runs), `MapTileLogic` (side pane map tiles), `ProtectionLogic` (protected items rules, keep amounts, restock), `SalvageLogLogic` (salvage log, prices from the nearest full scan, history totals), `SalvageQueueLogic` (disenchant list, next bag slot, button macro), `ExpansionLogic` (expansion filter tags, item and recipe tier lookup), `SavedFormatLogic` (format versions and migration steps of the saved files, constants against the load limit), `AuctionFormatLogic` / `InventoryFormatLogic` (their files' steps), `DailyPackLogic` (an item's daily prices as one string), … |
 | Tests | `src/Tradewright/tests/run_tests.py` | Offline Lua 5.1 (no WoW client) |
 | Lint | `scripts/lint.py`, `.luacheckrc`, `scripts/lint-baseline.json` | luacheck + file/function size + complexity, ratcheted |
 | Specs | `docs/specifications/` | Issues / backlog |
 | Deploy | `scripts/deploy.mjs`, `deploy.config.json` | Copies `src/*` into the game AddOns folders |
-| Release | `scripts/release.mjs`, `scripts/interface.mjs`, `scripts/package.mjs`, `scripts/changelog.mjs`, `scripts/curseforge-versions.mjs`, `scripts/addon-files.mjs`, `.github/workflows/release.yml`, `CHANGELOG.md` | The version lives in `package.json`; `npm run release -- <version>` writes it into every TOC, tests, commits and tags. `npm run package` builds the release zip with the files a deploy copies; steps in `docs/development.md#release` |
+| Release | `scripts/release.mjs`, `scripts/interface.mjs`, `scripts/package.mjs`, `scripts/changelog.mjs`, `scripts/curseforge-versions.mjs`, `scripts/addon-files.mjs`, `scripts/release-manifest.mjs`, `.github/workflows/release.yml`, `CHANGELOG.md` | The version lives in `package.json`; `npm run release -- <version>` writes it into every TOC, tests, commits and tags. `npm run package` builds the release zip with the files a deploy copies; `scripts/release-manifest.mjs` writes the desktop app's `manifest.json` for it; steps in `docs/development.md#release` |
 | Saved data | `src/Tradewright/src/core/Tradewright_SavedFormat.lua`, `Tradewright_SavedSize.lua`, `scripts/storage-report.lua` (+ `scripts/storage-report/`), `npm run storage:report` | Each saved global has a `formatVersion`; loading runs every migration step after it. The report shows how full each saved file is against what the game loads, checks migrations on a copy (`--migrate`) and projects growth (`--project <days>`); see `docs/development.md#saved-data` |
 | Saved-data move | `scripts/migrate-saved-data.mjs` | One-time: carries saved data from the old name (AuctionHelper) over to Tradewright |
 | Shipped sightings | `scripts/build-source-data.mjs` (+ `.lua`), `npm run sources:build` | Builds sealed sightings from saved data into `Tradewright_SourceData.lua`; in game first: `/tradewright sources seal`, then log out |
@@ -42,10 +43,11 @@
 | --- | --- | --- |
 | Blizzard_Professions | `OptionalDeps` | Soft; Forever may ship a subset of DF profession UI |
 | Questie, QuestieDB | `OptionalDeps` (AuctionData) | Soft; vendor places for vendors not visited yet |
+| Tradewright_Data | `OptionalDeps` (core, AuctionData, Professions) | Soft; data from the desktop app, read through `Tradewright_ServerData.lua` |
 | TomTom | none | Soft; waypoint arrow when the game's own is unavailable |
 | LibStub, CallbackHandler-1.0, LibDataBroker-1.1, LibDBIcon-1.0 | bundled in `src/Tradewright_UI/Libs/` | Minimap button. Kept as published: never edited, not linted; licences in `src/Tradewright_UI/THIRD-PARTY-NOTICES.md` |
 
-Load order: `Tradewright` → `Tradewright_AuctionData` + `Tradewright_Professions` → `Tradewright_Inventory` → `Tradewright_UI` → `Tradewright_Bags` (optional; the pack works without it).
+Load order: `Tradewright_Data` (optional, standalone) → `Tradewright` → `Tradewright_AuctionData` + `Tradewright_Professions` → `Tradewright_Inventory` → `Tradewright_UI` → `Tradewright_Bags` (optional; the pack works without it).
 
 ## Hard rules
 
@@ -95,6 +97,6 @@ npm run deploy:retail    # retail only
 npm run deploy:dry       # show what would be replaced
 ```
 
-Each deploy deletes and recopies every addon folder found in `src/` in the target `Interface/AddOns`, and removes the folders listed under `retired` in `deploy.config.json` (the pack's earlier name). Target paths are per machine and live in untracked `deploy.config.local.json` (`{"targets": {"forever": "..."}}`; template in `deploy.config.local.example.json`).
+Each deploy deletes and recopies every addon folder found in `src/` in the target `Interface/AddOns` (keeping the `Tradewright_Data/Data_*.lua` files the desktop app wrote, `keep` in `deploy.config.json`), and removes the folders listed under `retired` in `deploy.config.json` (the pack's earlier name). Target paths are per machine and live in untracked `deploy.config.local.json` (`{"targets": {"forever": "..."}}`; template in `deploy.config.local.example.json`).
 
 In-game: enable the five core modules (and `Tradewright_Bags` for the bag window), `/reload` (or restart if TOC changed), `/tw` (or `/tradewright`) opens UI, full AH scan with house open fills prices, profession Scan stores recipes/reagents, Crafts tab shows profit.

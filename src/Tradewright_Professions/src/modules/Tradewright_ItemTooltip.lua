@@ -34,12 +34,14 @@ local function ownPrice(pe, itemID, summary)
 	return positive(price), tonumber(seenAt)
 end
 
--- The addon's own price and its age, else another addon's as an estimate.
+-- The addon's own price and its age, else an estimate (the server's price, where the website has one).
 local function fillPrice(pe, out, itemID, summary)
 	local seenAt
 	out.price, seenAt = ownPrice(pe, itemID, summary)
 	if not out.price then
-		out.estimate = pe.GetMarketEstimateCopper and pe:GetMarketEstimateCopper(itemID, nil, nil) or nil
+		if pe.GetMarketEstimateCopper then
+			out.estimate, out.estimateSource = pe:GetMarketEstimateCopper(itemID)
+		end
 	elseif seenAt then
 		local freshness = pe.GetAuctionPriceFreshnessWindowSeconds and pe:GetAuctionPriceFreshnessWindowSeconds() or 0
 		out.priceAge = pe:Now() - seenAt

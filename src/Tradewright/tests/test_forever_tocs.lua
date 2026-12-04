@@ -20,6 +20,7 @@ local modules = {
 	{ "Tradewright_Inventory", "Tradewright_Inventory.toc" },
 	{ "Tradewright_UI", "Tradewright_UI.toc" },
 	{ "Tradewright_Bags", "Tradewright_Bags.toc" },
+	{ "Tradewright_Data", "Tradewright_Data.toc" },
 }
 
 for _, m in ipairs(modules) do

@@ -81,8 +81,9 @@ function Tradewright:GetFreshAddonCachedPrice(itemID)
 	return self:GetLatestObservedAhPrice(itemID, { requireFresh = true })
 end
 
---- Market price of an item from the pack's own auction data (scan or stored snapshot): copper and
---- its source, or nil when the item was never seen or price columns are switched off.
+--- Market price of an item from the pack's own auction data (scan or stored snapshot), else the
+--- server's price from the website (Tradewright_Data, source "server"): copper and its
+--- source, or nil when the item was never seen or price columns are switched off.
 function Tradewright:GetMarketEstimateCopper(itemID)
 	local st = self.db and self.db.settings or {}
 	if st.economyShowColumns == false then
@@ -91,6 +92,10 @@ function Tradewright:GetMarketEstimateCopper(itemID)
 	local cachedPrice, cachedSource = self:GetLatestObservedAhPrice(itemID, { requireFresh = false })
 	if cachedPrice and cachedPrice > 0 then
 		return cachedPrice, "cache:" .. tostring(cachedSource or "addon")
+	end
+	local serverPrice = self.GetServerItemPrice and self:GetServerItemPrice(itemID)
+	if serverPrice then
+		return serverPrice, "server"
 	end
 	return nil, nil
 end

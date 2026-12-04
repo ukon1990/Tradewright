@@ -303,14 +303,22 @@ local function addPostGainLines(pe, lines, post)
 	lines[#lines + 1] = { L["Return"], pe:FormatAuctionGain(post.gain) }
 end
 
+-- Where a price the AH has not shown this visit came from.
+local function fallbackSourceText(source)
+	if source == "fallback:server" then
+		return L["the Tradewright website"]
+	end
+	return tostring(source or L["another addon"])
+end
+
 local function sellRowTooltipLines(pe, rowData)
 	local lines = {}
 	if not (rowData.nativePrice and rowData.nativePrice > 0) then
 		lines[#lines + 1] = { L["AH price"], L["not checked this visit"] }
 	end
 	if rowData.fallbackPrice and rowData.fallbackPrice > 0 then
-		local priceSource = tostring(rowData.fallbackPriceSource or L["another addon"])
-		lines[#lines + 1] = { string.format(L["Price from %s"], priceSource), pe:FormatCopperFull(rowData.fallbackPrice) }
+		lines[#lines + 1] = { string.format(L["Price from %s"], fallbackSourceText(rowData.fallbackPriceSource)),
+			pe:FormatCopperFull(rowData.fallbackPrice) }
 	end
 	addPostGainLines(pe, lines, rowData.postGain)
 	if rowData.potentialROI then

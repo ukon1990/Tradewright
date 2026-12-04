@@ -1,0 +1,2 @@
+-- Your own data restored from the Tradewright website. The Tradewright desktop app writes it on
+-- restore with a TradewrightData.Load("personal", ...) call; it stays empty otherwise.

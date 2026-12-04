@@ -261,24 +261,51 @@ end
 
 local ACTION_OF_PREFIX = { p = "prospect", m = "mill" }
 
+-- Adds `store`'s prospect and mill outcomes that gave `itemID` to `totals` (by yield key), for the
+-- yield keys `counts(yieldKey)` allows.
+local function addSourceTotals(totals, store, itemID, counts)
+	for _, bucket in pairs(store.yields or {}) do
+		for yieldKey, record in pairs(bucket) do
+			local prefix, inputItemID = yieldKey:match("^([pm]):(%d+)$")
+			if prefix and (record.items[itemID] or 0) > 0 and counts(yieldKey) then
+				local total = totals[yieldKey] or { casts = 0, inputs = 0, items = {} }
+				totals[yieldKey] = total
+				total.action, total.inputItemID = ACTION_OF_PREFIX[prefix], tonumber(inputItemID)
+				addRecord(total, record)
+			end
+		end
+	end
+end
+
+-- Every cast of each yield key over `stores`.
+local function castsByYieldKey(stores)
+	local casts = {}
+	for _, store in ipairs(stores) do
+		for _, bucket in pairs(store.yields or {}) do
+			for yieldKey, record in pairs(bucket) do
+				casts[yieldKey] = (casts[yieldKey] or 0) + (record.casts or 0)
+			end
+		end
+	end
+	return casts
+end
+
 --- Which ore or herbs `itemID` has come from, over the counted outcomes of `stores` (a list of
 --- stores): `{ { action, inputItemID, perInput, inputsPerCast, casts } }`, the most giving first.
 --- `perInput` is how many of the item one destroyed input gave on average. Disenchanted gear is left
 --- out: a kind of gear is no item to go and buy.
-function SalvageLogic.SourcesOf(stores, itemID)
+--- `community` (optional) is the community store: it holds the player's own uploaded outcomes too, so
+--- its outcomes of an input count only while `stores` have fewer than TRUSTED_CASTS casts of it.
+function SalvageLogic.SourcesOf(stores, itemID, community)
 	local totals = {}
 	for _, store in ipairs(stores) do
-		for _, bucket in pairs(store.yields or {}) do
-			for yieldKey, record in pairs(bucket) do
-				local prefix, inputItemID = yieldKey:match("^([pm]):(%d+)$")
-				if prefix and (record.items[itemID] or 0) > 0 then
-					local total = totals[yieldKey] or { casts = 0, inputs = 0, items = {} }
-					totals[yieldKey] = total
-					total.action, total.inputItemID = ACTION_OF_PREFIX[prefix], tonumber(inputItemID)
-					addRecord(total, record)
-				end
-			end
-		end
+		addSourceTotals(totals, store, itemID, function() return true end)
+	end
+	if community then
+		local knownCasts = castsByYieldKey(stores)
+		addSourceTotals(totals, community, itemID, function(yieldKey)
+			return (knownCasts[yieldKey] or 0) < SalvageLogic.TRUSTED_CASTS
+		end)
 	end
 	local sources = {}
 	for _, total in pairs(totals) do

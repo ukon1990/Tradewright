@@ -294,6 +294,9 @@ end
 
 local function headerOf(g)
 	if not g.price then
+		if g.estimateSource == "server" then
+			return { right = L["server price"] }
+		end
 		return { right = g.estimate and "estimate" or nil }
 	end
 	if not g.priceAge then

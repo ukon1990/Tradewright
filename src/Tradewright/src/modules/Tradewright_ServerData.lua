@@ -1,0 +1,108 @@
+local _, Tradewright = ...
+
+local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
+-- Data from the website, which the Tradewright desktop app writes into the optional Tradewright_Data
+-- addon: the server's prices of each auction house, sightings of all players and a restore of the
+-- player's own saved data. Everything here returns nil (or does nothing) without that addon, so the
+-- pack works the same as before when it is missing. The rules are in Tradewright_ServerDataLogic.lua
+-- and Tradewright_PersonalRestoreLogic.lua.
+
+local ServerDataLogic = Tradewright.ServerDataLogic
+local PersonalRestoreLogic = Tradewright.PersonalRestoreLogic
+
+-- The Tradewright_Data API when that addon is loaded and brought data, else nil.
+local function serverData()
+	local data = TradewrightData
+	if type(data) == "table" and type(data.IsAvailable) == "function" and data.IsAvailable() then
+		return data
+	end
+	return nil
+end
+
+--- "retail" or "forever", as the website and the desktop app name this game client.
+function Tradewright:GetServerGameVersion()
+	return ServerDataLogic.GameVersion(self.IS_FOREVER)
+end
+
+--- The server's row for a listing key on its market (`{ minBuyout, quantity, usualPrice, saleRate,
+--- soldPerDay, updatedAt }`), or nil.
+function Tradewright:GetServerMarketRow(storageKey)
+	local data = serverData()
+	if not data then
+		return nil
+	end
+	local foreverMarketKey = self.IS_FOREVER and self.GetAuctionMarketKey and self:GetAuctionMarketKey() or nil
+	local marketKey, itemKey = ServerDataLogic.MarketOfListing(storageKey, foreverMarketKey)
+	return marketKey and data.GetMarket(marketKey, itemKey) or nil
+end
+
+--- The server's price of an item on the current auction house: its lowest buyout, else its usual
+--- price, then the row; nil when the server has neither. Realm listings are tried before commodities.
+function Tradewright:GetServerItemPrice(itemID)
+	if not (serverData() and self.BuildAuctionStorageKey) then
+		return nil
+	end
+	for _, scope in ipairs({ "item", "commodity" }) do
+		local row = self:GetServerMarketRow(self:BuildAuctionStorageKey(itemID, scope))
+		local price = row and (row.minBuyout or row.usualPrice)
+		if price and price > 0 then
+			return price, row
+		end
+	end
+	return nil
+end
+
+--- Sightings of all players for this game client, in the shape of the sightings store, or nil.
+function Tradewright:GetCommunitySightings()
+	local data = serverData()
+	local community = data and data.GetCommunity(self:GetServerGameVersion())
+	return type(community) == "table" and community or nil
+end
+
+local function restoreTarget(self)
+	local ledger = self.InitLedger and self:InitLedger()
+	if not (ledger and self.inventoryDb and self.professionsDb) then
+		return nil
+	end
+	self.professionsDb.characters = self.professionsDb.characters or {}
+	return { characters = self.professionsDb.characters, inventory = self.inventoryDb, ledger = ledger }
+end
+
+-- The logged-in character and every character this WoW account has saved professions or holdings for.
+local function accountCharacterKeys(self)
+	local keys = { self:GetCharacterKey() }
+	for _, map in ipairs({ self.professionsDb and self.professionsDb.characters, self.inventoryDb and self.inventoryDb.holdings }) do
+		for characterKey in pairs(type(map) == "table" and map or {}) do
+			keys[#keys + 1] = characterKey
+		end
+	end
+	return keys
+end
+
+--- At login: merges a restore from the website that was not merged yet into the saved data (only
+--- what this account lacks, see PersonalRestoreLogic) and says in chat what it added. The restore
+--- file is shared by every WoW account of the install while the applied mark is per account, so it
+--- is merged only on an account with a character it holds (the logged-in one or one with saved
+--- data here, so a new alt merges too), and marked applied only there.
+function Tradewright:ApplyPersonalRestore()
+	local data = serverData()
+	if not data then
+		return
+	end
+	local gameVersion = self:GetServerGameVersion()
+	local restore, exportedAt = data.GetPersonal(gameVersion)
+	local target = type(restore) == "table" and PersonalRestoreLogic.HoldsAnyCharacter(restore, accountCharacterKeys(self))
+		and restoreTarget(self)
+	if not target then
+		return
+	end
+	local added = PersonalRestoreLogic.Merge(target, restore)
+	data.MarkPersonalApplied(gameVersion, exportedAt)
+	if not PersonalRestoreLogic.AddedAnything(added) then
+		self:PrintMessage(L["Restore from the website: your saved data already holds all of it."])
+		return
+	end
+	self:PrintMessage(string.format(
+		L["Restored from the website: %d characters, %d holdings, %d ledger entries, %d income days, %d salvage entries."],
+		added.characters, added.holdings, added.events, added.incomeDays, added.salvage))
+end
