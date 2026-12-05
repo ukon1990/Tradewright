@@ -4,9 +4,9 @@
 # versions come from the Mainline and Forever TOCs (scripts/curseforge-versions.mjs); the
 # repository variable CF_GAME_VERSION_IDS (comma-separated ids) replaces them.
 # GitHub and CurseForge get Tradewright-<version>.zip, which leaves out the app-only Tradewright_Data
-# (scripts/addon-files.mjs APP_ONLY). Tradewright-<version>-app.zip (every addon) and its manifest.json
-# (scripts/release-manifest.mjs) go only to
-# s3://$ADDON_RELEASE_BUCKET/releases/addons/, where the Tradewright desktop app looks for updates,
+# (scripts/addon-files.mjs APP_ONLY). Tradewright-<version>-app.zip (every addon) goes only to
+# s3://$ADDON_RELEASE_BUCKET/releases/addons/, where the Tradewright desktop app looks for updates; the
+# plain zip and manifest.json (scripts/release-manifest.mjs, describing both zips) go there too,
 # once the secrets AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and the variables ADDON_RELEASE_BUCKET
 # and AWS_REGION are set. The app accepts only a signed manifest: the secret ADDON_RELEASE_SIGNING_KEY
 # (Ed25519 private key, PEM) signs it into manifest.json.sig; without it nothing is uploaded there.
@@ -85,7 +85,7 @@ jobs:
             --form-string "metadata=$metadata" -F "file=@dist/Tradewright-${GITHUB_REF_NAME#v}.zip" \
             "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
 
-      # The zip first: an app that sees the new manifest must find its zip.
+      # The zips first: an app that sees the new manifest must find its zips.
       - name: Upload for the desktop app
         env:
           AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
@@ -101,8 +101,9 @@ jobs:
             echo "::notice::Desktop app upload skipped: the manifest is not signed (secret ADDON_RELEASE_SIGNING_KEY); the app refuses unsigned manifests."
             exit 0
           fi
-          zip="dist/Tradewright-${GITHUB_REF_NAME#v}-app.zip"
-          aws s3 cp "$zip" "s3://$ADDON_RELEASE_BUCKET/releases/addons/$(basename "$zip")" --content-type application/zip
+          for zip in "dist/Tradewright-${GITHUB_REF_NAME#v}-app.zip" "dist/Tradewright-${GITHUB_REF_NAME#v}.zip"; do
+            aws s3 cp "$zip" "s3://$ADDON_RELEASE_BUCKET/releases/addons/$(basename "$zip")" --content-type application/zip
+          done
           aws s3 cp dist/manifest.json "s3://$ADDON_RELEASE_BUCKET/releases/addons/manifest.json" \
             --content-type application/json --cache-control no-cache
           aws s3 cp dist/manifest.json.sig "s3://$ADDON_RELEASE_BUCKET/releases/addons/manifest.json.sig" \
