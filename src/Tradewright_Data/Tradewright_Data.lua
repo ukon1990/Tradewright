@@ -109,7 +109,7 @@ end
 
 local loaders = {}
 
-function loaders.history(key, _, payload)
+function loaders.history(key, updatedAt, payload)
 	if type(payload) ~= "string" then
 		return false
 	end
@@ -118,6 +118,7 @@ function loaders.history(key, _, payload)
 		return false
 	end
 	history.packed[#history.packed + 1] = payload
+	history.updatedAt = math.max(history.updatedAt or 0, tonumber(updatedAt) or 0)
 	histories[key] = history
 	return true
 end
@@ -197,6 +198,12 @@ end
 function TradewrightData.GetMarketUpdatedAt(marketKey)
 	local house = houseOf(marketKey)
 	return house and house.updatedAt
+end
+
+--- When the server last wrote a market's price history (the newest of its calls), or nil.
+function TradewrightData.GetHistoryUpdatedAt(marketKey)
+	local history = histories[marketKey] or histories[aliases[marketKey]]
+	return history and history.updatedAt and history.updatedAt > 0 and history.updatedAt or nil
 end
 
 --- One item's daily average prices on one market: `{ [dayStartEpochSeconds] = copper }` over the last

@@ -498,6 +498,30 @@ do
 	check("Stale: fresh Forever house is silent", #pe.messages == 0)
 end
 
+-- ---------- The window footer's status ----------
+do
+	local DAY = 24 * 3600
+	local now = 2000000000
+	_G.time = function() return now end
+	_G.TradewrightData = nil
+	check("Status: nil without the data addon", newPe(false):GetServerDataStatus() == nil)
+	loadDataAddon({ { "market", "9:999", now, "" } })
+	local status = newPe(false):GetServerDataStatus()
+	check("Status: missing for another house", status and status.state == "missing" and status.marketAt == nil)
+	loadDataAddon({
+		{ "market", REALM, now - 600, "" },
+		{ "history", REALM, now - 7200, "2589,1:1" },
+		{ "history", REALM, now - 3600, "2590,1:1" },
+		{ "market", "3", now - DAY, "" },
+	})
+	status = newPe(false):GetServerDataStatus()
+	check("Status: newest prices and history of the house", status and status.state == nil
+		and status.marketAt == now - 600 and status.historyAt == now - 3600, status and status.historyAt)
+	loadDataAddon({ { "market", REALM, now - 5 * DAY, "" } })
+	status = newPe(false):GetServerDataStatus()
+	check("Status: stale with its days, no history", status and status.state == "stale" and status.days == 5 and status.historyAt == nil)
+end
+
 if failed > 0 then
 	print(failed .. " server data check(s) failed")
 	os.exit(1)

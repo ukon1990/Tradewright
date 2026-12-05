@@ -94,9 +94,9 @@ function Tradewright:GetCommunitySightings()
 	return type(community) == "table" and community or nil
 end
 
--- When the server last updated the prices of the current auction house, realm listings or
--- commodities, whichever is newer; nil when the data addon has none for it.
-local function currentMarketUpdatedAt(self, data)
+-- When the server last updated a file of the current auction house, realm listings or commodities,
+-- whichever is newer, as `read(marketKey)` gives it; nil when the data addon has none for it.
+local function currentHouseUpdatedAt(self, read)
 	if not self.BuildAuctionStorageKey then
 		return nil
 	end
@@ -104,7 +104,7 @@ local function currentMarketUpdatedAt(self, data)
 	local newest
 	for _, scope in ipairs({ "item", "commodity" }) do
 		local marketKey = ServerDataLogic.MarketOfListing(self:BuildAuctionStorageKey(1, scope), foreverMarketKey)
-		local updatedAt = marketKey and tonumber(data.GetMarketUpdatedAt(marketKey))
+		local updatedAt = marketKey and tonumber(read(marketKey))
 		if updatedAt and (not newest or updatedAt > newest) then
 			newest = updatedAt
 		end
@@ -119,12 +119,26 @@ function Tradewright:WarnStaleServerData()
 	if not data then
 		return
 	end
-	local state, days = ServerDataLogic.Freshness(currentMarketUpdatedAt(self, data), time())
+	local state, days = ServerDataLogic.Freshness(currentHouseUpdatedAt(self, data.GetMarketUpdatedAt), time())
 	if state == "missing" then
 		self:PrintMessage(L["Tradewright Data has no prices for this auction house. Sync in the Tradewright app, then /reload."])
 	elseif state == "stale" then
 		self:PrintMessage(string.format(L["Server prices are %d days old. Sync in the Tradewright app, then /reload."], days))
 	end
+end
+
+--- The current auction house's server data for the window footer: `{ marketAt, historyAt, state, days }`
+--- (`state` as ServerDataLogic.Freshness gives it: nil when fresh, "stale" or "missing"), or nil when the
+--- data addon is not installed.
+function Tradewright:GetServerDataStatus()
+	local data = TradewrightData
+	if type(data) ~= "table" or type(data.GetMarketUpdatedAt) ~= "function" then
+		return nil
+	end
+	local marketAt = currentHouseUpdatedAt(self, data.GetMarketUpdatedAt)
+	local historyAt = data.GetHistoryUpdatedAt and currentHouseUpdatedAt(self, data.GetHistoryUpdatedAt)
+	local state, days = ServerDataLogic.Freshness(marketAt, time())
+	return { marketAt = marketAt, historyAt = historyAt, state = state, days = days }
 end
 
 local function restoreTarget(self)
