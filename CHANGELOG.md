@@ -23,6 +23,7 @@
 - Cart: Paste from website brings in a cart you copied on the website.
 - Cart: At the auction house, the side panel's Cart buys your cart's lines up to each line's max price and stops when a group's budget is spent, also after the website ticks lines off.
 - Cart: Buy cheapest now shows the price first, and a second click (or the buy key) buys at that price.
+- Bags: At the bank, the bank opens in its own window with your bags beside it.
 
 ## 1.3.0
 

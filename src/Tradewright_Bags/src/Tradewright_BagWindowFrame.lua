@@ -4,28 +4,54 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- Bag window frame: builds the window once (header, tabs, toolbar, scrolling body, footer) and keeps its position.
 
 local FRAME_NAME = "TradewrightBagsWindow"
+local BANK_FRAME_NAME = "TradewrightBankWindow"
 local PAD = 12
+local DOCK_GAP = 4 -- between the bank window and the bag window docked to it
 local WHEEL_STEP = 40
 local MODES = {
 	{ key = "bags", label = L["Bags"] }, { key = "bank", label = L["Bank"] }, { key = "both", label = L["Both"] }, { key = "log", label = L["Log"] },
 }
 local EMPTY_TEXT = L["Nothing saved here yet. The bank is saved when this character opens it."]
 -- Shared with the bag window drawing code.
-Tradewright.BagWindowLayout = { pad = PAD, modes = MODES, emptyText = EMPTY_TEXT }
+Tradewright.BagWindowLayout = { pad = PAD, modes = MODES, emptyText = EMPTY_TEXT, dockGap = DOCK_GAP }
 
+local BANK_DEFAULT_WIDTH = 420 -- about a 10-column window, so the pair starts centred
+
+-- The bag window is anchored by its bottom right corner, so it grows upwards as items come and go.
+-- The bank window is anchored by its top left corner, and a bag window docked to it hangs off its
+-- top right corner, so the two share a top edge.
 local function restorePosition(pe, f)
-	local saved = pe:GetSetting("bags.windowPosition", nil)
+	f:ClearAllPoints()
+	if f.dockedTo then
+		f:SetPoint("TOPLEFT", f.dockedTo, "TOPRIGHT", DOCK_GAP, 0)
+		return
+	end
+	local isBank = f.kind == "bank"
+	local saved = pe:GetSetting(isBank and "bags.bankWindowPosition" or "bags.windowPosition", nil)
 	local x, y = -90, 110
+	if isBank then
+		x, y = UIParent:GetWidth() / 2 - BANK_DEFAULT_WIDTH, -120
+	end
 	if type(saved) == "table" and saved.x and saved.y then
 		x, y = saved.x, saved.y
 	end
-	f:ClearAllPoints()
-	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", x, y)
+	if isBank then
+		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
+	else
+		f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", x, y)
+	end
+end
+--- Put a window back where it belongs: docked to the bank window, or at its saved place.
+function Tradewright:RestoreBagWindowPosition(f)
+	restorePosition(self, f)
 end
 
--- Anchored by its bottom right corner, so the window grows upwards as items come and go.
 local function savePosition(pe, f)
-	pe:SetSetting("bags.windowPosition", { x = f:GetRight() - UIParent:GetRight(), y = f:GetBottom() - UIParent:GetBottom() })
+	if f.kind == "bank" then
+		pe:SetSetting("bags.bankWindowPosition", { x = f:GetLeft(), y = f:GetTop() - UIParent:GetTop() })
+	else
+		pe:SetSetting("bags.windowPosition", { x = f:GetRight() - UIParent:GetRight(), y = f:GetBottom() - UIParent:GetBottom() })
+	end
 	restorePosition(pe, f)
 end
 
@@ -45,10 +71,12 @@ local function buildHeader(pe, f)
 	header:SetHeight(pe:GetTheme().size.header)
 	header:EnableMouse(true)
 	header:RegisterForDrag("LeftButton")
-	header:SetScript("OnDragStart", function() f:StartMoving() end)
+	-- A docked bag window moves the bank window it hangs off, and the pair moves together.
+	header:SetScript("OnDragStart", function() (f.dockedTo or f):StartMoving() end)
 	header:SetScript("OnDragStop", function()
-		f:StopMovingOrSizing()
-		savePosition(pe, f)
+		local moved = f.dockedTo or f
+		moved:StopMovingOrSizing()
+		savePosition(pe, moved)
 	end)
 	header:SetScript("OnMouseUp", function(_, mouseButton)
 		if mouseButton == "RightButton" then
@@ -180,19 +208,16 @@ local function buildFooter(pe, f)
 	f.footLeft:SetPoint("RIGHT", f.footRight, "LEFT", -PAD, 0)
 end
 
---- The bag window frame, built on first use.
-function Tradewright:EnsureBagWindow()
-	local pe = self
-	if pe.ui.bagWindow then
-		return pe.ui.bagWindow
-	end
-	local f = CreateFrame("Frame", FRAME_NAME, UIParent, "BackdropTemplate")
+-- One window: the bag window (`kind` "bags") or the bank window shown beside it ("bank").
+local function buildWindow(pe, name, kind)
+	local f = CreateFrame("Frame", name, UIParent, "BackdropTemplate")
 	f:Hide()
 	f:SetClampedToScreen(true)
 	f:SetMovable(true)
 	f:EnableMouse(true)
 	f:SetToplevel(true)
-	f.view = { tab = pe:GetCharacterKey(), mode = "bags", query = "" }
+	f.kind = kind
+	f.view = { window = kind, tab = pe:GetCharacterKey(), mode = kind == "bank" and "bank" or "bags", query = "" }
 	pe:StyleWindow(f)
 	buildHeader(pe, f)
 	buildTabs(pe, f)
@@ -200,13 +225,41 @@ function Tradewright:EnsureBagWindow()
 	buildBody(pe, f)
 	buildFooter(pe, f)
 	restorePosition(pe, f)
-	f:SetScript("OnHide", function(self)
-		-- Not when the whole UI is hidden: only when the window itself was closed.
-		if not self:IsShown() then
-			pe:OnBagWindowClosed()
-		end
-	end)
-	tinsert(UISpecialFrames, FRAME_NAME)
-	pe.ui.bagWindow = f
+	tinsert(UISpecialFrames, name)
 	return f
+end
+
+--- The bag window frame, built on first use.
+function Tradewright:EnsureBagWindow()
+	local pe = self
+	if not pe.ui.bagWindow then
+		local f = buildWindow(pe, FRAME_NAME, "bags")
+		f:SetScript("OnHide", function(self)
+			-- Not when the whole UI is hidden: only when the window itself was closed.
+			if not self:IsShown() then
+				pe:OnBagWindowClosed()
+			end
+		end)
+		pe.ui.bagWindow = f
+	end
+	return pe.ui.bagWindow
+end
+
+--- The bank window shown beside the bag window at a banker, built on first use. Closing it ends
+--- the bank session, which closes the bag window too.
+function Tradewright:EnsureBankWindow()
+	local pe = self
+	if not pe.ui.bankWindow then
+		local f = buildWindow(pe, BANK_FRAME_NAME, "bank")
+		f.title:SetText(L["Bank"])
+		f.rowButton:Hide()
+		f:SetScript("OnHide", function(self)
+			-- Not when the setting switched the bank back into the bag window: the session goes on.
+			if not self:IsShown() and not self.keepSession then
+				pe:CloseBagBank()
+			end
+		end)
+		pe.ui.bankWindow = f
+	end
+	return pe.ui.bankWindow
 end

@@ -9,7 +9,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local GAP = 4
 
 local selection = {} -- BagLogic.SlotKey -> item ID
-local selectionView -- the tab and view the selection belongs to
+local selectionView -- the window, tab and view the selection belongs to
+local selectionWindow -- "bags" or "bank": the window the selection was made in
 local picked = {} -- the selected stacks as of the last redraw
 local armed = false -- Destroy was chosen: each click on the bar's button deletes one stack
 
@@ -26,12 +27,29 @@ function Tradewright:IsBagSlotSelected(item)
 	return item.bag ~= nil and selection[self.BagLogic.SlotKey(item.bag, item.slot)] ~= nil
 end
 
+local function viewKey(view)
+	return view.live and (view.window .. ":" .. view.tab .. ":" .. view.mode) or nil
+end
+
+local function ownedBy(view)
+	return selectionView ~= nil and selectionView == viewKey(view)
+end
+
+-- With the bank beside the bags, both windows redraw together; the selection stays with the window
+-- it was made in, and the other window neither shows nor clears it.
+local function otherWindowOwns(view)
+	return next(selection) ~= nil and selectionWindow ~= nil and selectionWindow ~= view.window
+end
+
 --- Called on every redraw with the stacks shown: forgets the selection when the view changed or
 --- is read-only, drops stacks that are gone, and returns the selected stacks.
 function Tradewright:SyncBagSelection(view, items)
-	local key = view.live and (view.tab .. ":" .. view.mode) or nil
+	if otherWindowOwns(view) then
+		return {}
+	end
+	local key = viewKey(view)
 	if key ~= selectionView then
-		selection, armed, selectionView = {}, false, key
+		selection, armed, selectionView, selectionWindow = {}, false, key, view.window
 	end
 	picked = self.BagLogic.SelectedItems(selection, items)
 	return picked
@@ -74,6 +92,10 @@ end
 local function onCatcherClick(catcher, mouseButton)
 	local pe, f = Tradewright, catcher.window
 	local item = itemUnderMouse(f)
+	-- A click in the other window moves the selection here; Destroy in the menu selects in this window.
+	if not ownedBy(f.view) then
+		selection, armed, selectionView, selectionWindow, picked = {}, false, viewKey(f.view), f.view.window, {}
+	end
 	if mouseButton == "RightButton" then
 		local items = #picked > 0 and picked or { item }
 		if #items > 0 then
@@ -100,13 +122,11 @@ end
 --- Show the catcher over a live view while Ctrl or Alt is held or something is selected. It steps
 --- aside while a spell is targeting, so Pick Lock and the like reach the game's own item button.
 function Tradewright:UpdateBagCatcher()
-	local f = self.ui.bagWindow
-	if not f then
-		return
+	local selecting = next(selection) ~= nil or IsControlKeyDown() or IsAltKeyDown()
+	for _, f in ipairs(self:GetBagWindows()) do
+		local wanted = f:IsShown() and f.view.live and not SpellIsTargeting() and selecting
+		f.catcher:SetShown(wanted == true)
 	end
-	local wanted = f:IsShown() and f.view.live and not SpellIsTargeting()
-		and (next(selection) ~= nil or IsControlKeyDown() or IsAltKeyDown())
-	f.catcher:SetShown(wanted == true)
 end
 
 --- The bar shown while something is selected: the count, Destroy next (once armed), Actions, Clear.
@@ -126,12 +146,17 @@ function Tradewright:CreateBagSelectBar(f)
 	bar.destroy = self:CreateButton(bar, L["Destroy next"], destroyNext, { small = true })
 	bar.destroy:SetPoint("RIGHT", bar.actions, "LEFT", -GAP, 0)
 	bar:Hide()
+	bar.window = f
 	f.catcher = createCatcher(f)
 	return bar
 end
 
 --- Fill the bar from the selected stacks. Returns whether it is shown.
 function Tradewright:RefreshBagSelectBar(bar)
+	if not ownedBy(bar.window.view) then
+		bar:Hide()
+		return false
+	end
 	local left = armed and #self.BagLogic.DestroyQueue(picked, auctionPriceOf) or 0
 	armed = left > 0
 	bar:SetShown(#picked > 0)

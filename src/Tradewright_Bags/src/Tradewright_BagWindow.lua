@@ -35,10 +35,35 @@ local function livePlace(pe, view)
 	return view.mode == "bank" and bankOpen and "bank" or nil
 end
 
+-- Bank beside the bags: the bank window (`view.window` "bank") shows only the logged-in character's
+-- bank and the warband bank. The bag window docked to it (`view.docked`) shows the logged-in
+-- character's bags and log, and other characters' saved lists; the live bank is the bank window's.
+-- modeShown and tabEntries follow the same rule. Returns true when the view was settled here.
+local function settleBankSideBySide(pe, view)
+	if view.window == "bank" then
+		local warband = view.tab == pe.BAG_WARBAND_KEY and #pe:GetWarbandBagIDs() > 0
+		view.tab = warband and view.tab or view.current
+		view.mode = "bank"
+		return true
+	end
+	if not view.docked then
+		return false
+	end
+	if view.tab == pe.BAG_WARBAND_KEY then
+		view.tab = view.current
+	end
+	if view.tab == view.current and view.mode ~= "log" then
+		view.mode = "bags"
+	end
+	return view.tab == view.current
+end
+
 -- Modes that the tab does not have fall back: the warband bank is only a bank, All has no log,
 -- and the logged-in character has no Both (its bags are live).
 local function settleMode(pe, view)
-	if view.tab == pe.BAG_WARBAND_KEY then
+	if settleBankSideBySide(pe, view) then
+		return
+	elseif view.tab == pe.BAG_WARBAND_KEY then
 		view.mode = "bank"
 	elseif view.tab == "all" and view.mode == "log" then
 		view.mode = "both"
@@ -60,8 +85,9 @@ end
 local function currentView(pe, f)
 	local view = f.view
 	view.current = pe:GetCharacterKey()
-	local known = view.tab == "all" or pe:GetBagHoldings()[view.tab] ~= nil
-	if not known or not pe:GetSetting("bags.showCharacters", true) then
+	view.docked = f.dockedTo ~= nil
+	local known = view.tab == "all" or view.window == "bank" or pe:GetBagHoldings()[view.tab] ~= nil
+	if not known or (view.window ~= "bank" and not pe:GetSetting("bags.showCharacters", true)) then
 		view.tab = view.current
 	end
 	settleMode(pe, view)
@@ -86,7 +112,19 @@ local function buildGroups(pe, view, scan)
 	return groups, #items
 end
 
+-- The bank window's tabs: the character's bank, and the warband bank where the game has one.
+local function bankTabEntries(pe, view)
+	local entries = { { key = view.current, label = L["Bank"] } }
+	if #pe:GetWarbandBagIDs() > 0 then
+		entries[2] = { key = pe.BAG_WARBAND_KEY, label = L["Warband bank"] }
+	end
+	return #entries > 1 and entries or {}
+end
+
 local function tabEntries(pe, view)
+	if view.window == "bank" then
+		return bankTabEntries(pe, view)
+	end
 	local characters = pe:GetBagHoldings()
 	local keys = pe.BagLogic.TabOrder(characters, view.current, MAX_TABS, pe.BAG_WARBAND_KEY)
 	if #keys < 2 or not pe:GetSetting("bags.showCharacters", true) then
@@ -94,7 +132,9 @@ local function tabEntries(pe, view)
 	end
 	local entries = {}
 	for _, key in ipairs(keys) do
-		entries[#entries + 1] = { key = key, label = characters[key] and characters[key].name or key }
+		if not (view.docked and key == pe.BAG_WARBAND_KEY) then
+			entries[#entries + 1] = { key = key, label = characters[key] and characters[key].name or key }
+		end
 	end
 	entries[#entries + 1] = { key = "all", label = L["All"] }
 	return entries
@@ -146,9 +186,14 @@ local function refreshTabs(pe, f, view)
 	return #entries > 0
 end
 
--- The logged-in character has no Both (its bags are live); the warband bank is only a bank.
+-- The logged-in character has no Both (its bags are live); the warband bank is only a bank. The
+-- bank window has no modes, and a docked bag window leaves the live bank to it.
 local function modeShown(pe, view, key)
-	if view.tab == pe.BAG_WARBAND_KEY then
+	if view.window == "bank" then
+		return false
+	elseif view.docked and view.tab == view.current and key ~= "log" then
+		return key == "bags"
+	elseif view.tab == pe.BAG_WARBAND_KEY then
 		return key == "bank"
 	elseif key == "log" then
 		return view.tab ~= "all"
@@ -174,6 +219,7 @@ local function refreshModes(pe, f, view)
 			previous = button
 		end
 	end
+	f.search:SetPoint("RIGHT", previous or f.toolbar, previous and "LEFT" or "RIGHT", previous and -8 or 0, 0)
 end
 
 local function headingText(pe, group, view)
@@ -212,7 +258,14 @@ local function slotLook(pe, view, item)
 end
 
 local function drawSlots(pe, f, layout, view, freeCount)
-	pe:HideBagSlots()
+	-- Only slots still in this window: a live slot moves to whichever window drew it last, and
+	-- hiding it here would blank it in the other window.
+	for _, placed in ipairs(f.placed) do
+		local parent = placed.button:GetParent()
+		if parent == f.content or parent:GetParent() == f.content then
+			placed.button:Hide()
+		end
+	end
 	f.placed = {}
 	for index, placed in ipairs(layout.slots) do
 		local item = placed.item
@@ -350,12 +403,7 @@ local function drawLog(pe, f, view)
 	return height, rowCount
 end
 
---- Redraw the bag window from the bags or the saved lists. A hidden window is left alone.
-function Tradewright:RefreshBagWindow()
-	local f = self.ui.bagWindow
-	if not f or not f:IsShown() then
-		return
-	end
+local function refreshWindow(self, f)
 	local view = currentView(self, f)
 	local scan = scanView(self, view)
 	self:SyncBagSelection(view, scan.items)
@@ -369,18 +417,41 @@ function Tradewright:RefreshBagWindow()
 	refreshTexts(self, f, view, totals, itemCount)
 	f.rowButton:SetEnabled(view.place == "bags")
 	self:SetButtonPrimary(f.rowButton, showRow)
-	self:RefreshBagStashButton(f)
+	if f.kind == "bags" then
+		self:RefreshBagStashButton(f)
+	end
 	applyLayout(self, f, view, {
 		hasTabs = hasTabs, hasBar = self:RefreshBagSelectBar(f.selectBar), showRow = showRow, contentHeight = contentHeight,
 		bags = scan.bags,
 	})
+end
+
+--- Redraw the bag window, and the bank window beside it, from the bags or the saved lists. A
+--- hidden window is left alone.
+function Tradewright:RefreshBagWindow()
+	for _, f in ipairs(self:GetBagWindows()) do
+		if f:IsShown() then
+			refreshWindow(self, f)
+		end
+	end
 	self:UpdateBagCatcher()
+end
+
+--- The windows built so far, in a fixed order: the bank window first, then the bag window.
+function Tradewright:GetBagWindows()
+	local windows = {}
+	for _, f in ipairs({ self.ui.bankWindow or false, self.ui.bagWindow or false }) do
+		if f then
+			windows[#windows + 1] = f
+		end
+	end
+	return windows
 end
 
 --- Redraw on the next frame, once, however many events asked for it.
 function Tradewright:RequestBagWindowRefresh()
-	local f = self.ui.bagWindow
-	if refreshPending or not f or not f:IsShown() then
+	local bags, bank = self.ui.bagWindow, self.ui.bankWindow
+	if refreshPending or not ((bags and bags:IsShown()) or (bank and bank:IsShown())) then
 		return
 	end
 	refreshPending = true

@@ -11,7 +11,7 @@ local NEW_MARK = 7
 
 local live = {} -- [bag][slot] = button; a button keeps its bag and slot for life
 local bagParents = {} -- [bag] = frame whose ID is the bag, as the item button template expects
-local readOnly = {}
+local readOnly = {} -- [content][index] = button; each window has its own
 
 -- Protected from mail or posting: a small lock, top right.
 local function addLockMark(button)
@@ -76,14 +76,19 @@ local function forgetNew(button)
 	end
 end
 
+-- One parent per bag, carrying the bag ID the game's click code reads. It moves to whichever window
+-- shows the bag: with the bank beside the bags, the bank's bags leave the bag window.
 local function bagParent(content, bag)
-	if not bagParents[bag] then
-		local parent = CreateFrame("Frame", nil, content)
-		parent:SetAllPoints(content)
+	local parent = bagParents[bag]
+	if not parent then
+		parent = CreateFrame("Frame", nil, content)
 		parent:SetID(bag)
 		bagParents[bag] = parent
+	elseif parent:GetParent() ~= content then
+		parent:SetParent(content)
 	end
-	return bagParents[bag]
+	parent:SetAllPoints(content)
+	return parent
 end
 
 -- The template's own glows (store item, new item, flash). The game hides them per item from its
@@ -120,6 +125,8 @@ function Tradewright:AcquireLiveBagSlot(content, bag, slot)
 	live[bag] = live[bag] or {}
 	if not live[bag][slot] then
 		live[bag][slot] = createLiveSlot(content, bag, slot)
+	else
+		bagParent(content, bag)
 	end
 	return live[bag][slot]
 end
@@ -156,7 +163,9 @@ end
 
 --- A plain slot that only shows an item: tooltip and shift-click to link, nothing else.
 function Tradewright:AcquireReadOnlyBagSlot(content, index)
-	if not readOnly[index] then
+	readOnly[content] = readOnly[content] or {}
+	local pool = readOnly[content]
+	if not pool[index] then
 		local pe = self
 		local gold = self:GetTheme().gold
 		local button = CreateFrame("Button", nil, content)
@@ -170,20 +179,9 @@ function Tradewright:AcquireReadOnlyBagSlot(content, index)
 				pe:HandleItemRowModifiedClick(self.ahItem.itemID)
 			end
 		end)
-		readOnly[index] = button
+		pool[index] = button
 	end
-	return readOnly[index]
-end
-
-function Tradewright:HideBagSlots()
-	for _, slots in pairs(live) do
-		for _, button in pairs(slots) do
-			button:Hide()
-		end
-	end
-	for _, button in ipairs(readOnly) do
-		button:Hide()
-	end
+	return pool[index]
 end
 
 local function updateCooldown(button, item)

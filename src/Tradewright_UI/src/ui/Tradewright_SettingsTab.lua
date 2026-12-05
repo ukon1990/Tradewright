@@ -347,8 +347,9 @@ local function bagsSection()
 			.. L[" Applies at once. Also /tw bags, or right-click the Bags title bar."] },
 		{ kind = "check", label = L["Use Tradewright for the bank too"], path = "bags.bank", default = true,
 			onChange = function(pe) pe:ApplyBankTakeover() end },
-		{ kind = "note", text = L["At a banker the bag window opens on its Bank view. Off: the game's bank window opens."]
-			.. L[" Use that one to buy bank tabs or deposit gold."] },
+		{ kind = "note", text = L["Off: the game's bank window opens. Use that one to buy bank tabs or deposit gold."] },
+		{ kind = "check", label = L["Show the bank in its own window beside the bags"], path = "bags.bankSideBySide", default = true,
+			onChange = function(pe) pe:ApplyBankLayout() end },
 		{ kind = "check", label = L["Show my other characters as tabs"], path = "bags.showCharacters", default = true,
 			onChange = refreshBags },
 		{ kind = "check", label = L["Split gear into \"in a set\" and \"not in a set\""], path = "bags.splitGearSets", default = true,
