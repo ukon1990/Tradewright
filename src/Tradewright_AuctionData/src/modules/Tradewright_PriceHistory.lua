@@ -102,16 +102,18 @@ end
 
 --- Every day of one stored listing's prices, today included, keyed by day start (see
 --- MarketSignals.ItemDays); weeks older than DAILY_POINT_DAYS carry `d`, the days they hold. With
---- `fromTs`, days before it may be left out. The one source of an item's daily prices; nil without
---- auction data.
+--- `fromTs`, days before it may be left out. Days the player has no scan of come from the server's
+--- daily prices (Tradewright_Data) when it has them, marked `server`. The one source of an item's
+--- daily prices; nil without auction data.
 function Tradewright:GetDailyPriceHistory(storageKey, fromTs)
 	local auction = self:InitAuctionDB()
 	if not auction then
 		return nil
 	end
 	local history = auction.history
-	return self.MarketSignals.ItemDays(savedDays(self, history, storageKey, fromTs), history.hourly and history.hourly[storageKey],
+	local byDay = self.MarketSignals.ItemDays(savedDays(self, history, storageKey, fromTs), history.hourly and history.hourly[storageKey],
 		history.dailyThrough, Tradewright:Now())
+	return self.AddServerPriceDays and self:AddServerPriceDays(byDay, storageKey, fromTs) or byDay
 end
 
 -- Start of the first day a window of `window` days reads.
@@ -150,7 +152,8 @@ end
 local function computeSellsPerDay(pe, storageKey, window)
 	local itemID = tonumber(pe.ForeverLogic.ParseItemIDFromStorageKey(storageKey))
 	local own = ownSalesPerDay(pe, itemID, window)
-	return pe.MarketSignals.SellsPerDay(pe:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window, own) or false
+	return pe.MarketSignals.SellsPerDay(pe:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window, own)
+		or (pe.GetServerSellsPerDay and pe:GetServerSellsPerDay(storageKey)) or false
 end
 
 -- One cached value per stored listing and kind, dropped at the next scan observation or window change.
@@ -192,7 +195,8 @@ function Tradewright:GetEarlyUsualPrice(storageKey)
 end
 
 --- Estimated units sold per day of one stored listing: `{ perDay, confidence, pairs }`, or nil when the
---- scans do not say. Appears once two scans of an item lie within a day of each other.
+--- scans do not say. Appears once two scans of an item lie within a day of each other; until then the
+--- server's sales a day (Tradewright_Data) with confidence "server", when it has them.
 function Tradewright:GetSellsPerDay(storageKey)
 	return cachedSignal(self, "sells", storageKey, computeSellsPerDay)
 end

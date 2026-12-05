@@ -19,6 +19,22 @@ local function serverData()
 	return nil
 end
 
+-- `read(marketKey, itemKey)` for a listing key's market, then for the commodity market its item
+-- may sit in instead (see ServerDataLogic.CommodityFallback); nil when neither has it.
+local function lookUp(self, storageKey, read)
+	local foreverMarketKey = self.IS_FOREVER and self.GetAuctionMarketKey and self:GetAuctionMarketKey() or nil
+	local marketKey, itemKey = ServerDataLogic.MarketOfListing(storageKey, foreverMarketKey)
+	if not marketKey then
+		return nil
+	end
+	local found = read(marketKey, itemKey)
+	if found then
+		return found
+	end
+	local commodityKey, itemID = ServerDataLogic.CommodityFallback(marketKey, itemKey)
+	return commodityKey and read(commodityKey, itemID) or nil
+end
+
 --- "retail" or "forever", as the website and the desktop app name this game client.
 function Tradewright:GetServerGameVersion()
 	return ServerDataLogic.GameVersion(self.IS_FOREVER)
@@ -31,9 +47,28 @@ function Tradewright:GetServerMarketRow(storageKey)
 	if not data then
 		return nil
 	end
-	local foreverMarketKey = self.IS_FOREVER and self.GetAuctionMarketKey and self:GetAuctionMarketKey() or nil
-	local marketKey, itemKey = ServerDataLogic.MarketOfListing(storageKey, foreverMarketKey)
-	return marketKey and data.GetMarket(marketKey, itemKey) or nil
+	return lookUp(self, storageKey, data.GetMarket)
+end
+
+--- The server's daily average prices of a listing key on its market, `{ [dayStart] = copper }`
+--- over the last 30 days, or nil. Shared table: read it, do not change it.
+function Tradewright:GetServerPriceDays(storageKey)
+	local data = serverData()
+	if not (data and data.GetHistory) then
+		return nil
+	end
+	return lookUp(self, storageKey, data.GetHistory)
+end
+
+--- Adds the server's daily prices to an item's days where the player has none (see
+--- ServerDataLogic.AddServerDays). Returns `byDay`.
+function Tradewright:AddServerPriceDays(byDay, storageKey, fromTs)
+	return ServerDataLogic.AddServerDays(byDay, self:GetServerPriceDays(storageKey), fromTs)
+end
+
+--- The server's sales a day of a listing key, `{ perDay, confidence = "server" }`, or nil.
+function Tradewright:GetServerSellsPerDay(storageKey)
+	return ServerDataLogic.SellsFromRow(self:GetServerMarketRow(storageKey))
 end
 
 --- The server's price of an item on the current auction house: its lowest buyout, else its usual
@@ -57,6 +92,39 @@ function Tradewright:GetCommunitySightings()
 	local data = serverData()
 	local community = data and data.GetCommunity(self:GetServerGameVersion())
 	return type(community) == "table" and community or nil
+end
+
+-- When the server last updated the prices of the current auction house, realm listings or
+-- commodities, whichever is newer; nil when the data addon has none for it.
+local function currentMarketUpdatedAt(self, data)
+	if not self.BuildAuctionStorageKey then
+		return nil
+	end
+	local foreverMarketKey = self.IS_FOREVER and self.GetAuctionMarketKey and self:GetAuctionMarketKey() or nil
+	local newest
+	for _, scope in ipairs({ "item", "commodity" }) do
+		local marketKey = ServerDataLogic.MarketOfListing(self:BuildAuctionStorageKey(1, scope), foreverMarketKey)
+		local updatedAt = marketKey and tonumber(data.GetMarketUpdatedAt(marketKey))
+		if updatedAt and (not newest or updatedAt > newest) then
+			newest = updatedAt
+		end
+	end
+	return newest
+end
+
+--- At login: says in chat when the data addon has no server prices for this auction house, or only
+--- old ones, so the player syncs in the desktop app and reloads. Silent without the data addon.
+function Tradewright:WarnStaleServerData()
+	local data = serverData()
+	if not data then
+		return
+	end
+	local state, days = ServerDataLogic.Freshness(currentMarketUpdatedAt(self, data), time())
+	if state == "missing" then
+		self:PrintMessage(L["Tradewright Data has no prices for this auction house. Sync in the Tradewright app, then /reload."])
+	elseif state == "stale" then
+		self:PrintMessage(string.format(L["Server prices are %d days old. Sync in the Tradewright app, then /reload."], days))
+	end
 end
 
 local function restoreTarget(self)

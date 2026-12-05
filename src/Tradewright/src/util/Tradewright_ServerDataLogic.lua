@@ -31,3 +31,53 @@ function ServerDataLogic.MarketOfListing(storageKey, foreverMarketKey)
 	local market, itemKey = storageKey:match("^([^:]+:[^:]+):(%d+[%d:]*)$")
 	return market, itemKey
 end
+
+--- The commodity market a realm or house listing's item may sit in instead: a full scan saves
+--- commodities under the realm (or house) key, while the server files them under the region's
+--- (or the house's) commodity market. Returns that market key and the bare item id, or nil.
+function ServerDataLogic.CommodityFallback(marketKey, itemKey)
+	local itemID = type(itemKey) == "string" and itemKey:match("^%d+")
+	if not (itemID and type(marketKey) == "string") then
+		return nil
+	end
+	if marketKey:match("^[^:]+:ah%d+$") then
+		return marketKey .. ":c", itemID
+	end
+	local region = marketKey:match("^([^:]+):%d+$")
+	return region, region and itemID
+end
+
+-- Server prices older than this get a reminder at login to sync in the desktop app.
+ServerDataLogic.STALE_AFTER_SECONDS = 3 * 24 * 3600
+
+--- What to tell the player about the age of the current house's server prices: "missing" when the
+--- data addon brought none for it, "stale" (and the age in whole days) when they are older than
+--- STALE_AFTER_SECONDS, nil when they are fresh.
+function ServerDataLogic.Freshness(updatedAt, now)
+	if not updatedAt then
+		return "missing"
+	end
+	local age = now - updatedAt
+	if age > ServerDataLogic.STALE_AFTER_SECONDS then
+		return "stale", math.floor(age / (24 * 3600))
+	end
+	return nil
+end
+
+--- Adds the server's daily prices (`{ [dayStart] = copper }`) from `fromTs` on to an item's days
+--- (`{ [dayStart] = entry }`, see MarketSignals.ItemDays) where it has none of its own, as entries
+--- `{ p = copper, server = true }`. The player's own days always win. Returns `byDay`.
+function ServerDataLogic.AddServerDays(byDay, serverDays, fromTs)
+	for at, price in pairs(serverDays or {}) do
+		if at >= (fromTs or 0) and byDay[at] == nil and tonumber(price) and price > 0 then
+			byDay[at] = { p = price, server = true }
+		end
+	end
+	return byDay
+end
+
+--- The server's sales a day as a sells estimate (`{ perDay, confidence = "server" }`), or nil.
+function ServerDataLogic.SellsFromRow(row)
+	local perDay = row and tonumber(row.soldPerDay)
+	return perDay and perDay >= 0 and { perDay = perDay, confidence = "server" } or nil
+end

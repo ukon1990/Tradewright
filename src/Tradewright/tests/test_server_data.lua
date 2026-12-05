@@ -407,6 +407,76 @@ do
 	check("Personal file: applied once", TradewrightData.GetPersonal("retail") == nil)
 end
 
+-- The app's daily prices: unpacked per house (several calls merge), read through aliases and the
+-- item-id fallback, merged into an item's days where the player has none, own days winning.
+do
+	local DAY = 24 * 3600
+	loadDataAddon({ { "history", "3:1403", 1, "25,20762:700|20763:800;2589,20763:50" }, { "history", "3:1403", 1, "2770,20760:9" } })
+	TradewrightData.Alias(REALM, "3:1403")
+	local days = TradewrightData.GetHistory(REALM, "25:415:0:0")
+	check("History: days by day start, through alias and item id", days and days[20762 * DAY] == 700 and days[20763 * DAY] == 800)
+	check("History: later call of the same house", (TradewrightData.GetHistory("3:1403", 2770) or {})[20760 * DAY] == 9)
+	check("History: other house is nil", TradewrightData.GetHistory("9:9", 25) == nil)
+	local pe = newPe(false)
+	check("History: by listing key", (pe:GetServerPriceDays(REALM .. ":2589") or {})[20763 * DAY] == 50)
+
+	local SDL = pe.ServerDataLogic
+	local own = { [20763 * DAY] = { p = 1 } }
+	SDL.AddServerDays(own, days, 20762 * DAY)
+	check("Merge: own day wins", own[20763 * DAY].p == 1 and not own[20763 * DAY].server)
+	check("Merge: missing day from the server", own[20762 * DAY].p == 700 and own[20762 * DAY].server)
+	check("Merge: before fromTs left out", SDL.AddServerDays({}, days, 20763 * DAY)[20762 * DAY] == nil)
+	local sells = SDL.SellsFromRow({ soldPerDay = 12.5 })
+	check("Sells: server row", sells and sells.perDay == 12.5 and sells.confidence == "server")
+	check("Sells: none without row", SDL.SellsFromRow(nil) == nil and SDL.SellsFromRow({}) == nil)
+end
+
+-- A full scan saves commodities under the realm (or house) key; the server has them in the
+-- commodity market, so a realm key falls back there.
+do
+	local SDL = newPe(false).ServerDataLogic
+	local function fallback(marketKey, itemKey)
+		local key, id = SDL.CommodityFallback(marketKey, itemKey)
+		return tostring(key) .. "|" .. tostring(id)
+	end
+	check("Fallback: retail realm to region", fallback("3:1403", "242725") == "3|242725")
+	check("Fallback: Forever house to its commodities", fallback(HOUSE_KEY, "2770:0:0:0") == HOUSE_KEY .. ":c|2770")
+	check("Fallback: region market has none", fallback("3", "1") == "nil|nil")
+	loadDataAddon({ { "market", "3", 1, "242725,697500,1704,770934,148,48870" }, { "history", "3", 1, "242725,20762:700" } })
+	local pe = newPe(false)
+	local row = pe:GetServerMarketRow(REALM .. ":242725")
+	check("Fallback: realm-keyed commodity finds the region row", row and row.usualPrice == 770934)
+	check("Fallback: and its history", (pe:GetServerPriceDays(REALM .. ":242725") or {})[20762 * 86400] == 700)
+end
+
+-- At login the player hears when this house's server prices are missing or old, and nothing without the addon.
+do
+	local SDL = newPe(false).ServerDataLogic
+	local now, DAY = 1000000000, 24 * 3600
+	check("Freshness: missing", SDL.Freshness(nil, now) == "missing")
+	check("Freshness: fresh", SDL.Freshness(now - DAY, now) == nil)
+	local state, days = SDL.Freshness(now - 5 * DAY - 10, now)
+	check("Freshness: stale in whole days", state == "stale" and days == 5, days)
+
+	_G.time = function() return now end
+	_G.TradewrightData = nil
+	local pe = newPe(false)
+	pe:WarnStaleServerData()
+	check("Stale: silent without the addon", #pe.messages == 0)
+	loadDataAddon({ { "market", "9:999", now, "" } })
+	pe = newPe(false)
+	pe:WarnStaleServerData()
+	check("Stale: other house only counts as missing", pe.messages[1] and pe.messages[1]:find("no prices") ~= nil)
+	loadDataAddon({ { "market", REALM, now - 10 * DAY, "" }, { "market", "3", now - 4 * DAY, "" } })
+	pe = newPe(false)
+	pe:WarnStaleServerData()
+	check("Stale: newest of realm and commodities", pe.messages[1] and pe.messages[1]:find("4 days") ~= nil, pe.messages[1])
+	loadDataAddon({ { "market", HOUSE_KEY, now - DAY, "" } })
+	pe = newPe(true)
+	pe:WarnStaleServerData()
+	check("Stale: fresh Forever house is silent", #pe.messages == 0)
+end
+
 if failed > 0 then
 	print(failed .. " server data check(s) failed")
 	os.exit(1)

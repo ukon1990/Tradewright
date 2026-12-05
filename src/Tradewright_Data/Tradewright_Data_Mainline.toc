@@ -9,5 +9,6 @@
 
 Tradewright_Data.lua
 Data_Market.lua
+Data_History.lua
 Data_Community.lua
 Data_Personal.lua

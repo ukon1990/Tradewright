@@ -43,7 +43,7 @@ local function sellsFactText(pe, rowData)
 	if not perDay then
 		return L["Needs two scans a day apart or less"]
 	end
-	return sellsText(perDay) .. (confidence == "few" and L[" (few sales seen)"] or "")
+	return sellsText(perDay) .. (({ few = L[" (few sales seen)"], server = L[" (server)"] })[confidence] or "")
 end
 
 local function supplyFactText(pe, rowData)

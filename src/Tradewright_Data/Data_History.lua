@@ -1,0 +1,2 @@
+-- Daily prices of the auction houses chosen in the Tradewright desktop app. The app replaces this
+-- file with TradewrightData.Load("history", ...) calls; it stays empty without the app.

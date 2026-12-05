@@ -3,6 +3,7 @@
 --
 -- The three data files call TradewrightData.Load once per entry:
 --   Data_Market.lua     Load("market", marketKey, updatedAt, rows)        one call per auction house
+--   Data_History.lua    Load("history", marketKey, updatedAt, rows)       daily prices, one or more calls per house
 --   Data_Community.lua  Load("community", gameVersion, updatedAt, store)  sightings of all players
 --   Data_Personal.lua   Load("personal", gameVersion, exportedAt, data)   a restore of the player's own data
 -- The files are written by the app, so anything in them may be missing or malformed: a call this file
@@ -17,8 +18,12 @@
 -- Retail prices are per connected realm while the addon keys them by its own realm id: a market file
 -- names every realm of the house with TradewrightData.Alias("<region>:<realmID>", "<region>:<connectedRealmID>").
 
+-- A house's daily prices arrive the same way, rows "<itemKey>,<day>:<price>|<day>:<price>|…" where
+-- day counts days since 1970-01-01 UTC; a big house comes in several calls whose items do not repeat.
+
 local markets = {} -- [marketKey] = { updatedAt, packed = rows text } until unpacked, then { updatedAt, rows }
 local aliases = {} -- [marketKey] = the market key it reads
+local histories = {} -- [marketKey] = { packed = { rows texts } } until unpacked, then { rows = { [itemKey] = days text or days } }
 local communities = {} -- [gameVersion] = store
 local personals = {} -- [gameVersion] = { data, exportedAt }
 local anyLoaded = false
@@ -79,7 +84,40 @@ local function serverItemKey(itemKey)
 	return itemKey:match("^%d+")
 end
 
+-- One item's days text as `{ [dayStartEpochSeconds] = price }`.
+local function unpackDays(daysText)
+	local days = {}
+	for day, price in daysText:gmatch("(%d+):(%d+)") do
+		days[tonumber(day) * 86400] = tonumber(price)
+	end
+	return days
+end
+
+local function unpackHistory(history)
+	local rows = {}
+	for _, packed in ipairs(history.packed) do
+		for itemKey, daysText in packed:gmatch("(%d[%d:]*),([^;]*)") do
+			rows[itemKey] = daysText
+		end
+	end
+	history.rows, history.packed = rows, nil
+	return rows
+end
+
 local loaders = {}
+
+function loaders.history(key, _, payload)
+	if type(payload) ~= "string" then
+		return false
+	end
+	local history = histories[key] or { packed = {} }
+	if not history.packed then
+		return false
+	end
+	history.packed[#history.packed + 1] = payload
+	histories[key] = history
+	return true
+end
 
 function loaders.market(key, updatedAt, payload)
 	if type(payload) ~= "string" then
@@ -156,6 +194,24 @@ end
 function TradewrightData.GetMarketUpdatedAt(marketKey)
 	local house = houseOf(marketKey)
 	return house and house.updatedAt
+end
+
+--- One item's daily average prices on one market: `{ [dayStartEpochSeconds] = copper }` over the last
+--- 30 days, or nil. Same aliases and item-id fallback as GetMarket. The table is shared: do not change it.
+function TradewrightData.GetHistory(marketKey, itemKey)
+	local history = histories[marketKey] or histories[aliases[marketKey]]
+	if not history or itemKey == nil then
+		return nil
+	end
+	local rows = history.rows or unpackHistory(history)
+	itemKey = tostring(itemKey)
+	local found = rows[itemKey] and itemKey or serverItemKey(itemKey)
+	local days = found and rows[found]
+	if type(days) == "string" then
+		days = unpackDays(days)
+		rows[found] = days
+	end
+	return days
 end
 
 --- Sightings of all players for a game version, in the shape of the addon's sightings store, or nil.
