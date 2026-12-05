@@ -520,6 +520,23 @@ do
 	loadDataAddon({ { "market", REALM, now - 5 * DAY, "" } })
 	status = newPe(false):GetServerDataStatus()
 	check("Status: stale with its days, no history", status and status.state == "stale" and status.days == 5 and status.historyAt == nil)
+	loadDataAddon({ { "market", REALM, now - 600, "", now + 1800 }, { "market", "3", now - 600, "" } })
+	status = newPe(false):GetServerDataStatus()
+	check("Status: the next update from the market file", status and status.nextAt == now + 1800, status and status.nextAt)
+	loadDataAddon({ { "market", REALM, now - 600, "", now + 300 }, { "market", "3", now - 600, "", now + 3000 } })
+	check("Status: the later next update of realm and commodities", newPe(false):GetServerDataStatus().nextAt == now + 3000)
+	loadDataAddon({ { "market", REALM, now - 600, "" } })
+	check("Status: an old market file has no next update", newPe(false):GetServerDataStatus().nextAt == nil)
+
+	local SDL = newPe(false).ServerDataLogic
+	local grace = SDL.DUE_GRACE_SECONDS
+	local kind, seconds = SDL.NextData(now + 1800, now)
+	check("Next: in 30 min", kind == "next" and seconds == 1800)
+	kind, seconds = SDL.NextData(now - 60, now)
+	check("Next: within the grace it is any minute now", kind == "next" and seconds == 0)
+	kind, seconds = SDL.NextData(now - grace - 60, now)
+	check("Next: due after the grace, with the time since it was expected", kind == "due" and seconds == grace + 60)
+	check("Next: nothing without a time", SDL.NextData(nil, now) == nil)
 end
 
 if failed > 0 then

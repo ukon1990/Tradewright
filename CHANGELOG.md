@@ -5,7 +5,8 @@
 - Desktop app: A new Tradewright Data addon brings in prices, sightings of all players and a restore of your saved data from the Tradewright desktop app.
 - Market: With the desktop app, items show the server's daily prices, usual price and sales a day until your own scans have them.
 - Desktop app: At login you are told when its prices for your auction house are missing or a few days old.
-- Desktop app: The bottom of the Tradewright window shows how old the server data of your auction house is; hover it to see when its prices and price history are from.
+- Desktop app: The bottom of the Tradewright window shows how old the server data of your auction house is; hover it to see when its prices and price history are from and when the next update comes.
+- Desktop app: When new server data is due, the bottom of the window says so and that a /reload loads it.
 - Prices: With the desktop app, deals compare with the server's usual price until you have a week of prices of your own, and items show the newer of your scan and the server's price, with where it comes from and how old it is.
 - Sightings: Drops, vendors, trainers, mobs, dungeons and salvage results now come from whichever of your data, the community's or the shipped data knows most, without counting the same loot twice, and say whose they are.
 - Sightings: Your own sightings keep growing where the shipped or community data already has them.

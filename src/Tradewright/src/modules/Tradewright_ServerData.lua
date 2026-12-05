@@ -127,7 +127,8 @@ function Tradewright:WarnStaleServerData()
 	end
 end
 
---- The current auction house's server data for the window footer: `{ marketAt, historyAt, state, days }`
+--- The current auction house's server data for the window footer: `{ marketAt, historyAt, nextAt, state,
+--- days }` (`nextAt` when the server expects the house's next snapshot)
 --- (`state` as ServerDataLogic.Freshness gives it: nil when fresh, "stale" or "missing"), or nil when the
 --- data addon is not installed.
 function Tradewright:GetServerDataStatus()
@@ -137,8 +138,10 @@ function Tradewright:GetServerDataStatus()
 	end
 	local marketAt = currentHouseUpdatedAt(self, data.GetMarketUpdatedAt)
 	local historyAt = data.GetHistoryUpdatedAt and currentHouseUpdatedAt(self, data.GetHistoryUpdatedAt)
+	-- The later of the realm's and the commodities' next update: new data is due once both have one.
+	local nextAt = data.GetMarketNextUpdate and currentHouseUpdatedAt(self, data.GetMarketNextUpdate)
 	local state, days = ServerDataLogic.Freshness(marketAt, time())
-	return { marketAt = marketAt, historyAt = historyAt, state = state, days = days }
+	return { marketAt = marketAt, historyAt = historyAt, nextAt = nextAt, state = state, days = days }
 end
 
 local function restoreTarget(self)

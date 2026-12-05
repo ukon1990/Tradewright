@@ -3,11 +3,34 @@ local _, Tradewright = ...
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 
 -- The window footer's chip: how old the server data of the current auction house is (Tradewright_Data,
--- written by the desktop app), green when fresh, orange when old, grey when missing; its tooltip says
--- when the prices and the price history are from. Hidden without the data addon.
+-- written by the desktop app), green when fresh, gold once the server's next snapshot is due (the app
+-- fetches it, a /reload loads it), orange when old, grey when missing; its tooltip says when the
+-- prices and the price history are from and when the next update comes. Hidden without the data addon.
 
 local DOT_SIZE = 7
 local PADDING = 6
+
+-- "in 23 min", "in 2 h".
+local function inText(seconds)
+	if seconds < 3600 then
+		return string.format(L["in %d min"], math.max(1, math.floor(seconds / 60)))
+	end
+	return string.format(L["in %d h"], math.floor(seconds / 3600))
+end
+
+-- The tooltip's line about the next server snapshot, and its colour; nil without a time.
+local function nextLine(pe, status)
+	local theme = pe:GetTheme()
+	local kind, seconds = pe.ServerDataLogic.NextData(status.nextAt, time())
+	if kind == "due" then
+		return string.format(L["New data was expected %s. Once the Tradewright app has it, type /reload."],
+			pe.TooltipLogic.AgeText(seconds)), theme.gold
+	end
+	if kind == "next" then
+		return seconds > 0 and string.format(L["Next update: %s"], inText(seconds)) or L["Next update: any minute now"], theme.textPrimary
+	end
+	return nil
+end
 
 local function showTooltip(chip)
 	local status = chip.status
@@ -20,6 +43,10 @@ local function showTooltip(chip)
 	GameTooltip:AddLine(string.format(L["Server data · %s"], GetRealmName and GetRealmName() or ""), theme.gold.r, theme.gold.g, theme.gold.b)
 	GameTooltip:AddLine(string.format(L["Prices: %s"], pe:FormatScanTimestamp(status.marketAt)), 1, 1, 1)
 	GameTooltip:AddLine(string.format(L["Price history: %s"], pe:FormatScanTimestamp(status.historyAt)), 1, 1, 1)
+	local line, color = nextLine(pe, status)
+	if line then
+		GameTooltip:AddLine(line, color.r, color.g, color.b, true)
+	end
 	GameTooltip:AddLine(L["From the Tradewright desktop app"], theme.textMuted.r, theme.textMuted.g, theme.textMuted.b)
 	GameTooltip:Show()
 end
@@ -39,6 +66,14 @@ local function createChip(frame)
 	chip:SetScript("OnEnter", showTooltip)
 	chip:SetScript("OnLeave", GameTooltip_Hide)
 	frame.serverDataChip = chip
+	-- Ages move on while the window stays open: redraw once a minute while it is shown.
+	if C_Timer and C_Timer.NewTicker then
+		C_Timer.NewTicker(60, function()
+			if frame:IsShown() then
+				Tradewright:RefreshServerDataChip()
+			end
+		end)
+	end
 	return chip
 end
 
@@ -50,6 +85,9 @@ local function look(pe, status)
 	end
 	if status.state == "stale" then
 		return theme.warning, theme.warning, string.format(L["Server data %d days old"], status.days)
+	end
+	if pe.ServerDataLogic.NextData(status.nextAt, time()) == "due" then
+		return theme.gold, theme.textPrimary, L["New server data due · /reload"]
 	end
 	return theme.success, theme.textMuted, string.format(L["Server data %s"], pe.TooltipLogic.AgeText(time() - status.marketAt))
 end

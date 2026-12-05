@@ -2,7 +2,7 @@
 -- Tradewright addons to read. It has no window and needs none of them.
 --
 -- The three data files call TradewrightData.Load once per entry:
---   Data_Market.lua     Load("market", marketKey, updatedAt, rows)        one call per auction house
+--   Data_Market.lua     Load("market", marketKey, updatedAt, rows, nextUpdate)  one call per auction house
 --   Data_History.lua    Load("history", marketKey, updatedAt, rows)       daily prices, one or more calls per house
 --   Data_Community.lua  Load("community", gameVersion, updatedAt, store)  sightings of all players
 --   Data_Personal.lua   Load("personal", gameVersion, exportedAt, data)   a restore of the player's own data
@@ -123,11 +123,11 @@ function loaders.history(key, updatedAt, payload)
 	return true
 end
 
-function loaders.market(key, updatedAt, payload)
+function loaders.market(key, updatedAt, payload, nextUpdate)
 	if type(payload) ~= "string" then
 		return false
 	end
-	markets[key] = { updatedAt = updatedAt, packed = payload }
+	markets[key] = { updatedAt = updatedAt, packed = payload, nextUpdate = tonumber(nextUpdate) }
 	return true
 end
 
@@ -159,13 +159,14 @@ end
 
 TradewrightData = {}
 
---- Used by the data files only. `key` is the market key or the game version ("retail", "forever").
-function TradewrightData.Load(kind, key, updatedAt, payload)
+--- Used by the data files only. `key` is the market key or the game version ("retail", "forever"); a
+--- market file's fifth argument is when the server expects the house's next snapshot.
+function TradewrightData.Load(kind, key, updatedAt, payload, nextUpdate)
 	local loader = loaders[kind]
 	if not loader or type(key) ~= "string" then
 		return
 	end
-	if loader(key, tonumber(updatedAt), payload) then
+	if loader(key, tonumber(updatedAt), payload, nextUpdate) then
 		anyLoaded = true
 	end
 end
@@ -198,6 +199,12 @@ end
 function TradewrightData.GetMarketUpdatedAt(marketKey)
 	local house = houseOf(marketKey)
 	return house and house.updatedAt
+end
+
+--- When the server expects the market's next snapshot (epoch seconds), or nil.
+function TradewrightData.GetMarketNextUpdate(marketKey)
+	local house = houseOf(marketKey)
+	return house and house.nextUpdate
 end
 
 --- When the server last wrote a market's price history (the newest of its calls), or nil.

@@ -82,6 +82,23 @@ end
 -- Server prices older than this get a reminder at login to sync in the desktop app.
 ServerDataLogic.STALE_AFTER_SECONDS = 3 * 24 * 3600
 
+--- After the house's expected next snapshot, how long before the pack says new data is due: the server's
+--- time is the earliest Blizzard has published, and polling, the export and the app's fetch come on top.
+ServerDataLogic.DUE_GRACE_SECONDS = 30 * 60
+
+--- Whether newer server data than the loaded one should exist: "due" and the seconds since it was
+--- expected once DUE_GRACE_SECONDS have passed, else "next" and the seconds until the next snapshot
+--- (0 while within the grace); nil without a time.
+function ServerDataLogic.NextData(nextAt, now)
+	if not nextAt then
+		return nil
+	end
+	if now >= nextAt + ServerDataLogic.DUE_GRACE_SECONDS then
+		return "due", now - nextAt
+	end
+	return "next", math.max(0, nextAt - now)
+end
+
 --- What to tell the player about the age of the current house's server prices: "missing" when the
 --- data addon brought none for it, "stale" (and the age in whole days) when they are older than
 --- STALE_AFTER_SECONDS, nil when they are fresh.
