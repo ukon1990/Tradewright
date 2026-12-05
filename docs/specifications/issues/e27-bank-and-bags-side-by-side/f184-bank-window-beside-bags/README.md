@@ -13,11 +13,11 @@ At a banker, a Tradewright Bank window opens with the bag window docked to its r
 ## Scope
 
 - A second window, "Bank", from the bag window's frame code: tabs Bank, Reagent bank (where the game has one), Warband bank (retail, when `AccountBankTab_*` exists); categories, search and footer as in the bag window
-- On bank open: the Bank window opens, the bag window docks to its right with the same top edge
+- On bank open: the bag window stays where the player keeps it, and the Bank window docks to its left on the same bottom edge
 - Closing either window ends the bank session
 - While the Bank window is open, the bag window hides its Bank and Both modes
 - Right-click moves an item to the other window; drag and multi-select work across both
-- Moving one window moves the other; the pair's position is remembered
+- Moving one window moves the other; the bag window's position is remembered
 - Setting `bags.bankSideBySide` (default on), Settings → Bags: "Show bank and bags side by side". Off: the single window of E12
 
 ## Acceptance criteria

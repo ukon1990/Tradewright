@@ -2,7 +2,7 @@ local _, Tradewright = ...
 
 -- The bank in the bag window. The game ends the bank session when its bank window
 -- hides, so with the setting on that window stays open and is only made invisible. Opening the
--- bank then opens a Tradewright bank window with the bag window docked to its right, or, with
+-- bank then opens a Tradewright bank window docked to the left of the bag window, or, with
 -- "side by side" off, the bag window on its Bank view. Nothing is replaced: off gives the window back.
 
 local TINY_SCALE = 0.001
@@ -18,37 +18,9 @@ function Tradewright:IsBankSideBySide()
 	return self:IsBagBankEnabled() and self:GetSetting("bags.bankSideBySide", true) == true
 end
 
-local function dockBagWindow(pe, bank)
-	local bags = pe:EnsureBagWindow()
-	bags.dockedTo = bank
-	pe:RestoreBagWindowPosition(bags)
-end
-
--- Both windows are clamped to the screen, so a bag window that would hang past the right edge is
--- pushed back over the bank window. Move the bank window left by the overflow instead. The shift is
--- not saved: the saved place stays the player's, and the shift is redone at each opening.
-local function keepPairOnScreen(bank, bags)
-	-- Read here: Tradewright_BagWindowFrame.lua, which sets the layout, loads after this file.
-	local gap = Tradewright.BagWindowLayout.dockGap
-	local overflow = bank:GetRight() + gap + bags:GetWidth() - UIParent:GetRight()
-	if overflow > 0 then
-		local point, relativeTo, relativePoint, x, y = bank:GetPoint(1)
-		bank:SetPoint(point, relativeTo, relativePoint, x - overflow, y)
-	end
-end
-
-local function undockBagWindow(pe)
-	local bags = pe.ui.bagWindow
-	if bags and bags.dockedTo then
-		bags.dockedTo = nil
-		pe:RestoreBagWindowPosition(bags)
-	end
-end
-
 -- Hide the bank window without ending the bank session: the bank goes on in the bag window or the
 -- game's own bank window. keepSession only works because Hide runs OnHide before it returns.
 local function closeBankWindowOnly(pe)
-	undockBagWindow(pe)
 	local bank = pe.ui.bankWindow
 	if bank and bank:IsShown() then
 		bank.keepSession = true
@@ -65,13 +37,14 @@ function Tradewright:ShowBankWindows()
 		self:ShowBagBank()
 		return
 	end
+	self:SetBagWindowShown(true)
 	local bank = self:EnsureBankWindow()
+	bank.dockedTo = self.ui.bagWindow
+	self:RestoreBagWindowPosition(bank)
 	bank.view.tab = self:GetCharacterKey()
 	bank.scroll:SetVerticalScroll(0)
 	bank:Show()
-	dockBagWindow(self, bank)
-	self:SetBagWindowShown(true)
-	keepPairOnScreen(bank, self.ui.bagWindow)
+	self:RefreshBagWindow()
 end
 
 --- The setting changed: rearrange the windows at once when the bank is open.
@@ -141,7 +114,6 @@ function handlers.BANKFRAME_CLOSED(pe)
 	local bank = pe.ui.bankWindow
 	if bank and bank:IsShown() then
 		bank:Hide()
-		undockBagWindow(pe)
 		pe:SetBagWindowShown(false)
 	end
 	pe:LeaveBagBank()

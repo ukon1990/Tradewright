@@ -6,52 +6,40 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local FRAME_NAME = "TradewrightBagsWindow"
 local BANK_FRAME_NAME = "TradewrightBankWindow"
 local PAD = 12
-local DOCK_GAP = 4 -- between the bank window and the bag window docked to it
+local DOCK_GAP = 4 -- between the bag window and the bank window docked to it
 local WHEEL_STEP = 40
 local MODES = {
 	{ key = "bags", label = L["Bags"] }, { key = "bank", label = L["Bank"] }, { key = "both", label = L["Both"] }, { key = "log", label = L["Log"] },
 }
 local EMPTY_TEXT = L["Nothing saved here yet. The bank is saved when this character opens it."]
 -- Shared with the bag window drawing code.
-Tradewright.BagWindowLayout = { pad = PAD, modes = MODES, emptyText = EMPTY_TEXT, dockGap = DOCK_GAP }
-
-local BANK_DEFAULT_WIDTH = 420 -- about a 10-column window, so the pair starts centred
+Tradewright.BagWindowLayout = { pad = PAD, modes = MODES, emptyText = EMPTY_TEXT }
 
 -- The bag window is anchored by its bottom right corner, so it grows upwards as items come and go.
--- The bank window is anchored by its top left corner, and a bag window docked to it hangs off its
--- top right corner, so the two share a top edge.
+-- The bank window docks to the bag window's left side on the same bottom edge, so the bags stay
+-- where the player keeps them and the pair grows upwards together.
 local function restorePosition(pe, f)
 	f:ClearAllPoints()
 	if f.dockedTo then
-		f:SetPoint("TOPLEFT", f.dockedTo, "TOPRIGHT", DOCK_GAP, 0)
+		f:SetPoint("BOTTOMRIGHT", f.dockedTo, "BOTTOMLEFT", -DOCK_GAP, 0)
 		return
 	end
-	local isBank = f.kind == "bank"
-	local saved = pe:GetSetting(isBank and "bags.bankWindowPosition" or "bags.windowPosition", nil)
+	local saved = pe:GetSetting("bags.windowPosition", nil)
 	local x, y = -90, 110
-	if isBank then
-		x, y = UIParent:GetWidth() / 2 - BANK_DEFAULT_WIDTH, -120
-	end
 	if type(saved) == "table" and saved.x and saved.y then
 		x, y = saved.x, saved.y
 	end
-	if isBank then
-		f:SetPoint("TOPLEFT", UIParent, "TOPLEFT", x, y)
-	else
-		f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", x, y)
-	end
+	f:SetPoint("BOTTOMRIGHT", UIParent, "BOTTOMRIGHT", x, y)
 end
---- Put a window back where it belongs: docked to the bank window, or at its saved place.
+
+--- Put a window back where it belongs: docked to the bag window, or at its saved place.
 function Tradewright:RestoreBagWindowPosition(f)
 	restorePosition(self, f)
 end
 
+-- Only the bag window's place is saved; the bank window always docks to it.
 local function savePosition(pe, f)
-	if f.kind == "bank" then
-		pe:SetSetting("bags.bankWindowPosition", { x = f:GetLeft(), y = f:GetTop() - UIParent:GetTop() })
-	else
-		pe:SetSetting("bags.windowPosition", { x = f:GetRight() - UIParent:GetRight(), y = f:GetBottom() - UIParent:GetBottom() })
-	end
+	pe:SetSetting("bags.windowPosition", { x = f:GetRight() - UIParent:GetRight(), y = f:GetBottom() - UIParent:GetBottom() })
 	restorePosition(pe, f)
 end
 
@@ -71,7 +59,7 @@ local function buildHeader(pe, f)
 	header:SetHeight(pe:GetTheme().size.header)
 	header:EnableMouse(true)
 	header:RegisterForDrag("LeftButton")
-	-- A docked bag window moves the bank window it hangs off, and the pair moves together.
+	-- The docked bank window moves the bag window it hangs off, and the pair moves together.
 	header:SetScript("OnDragStart", function() (f.dockedTo or f):StartMoving() end)
 	header:SetScript("OnDragStop", function()
 		local moved = f.dockedTo or f

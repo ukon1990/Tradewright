@@ -36,7 +36,7 @@ local function livePlace(pe, view)
 end
 
 -- Bank beside the bags: the bank window (`view.window` "bank") shows only the logged-in character's
--- bank and the warband bank. The bag window docked to it (`view.docked`) shows the logged-in
+-- bank and the warband bank. The bag window beside it (`view.docked`) shows the logged-in
 -- character's bags and log, and other characters' saved lists; the live bank is the bank window's.
 -- modeShown and tabEntries follow the same rule. Returns true when the view was settled here.
 local function settleBankSideBySide(pe, view)
@@ -85,7 +85,8 @@ end
 local function currentView(pe, f)
 	local view = f.view
 	view.current = pe:GetCharacterKey()
-	view.docked = f.dockedTo ~= nil
+	local bank = pe.ui.bankWindow
+	view.docked = f.kind == "bags" and bank ~= nil and bank:IsShown()
 	local known = view.tab == "all" or view.window == "bank" or pe:GetBagHoldings()[view.tab] ~= nil
 	if not known or (view.window ~= "bank" and not pe:GetSetting("bags.showCharacters", true)) then
 		view.tab = view.current
