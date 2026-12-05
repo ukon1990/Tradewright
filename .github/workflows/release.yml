@@ -3,7 +3,9 @@
 # The CurseForge upload runs once the secrets CF_API_KEY and CF_PROJECT_ID are set. The game
 # versions come from the Mainline and Forever TOCs (scripts/curseforge-versions.mjs); the
 # repository variable CF_GAME_VERSION_IDS (comma-separated ids) replaces them.
-# The zip and its manifest.json (scripts/release-manifest.mjs) also go to
+# GitHub and CurseForge get Tradewright-<version>.zip, which leaves out the app-only Tradewright_Data
+# (scripts/addon-files.mjs APP_ONLY). Tradewright-<version>-app.zip (every addon) and its manifest.json
+# (scripts/release-manifest.mjs) go only to
 # s3://$ADDON_RELEASE_BUCKET/releases/addons/, where the Tradewright desktop app looks for updates,
 # once the secrets AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY and the variables ADDON_RELEASE_BUCKET
 # and AWS_REGION are set. The app accepts only a signed manifest: the secret ADDON_RELEASE_SIGNING_KEY
@@ -69,7 +71,8 @@ jobs:
       - name: GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release create "$GITHUB_REF_NAME" dist/*.zip --title "$GITHUB_REF_NAME" --notes-file dist/notes.md
+        # Only the public zip: Tradewright_Data (the -app zip) ships through the desktop app alone.
+        run: gh release create "$GITHUB_REF_NAME" "dist/Tradewright-${GITHUB_REF_NAME#v}.zip" --title "$GITHUB_REF_NAME" --notes-file dist/notes.md
 
       - name: Upload to CurseForge
         if: ${{ env.CF_API_KEY != '' && env.CF_PROJECT_ID != '' }}
@@ -79,7 +82,7 @@ jobs:
             '{changelog: $changelog, changelogType: "markdown", releaseType: "release",
               gameVersions: ($versions | split(",") | map(tonumber))}')
           curl --fail-with-body -sS -H "X-Api-Token: $CF_API_KEY" \
-            --form-string "metadata=$metadata" -F "file=@$(ls dist/*.zip)" \
+            --form-string "metadata=$metadata" -F "file=@dist/Tradewright-${GITHUB_REF_NAME#v}.zip" \
             "https://wow.curseforge.com/api/projects/$CF_PROJECT_ID/upload-file"
 
       # The zip first: an app that sees the new manifest must find its zip.
@@ -98,7 +101,7 @@ jobs:
             echo "::notice::Desktop app upload skipped: the manifest is not signed (secret ADDON_RELEASE_SIGNING_KEY); the app refuses unsigned manifests."
             exit 0
           fi
-          zip=$(ls dist/*.zip)
+          zip="dist/Tradewright-${GITHUB_REF_NAME#v}-app.zip"
           aws s3 cp "$zip" "s3://$ADDON_RELEASE_BUCKET/releases/addons/$(basename "$zip")" --content-type application/zip
           aws s3 cp dist/manifest.json "s3://$ADDON_RELEASE_BUCKET/releases/addons/manifest.json" \
             --content-type application/json --cache-control no-cache

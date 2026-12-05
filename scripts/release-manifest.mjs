@@ -11,7 +11,8 @@ import path from "node:path";
 import { ROOT, listAddons, readJson } from "./addon-files.mjs";
 
 const { version, interface: interfaces } = readJson("package.json");
-const zipName = `Tradewright-${version}.zip`;
+// The app's zip: every addon, Tradewright_Data included (package.mjs).
+const zipName = `Tradewright-${version}-app.zip`;
 const zip = path.join(ROOT, "dist", zipName);
 if (!fs.existsSync(zip)) {
   console.error(`${path.relative(ROOT, zip)} is missing. Run npm run package first.`);

@@ -13,6 +13,9 @@ export function readJson(file) {
 }
 
 export const config = readJson("deploy.config.json");
+
+/** Addons that ship only through the Tradewright desktop app (its zip on S3), never on CurseForge or GitHub. */
+export const APP_ONLY = ["Tradewright_Data"];
 export const sourceDir = path.join(ROOT, config.source ?? "src");
 
 // "*.md" → suffix match, "LICENSE*" → prefix match, ".*" → any dotfile, anything else → exact name.
