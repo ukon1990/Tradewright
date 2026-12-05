@@ -168,8 +168,11 @@ local AUCTION_STATE_KEYS = {
 	"auctionCartPurchaseCredits", -- item ID -> bought quantity the bags do not show yet
 	"auctionCartExtras", -- item ID -> { quantity, unitPrice, reason }: items put in the cart by hand
 	"auctionCartPendingConfirm", -- commodity purchase waiting for the server's answer
+	"auctionCartBuy", -- commodity purchase from the cart waiting for the game's price quote
+	"auctionCartConfirm", -- quoted commodity purchase from the cart waiting for the player's confirm click
 	"auctionCartPurchaseRefreshPending", -- a cart refresh after a purchase is scheduled
 	"auctionBuyMaxEach", -- item ID -> max price per item the buy key pays, typed by the player
+	"auctionLastBid", -- { itemID, buyout, count } of the buy key's last bid on the buy page, for ITEM_PURCHASED
 	"auctionPendingBrowseSearch", -- browse search whose result should be selected when it arrives
 }
 

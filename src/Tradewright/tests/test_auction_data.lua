@@ -93,26 +93,81 @@ pe.QueueCraftEconomyAuctionRefresh = function() end
 pe:HandleAuctionSlash("refresh crafts")
 check("Refresh crafts confirms", printed("^Checking craft prices%."))
 
--- Commodity purchase from the shopping cart
-local purchaseCalls = 0
+-- Commodity purchase from the shopping cart: the first click starts it, the quote arms the second.
+load("Tradewright/src/util/Tradewright_CartLogic.lua")
+local calls, now = {}, 10
+_G.GetTime = function() return now end
 _G.C_AuctionHouse = {
-	StartCommoditiesPurchase = function() purchaseCalls = purchaseCalls + 1 end,
-	ConfirmCommoditiesPurchase = function() purchaseCalls = purchaseCalls + 1 end,
+	StartCommoditiesPurchase = function() calls[#calls + 1] = "start" end,
+	ConfirmCommoditiesPurchase = function(itemID, quantity)
+		calls[#calls + 1] = "confirm"
+		pe:GetState().auctionCartPendingConfirm = { itemID = itemID, quantity = quantity } -- as the game hook does
+	end,
+	CancelCommoditiesPurchase = function() calls[#calls + 1] = "cancel" end,
 }
+local function callsWere(text)
+	local done = table.concat(calls, ",") == text
+	calls, messages = {}, {}
+	return done
+end
 pe.PauseAuctionScanForManualBuy = function() end
 pe.SearchAuctionCartRow = function() return false end
-pe.GetLiveAuctionSearchAggregate = function() return { kind = "commodity" } end
+pe.GetLiveAuctionSearchAggregate = function() return { kind = "commodity", tiers = { { unitPrice = 100, quantity = 9 } } } end
 pe.GetItemDisplayName = function() return "Item" end
 pe.ScheduleAuctionCartPurchaseRefresh = function() end
+pe.AuctionLogic = pe.AuctionLogic or { MoneyText = tostring }
 local cartRow = { itemID = 2589, quantityToBuy = 3 }
 
 pe.IS_RETAIL = false
-check("Forever cart buy is refused", pe:TryBuyAuctionCartRow(cartRow) == false)
-check("Forever cart buy calls no purchase API", purchaseCalls == 0, purchaseCalls)
+check("Forever cart buy is refused and calls no purchase API", pe:TryBuyAuctionCartRow(cartRow) == false and callsWere(""))
 
 pe.IS_RETAIL = true
-check("Retail cart buy goes through", pe:TryBuyAuctionCartRow(cartRow) == true)
-check("Retail cart buy starts and confirms", purchaseCalls == 2, purchaseCalls)
+check("Buy: the first click only starts the purchase", pe:TryBuyAuctionCartRow(cartRow) == true and callsWere("start"))
+check("Buy: another buy while the price is awaited is refused", pe:TryBuyAuctionCartRow(cartRow) == false
+	and printed("waiting for its price") and callsWere(""))
+pe:OnCommodityPriceUpdated(100, 300)
+check("Buy: the quote arms the confirm click", pe:GetAuctionCartConfirmText(2589) == "Confirm: Item × 3 for 300" and callsWere(""))
+check("Buy: the second click confirms", pe:TryBuyAuctionCartRow(cartRow) == true and callsWere("confirm"))
+runTimers()
+
+pe:TryBuyAuctionCartRow(cartRow)
+pe:OnCommodityPriceUpdated(100, 300)
+now = 70
+check("Buy: a confirm after the quote lapsed cancels", pe:TryBuyAuctionCartRow(cartRow) == false and printed("too old")
+	and callsWere("start,cancel"))
+now = 10
+pe:TryBuyAuctionCartRow(cartRow)
+now = 14
+pe:OnCommodityPriceUpdated(100, 300)
+check("Buy: a late quote cancels", printed("did not arrive in time") and callsWere("start,cancel"))
+now = 10
+pe:TryBuyAuctionCartRow(cartRow)
+pe:OnCommodityPriceUnavailable()
+check("Buy: no price cancels", printed("not available right now") and callsWere("start,cancel"))
+pe:TryBuyAuctionCartRow(cartRow)
+pe:OnCommodityPriceUpdated(100, 300)
+now = 30
+pe:OnCommodityPriceUpdated(90, 270)
+check("Buy: a cheaper new quote while the confirm waits replaces it", pe:GetAuctionCartConfirmText(2589) == "Confirm: Item × 3 for 270"
+	and callsWere("start"))
+pe:OnCommodityPriceUpdated(100, 300)
+check("Buy: a dearer new quote while the confirm waits cancels", printed("costs more now") and callsWere("cancel")
+	and pe:GetAuctionCartConfirmText(2589) == nil)
+now = 10
+
+-- Cart lines: 1 craft queue unit at 100 and 2 line units the budget fits for 200 make 300.
+pe.FitCartPurchase = function(_, _, quantity) return quantity, 2, 200 end
+local lineRow = { itemID = 2589, quantityToBuy = 3, cartLineUnits = 3 }
+pe:TryBuyAuctionCartRow(lineRow)
+pe:OnCommodityPriceUpdated(110, 330)
+check("Buy: a quote over what the search and budget allowed is cancelled", printed("costs more now") and callsWere("start,cancel"))
+pe:TryBuyAuctionCartRow(lineRow)
+pe:OnCommodityPriceUpdated(100, 300)
+pe:TryBuyAuctionCartRow(lineRow)
+local pending = pe:GetState().auctionCartPendingConfirm
+check("Buy: the confirmed purchase carries the line units and their cost", callsWere("start,confirm")
+	and pending.lineUnits == 2 and pending.lineCost == 200)
+runTimers()
 
 -- Session lookups use the same item key as the saved data, so a plain item and an all-zero key match.
 local zeroFields = { itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }

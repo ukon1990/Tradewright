@@ -113,6 +113,17 @@ function ServerDataLogic.Freshness(updatedAt, now)
 	return nil
 end
 
+--- When the app's prices of the current house (`status` as GetServerDataStatus gives it) are fresh and
+--- newer than the player's last full scan there: their time, so the scan footer shows their age instead
+--- of the scan's. nil otherwise.
+function ServerDataLogic.NewerThanScan(status, lastScanAt)
+	local marketAt = status and not status.state and tonumber(status.marketAt)
+	if marketAt and marketAt > (tonumber(lastScanAt) or 0) then
+		return marketAt
+	end
+	return nil
+end
+
 --- Adds the server's daily prices (`{ [dayStart] = copper }`) from `fromTs` on to an item's days
 --- (`{ [dayStart] = entry }`, see MarketSignals.ItemDays) where it has none of its own, as entries
 --- `{ p = copper, server = true }`. The player's own days always win. Returns `byDay`.

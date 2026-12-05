@@ -12,22 +12,27 @@ local PURCHASE_REFRESH_DELAYS_SEC = { 0.15, 0.45, 1.0 }
 local normalizeItemID = shared.normalizeItemID
 
 -- A purchase of an item the Opportunities lists name is a flip; its result is followed in the
--- Inventory module, when that is loaded.
-local function noteFlipPurchase(pe, itemID, quantity, paidCopper)
+-- Inventory module, when that is loaded. A purchase also counts for the shopping cart's lines
+-- (`cartFit`: the units fitted for them and their cost, when the cart bought it).
+local function notePurchaseElsewhere(pe, itemID, quantity, paidCopper, cartFit)
 	if pe.NoteFlipPurchase and pe:IsFlipPurchase(itemID) then
 		pe:NoteFlipPurchase(itemID, quantity, paidCopper)
+	end
+	if pe.CreditCartPurchase then
+		pe:CreditCartPurchase(itemID, quantity, paidCopper, cartFit)
 	end
 end
 
 --- Track AH purchases until bags catch up so cart Have/Buy update immediately. `paidCopper` is what
---- the purchase cost in all, when the caller knows it.
-function Tradewright:NoteAuctionCartPurchase(itemID, quantity, source, paidCopper)
+--- the purchase cost in all, when the caller knows it; `cartFit` `{ lineUnits, lineCost }` when the
+--- cart bought it (only those units count for its lines).
+function Tradewright:NoteAuctionCartPurchase(itemID, quantity, source, paidCopper, cartFit)
 	itemID = normalizeItemID(itemID)
 	quantity = math.max(0, math.floor(tonumber(quantity) or 0))
 	if not itemID or quantity <= 0 then
 		return false
 	end
-	noteFlipPurchase(self, itemID, quantity, paidCopper)
+	notePurchaseElsewhere(self, itemID, quantity, paidCopper, cartFit)
 	local state = self:GetState()
 	local currentCharacterKey = self:GetCharacterKey()
 	local live = 0
@@ -134,12 +139,21 @@ local function neededFromOutside(reagent)
 	return (tonumber(reagent.quantityNeeded) or 0) - (tonumber(reagent.quantityFromQueue) or 0)
 end
 
+-- Have, to buy and its cost (AuctionLogic.CartQuantities). Shopping cart lines are bought on top of
+-- what the bags hold, and what was bought for them this session does not count toward the reagents.
+local function cartRowQuantities(pe, itemID, reagent, quantityOnCharacter, unitPrice)
+	local lineUnits = tonumber(reagent.cartLineUnits) or 0
+	local boughtForLines = pe.GetCartPurchaseCredit and pe:GetCartPurchaseCredit(itemID) or 0
+	return AL.CartQuantities(neededFromOutside(reagent) - lineUnits, math.max(0, quantityOnCharacter - boughtForLines), unitPrice,
+		lineUnits)
+end
+
 function Tradewright:BuildAuctionCraftCartRow(itemID, reagent)
 	local desc = self:ResolveItemDescriptor(itemID) or NO_ITEM_DESCRIPTOR
 	local priceState = self:BuildAuctionPanelPriceState(itemID)
 	local quantityOnCharacter = tonumber(self:GetAuctionCartEffectiveHave(itemID)) or 0
 	local unitPrice = tonumber(reagent.estimatedUnitPrice)
-	local quantityHave, quantityToBuy, buyCost = AL.CartQuantities(neededFromOutside(reagent), quantityOnCharacter, unitPrice)
+	local quantityHave, quantityToBuy, buyCost = cartRowQuantities(self, itemID, reagent, quantityOnCharacter, unitPrice)
 	local mailAllocations, mailToText
 	if self.BuildReagentMailAllocations then
 		mailAllocations = self:BuildReagentMailAllocations(itemID, reagent.sources)
@@ -156,6 +170,7 @@ function Tradewright:BuildAuctionCraftCartRow(itemID, reagent)
 		quantityHave = quantityHave,
 		quantityOnCharacter = quantityOnCharacter,
 		quantityToBuy = quantityToBuy,
+		cartLineUnits = reagent.cartLineUnits,
 		estimatedUnitPrice = unitPrice,
 		estimatedBuyCost = buyCost,
 		estimatedPriceSource = reagent.estimatedPriceSource,
@@ -217,6 +232,21 @@ local function mergeSupplyItems(pe, merged, resolveName)
 	end
 end
 
+-- Lines of the shopping cart (Tradewright_Cart.lua) join it: item lines this character buys, on
+-- top of what it holds, and the reagents of its craft lines.
+local function mergeCartLines(pe, merged, resolveName)
+	if not pe.GetCartAuctionNeeds then
+		return
+	end
+	for itemID, need in pairs(pe:GetCartAuctionNeeds()) do
+		AL.MergeCartReagentLine(merged, {
+			itemID = itemID, quantityNeeded = need.lineUnits + need.reagentUnits, sources = need.sources,
+			estimatedUnitPrice = pe.GetNativeAhPrice and pe:GetNativeAhPrice(itemID) or nil,
+		}, nil, resolveName)
+		merged[itemID].cartLineUnits = (merged[itemID].cartLineUnits or 0) + need.lineUnits
+	end
+end
+
 function Tradewright:BuildAuctionCraftCartRows()
 	self:ClearSettledAuctionCartPurchaseCredits()
 	local summary = self:BuildCraftQueueSummary()
@@ -228,6 +258,7 @@ function Tradewright:BuildAuctionCraftCartRows()
 	end
 	AL.MergeCartExtras(merged, dropBoughtCartExtras(self), resolveName)
 	mergeSupplyItems(self, merged, resolveName)
+	mergeCartLines(self, merged, resolveName)
 	local rows = {}
 	for itemID, reagent in pairs(merged) do
 		rows[#rows + 1] = self:BuildAuctionCraftCartRow(itemID, reagent)
@@ -291,6 +322,7 @@ function Tradewright:OnCommodityPurchased(itemID, quantity)
 	})
 	local state = self:GetState()
 	local pending = state.auctionCartPendingConfirm
+	local paidCopper, cartFit
 	if type(pending) == "table" and tonumber(pending.itemID) == tonumber(itemID) then
 		-- Prefer explicit purchased quantity; fall back to confirm qty if event omits it.
 		if quantity <= 0 then
@@ -298,9 +330,10 @@ function Tradewright:OnCommodityPurchased(itemID, quantity)
 		end
 		state.auctionCartPendingConfirm = nil
 		pending.__credited = true
+		paidCopper, cartFit = pending.paidCopper, pending.lineUnits and pending
 	end
 	if itemID and quantity > 0 then
-		self:NoteAuctionCartPurchase(itemID, quantity, "commodity_purchased")
+		self:NoteAuctionCartPurchase(itemID, quantity, "commodity_purchased", paidCopper, cartFit)
 	end
 	self:ScheduleAuctionCartPurchaseRefresh()
 end
@@ -310,9 +343,14 @@ function Tradewright:OnItemPurchased(itemID)
 	self:DebugLog("AH", "event item purchased", {
 		string.format("itemID=%s", tostring(itemID)),
 	})
-	-- Item auctions only expose itemID here; bags will correct the exact stack size.
+	-- Item auctions only expose itemID here: the buy key's bid tells the stack and price, else the
+	-- bags correct the stack size and the AH price stands in.
+	local state = self:GetState()
+	local bid = state.auctionLastBid
+	state.auctionLastBid = nil
+	bid = bid and bid.itemID == itemID and bid or {}
 	if itemID then
-		self:NoteAuctionCartPurchase(itemID, 1, "item_purchased")
+		self:NoteAuctionCartPurchase(itemID, bid.count or 1, "item_purchased", bid.buyout)
 	end
 	self:ScheduleAuctionCartPurchaseRefresh()
 end
@@ -333,7 +371,8 @@ function Tradewright:OnCommodityPurchaseSucceeded(...)
 	local pending = state.auctionCartPendingConfirm
 	-- Only credit from pending if COMMODITY_PURCHASED did not already consume it.
 	if type(pending) == "table" and not pending.__credited then
-		self:NoteAuctionCartPurchase(pending.itemID, pending.quantity, "commodity_succeeded_pending")
+		self:NoteAuctionCartPurchase(pending.itemID, pending.quantity, "commodity_succeeded_pending", pending.paidCopper,
+			pending.lineUnits and pending)
 		state.auctionCartPendingConfirm = nil
 	else
 		state.auctionCartPendingConfirm = nil
@@ -367,11 +406,14 @@ if not Tradewright.__ahCartPurchaseHooksInstalled then
 				return
 			end
 			local state = pe:GetState()
+			-- What it costs: the game's quote (COMMODITY_PRICE_UPDATED) for this purchase.
 			state.auctionCartPendingConfirm = {
 				itemID = itemID,
 				quantity = quantity,
+				paidCopper = state.commodityPriceQuote,
 				at = GetTime and GetTime() or 0,
 			}
+			state.commodityPriceQuote = nil
 		end)
 	end
 end

@@ -8,7 +8,8 @@ local normalizeItemID = shared.normalizeItemID
 -- The buy frame fills in over a few frames, so the quantity is set again at each of these delays.
 local PREFILL_QUANTITY_DELAYS_SEC = { 0, 0.1, 0.25 }
 local SEARCH_AGAIN_AFTER_BUY_SEC = 0.6 -- the result list shows what is left
-local BUY_AFTER_SEARCH_SEC = 0.75 -- the search results arrive first
+local QUOTE_WAIT_SEC = 3 -- a later price quote belongs to another purchase
+local QUOTE_VALID_SEC = 55 -- the game holds a commodity quote for about 60 seconds
 
 function Tradewright:PauseAuctionScanForManualBuy(reason)
 	local state = self:GetState()
@@ -210,51 +211,204 @@ function Tradewright:SearchAuctionCartRows(rows)
 	return true
 end
 
+-- ---------- Buying a commodity from the cart: two clicks ----------
+-- The first click (Buy cheapest) starts the purchase; the game quotes its price
+-- (COMMODITY_PRICE_UPDATED), which turns the button into "Confirm: …"; the second click, or the buy
+-- key, confirms it. Every purchase call stays inside a click or key press.
+
+-- Shown while a quote waits for the player's confirm: Escape hides it (UISpecialFrames), which cancels.
+local escapeCatcher
+if UISpecialFrames and UIParent then
+	escapeCatcher = CreateFrame("Frame", "TradewrightCartConfirmEscape", UIParent)
+	escapeCatcher:Hide()
+	escapeCatcher:SetScript("OnHide", function() Tradewright:CancelAuctionCartBuy() end)
+	tinsert(UISpecialFrames, "TradewrightCartConfirmEscape")
+end
+
+local function refreshPanel(pe)
+	if pe.RefreshAuctionHousePanel then
+		pe:RefreshAuctionHousePanel()
+	end
+end
+
+-- Cancels the cart purchase that waits for its quote or confirm, saying `message` in chat when given.
+local function cancelCartBuy(pe, message)
+	local state = pe:GetState()
+	state.auctionCartBuy, state.auctionCartConfirm = nil, nil
+	pcall(C_AuctionHouse.CancelCommoditiesPurchase)
+	if escapeCatcher then
+		escapeCatcher:Hide()
+	end
+	if message then
+		pe:PrintMessage(message)
+	end
+	refreshPanel(pe)
+	return false
+end
+
+--- Escape or the auction house closing: cancels a cart purchase that waits for its quote or confirm.
+function Tradewright:CancelAuctionCartBuy()
+	local state = self:GetState()
+	if state.auctionCartBuy or state.auctionCartConfirm then
+		cancelCartBuy(self)
+	end
+end
+
+-- The search results of a commodity the cart can buy now, or nil after saying in chat why not. An
+-- item not searched yet is searched: the player clicks again once its prices show.
+local function commoditySearch(pe, itemID)
+	local searchAggregate = pe:GetLiveAuctionSearchAggregate(itemID, nil)
+	if not searchAggregate then
+		pe:SearchAuctionCartRow({ itemID = itemID })
+		pe:PrintMessage(L["The search for that reagent has no results yet. Try again in a moment."])
+	elseif searchAggregate.kind ~= "commodity" then
+		pe:PrintMessage(L["Only stackable reagents can be bought from here. The search is open in the auction house."])
+	elseif not (C_AuctionHouse and C_AuctionHouse.StartCommoditiesPurchase and C_AuctionHouse.ConfirmCommoditiesPurchase) then
+		pe:PrintMessage(L["Buying from the cart is not available here."])
+	else
+		return searchAggregate
+	end
+	return nil
+end
+
+-- The first click: starts buying `quantity` of a commodity the search shows. A row with cart lines
+-- buys the craft queue's units first, then only the line units within the lines' max price and
+-- budget (FitCartPurchase); `expectedTotal` is what the search says all of it costs.
+local function startCommodityBuy(pe, itemID, quantity, row)
+	local searchAggregate = commoditySearch(pe, itemID)
+	if not searchAggregate then
+		return false
+	end
+	local tiers, lineUnits, lineCost = searchAggregate.tiers or {}, 0, 0
+	if (tonumber(row and row.cartLineUnits) or 0) > 0 and pe.FitCartPurchase then
+		quantity, lineUnits, lineCost = pe:FitCartPurchase(itemID, quantity, tiers, row.cartLineUnits)
+		if quantity <= 0 then
+			return false
+		end
+	end
+	if not pcall(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity) then
+		pe:PrintMessage(L["Could not start the purchase. Try again."])
+		return false
+	end
+	local _, otherCost = Tradewright.CartLogic.AffordableUnits(tiers, quantity - lineUnits)
+	pe:GetState().auctionCartBuy = { itemID = itemID, quantity = quantity, lineUnits = lineUnits, lineCost = lineCost,
+		expectedTotal = otherCost + lineCost, at = GetTime() }
+	return true
+end
+
+-- The most a quote for `buy` may cost: the shown quote while the confirm waits, else what the
+-- search said when the purchase holds cart line units (nothing to compare without them).
+local function quoteLimit(buy, confirming)
+	if confirming then
+		return buy.totalPrice
+	end
+	return buy.lineUnits > 0 and buy.expectedTotal or math.huge
+end
+
+--- COMMODITY_PRICE_UPDATED: the game's price quote for the commodity purchase started last, kept as
+--- what it costs. A quote for a cart purchase arms the confirm click, unless it came late or costs
+--- more than the search said the cart lines' units would (prices rose): then it is cancelled. A new
+--- quote while the confirm waits replaces the shown one, unless it costs more than that one.
+function Tradewright:OnCommodityPriceUpdated(unitPrice, totalPrice)
+	local state = self:GetState()
+	state.commodityPriceQuote = tonumber(totalPrice)
+	local confirm = state.auctionCartConfirm
+	local buy = state.auctionCartBuy or confirm
+	if not buy then
+		return
+	end
+	state.auctionCartBuy = nil
+	totalPrice = tonumber(totalPrice) or 0
+	if buy ~= confirm and GetTime() - buy.at > QUOTE_WAIT_SEC then
+		return cancelCartBuy(self, L["The price did not arrive in time. Press Buy again."])
+	elseif totalPrice > quoteLimit(buy, buy == confirm) then
+		return cancelCartBuy(self, string.format(L["%s costs more now than the search showed. The purchase was cancelled."],
+			self:GetItemDisplayName(buy.itemID)))
+	end
+	buy.unitPrice, buy.totalPrice, buy.at = tonumber(unitPrice), totalPrice, GetTime()
+	state.auctionCartConfirm = buy
+	if escapeCatcher then
+		escapeCatcher:Show()
+	end
+	refreshPanel(self)
+end
+
+--- COMMODITY_PRICE_UNAVAILABLE: the game has no price for the purchase the cart started.
+function Tradewright:OnCommodityPriceUnavailable()
+	if self:GetState().auctionCartBuy then
+		cancelCartBuy(self, L["The price is not available right now (perhaps too few left). Press Buy again."])
+	end
+end
+
+--- The Buy cheapest button's text while a quote of `itemID` waits for the confirm click, else nil.
+function Tradewright:GetAuctionCartConfirmText(itemID)
+	local confirm = self:GetState().auctionCartConfirm
+	return confirm and confirm.itemID == itemID and string.format(L["Confirm: %s × %d for %s"], self:GetItemDisplayName(confirm.itemID), confirm.quantity,
+		self.AuctionLogic.MoneyText(confirm.totalPrice))
+end
+
+--- The second click (or the buy key): confirms the quoted cart purchase while the game still holds
+--- the quote. The cart lines get only the units fitted for them, at their price (CreditCartPurchase).
+function Tradewright:ConfirmAuctionCartBuy()
+	local state = self:GetState()
+	local confirm = state.auctionCartConfirm
+	if not confirm then
+		return false
+	elseif GetTime() - confirm.at > QUOTE_VALID_SEC then
+		return cancelCartBuy(self, L["The price is too old. Press Buy again."])
+	end
+	state.auctionCartConfirm = nil
+	if escapeCatcher then
+		escapeCatcher:Hide()
+	end
+	if not pcall(C_AuctionHouse.ConfirmCommoditiesPurchase, confirm.itemID, confirm.quantity) then
+		self:PrintMessage(L["The purchase was not confirmed. Try again."])
+		return false
+	end
+	local pending = state.auctionCartPendingConfirm -- made by the ConfirmCommoditiesPurchase hook (AuctionCart)
+	if pending then
+		pending.lineUnits, pending.lineCost = confirm.lineUnits, confirm.lineCost
+	end
+	self:PrintMessage(string.format(L["Buying %s × %s."], self:GetItemDisplayName(confirm.itemID), self:FormatNumberGrouped(confirm.quantity)))
+	self:ScheduleAuctionCartPurchaseRefresh()
+	C_Timer.After(SEARCH_AGAIN_AFTER_BUY_SEC, function()
+		Tradewright:SearchAuctionCartRow({ itemID = confirm.itemID })
+		Tradewright:RefreshAuctionHousePanel()
+	end)
+	return true
+end
+
+-- Confirms the quoted purchase of `itemID`, or refuses a new one while a quote is awaited (it must
+-- not be overwritten). nil when neither: the row's purchase can start.
+local function confirmOrWait(pe, itemID)
+	local state = pe:GetState()
+	if state.auctionCartConfirm and state.auctionCartConfirm.itemID == itemID then
+		return pe:ConfirmAuctionCartBuy()
+	elseif state.auctionCartBuy and GetTime() - state.auctionCartBuy.at <= QUOTE_WAIT_SEC then
+		pe:PrintMessage(L["A purchase is waiting for its price. Try again in a moment."])
+		return false
+	end
+	return nil
+end
+
+--- Buy cheapest: confirms a quoted purchase of the row's item, else starts buying the row.
 function Tradewright:TryBuyAuctionCartRow(row)
 	if not self.IS_RETAIL then -- Forever may expose the commodity purchase API, but buying is retail-only.
 		return false
 	end
+	local state = self:GetState()
+	local itemID = normalizeItemID(row and row.itemID or state.auctionCartSelectedItemID)
+	local handled = confirmOrWait(self, itemID)
+	if handled ~= nil then
+		return handled
+	end
+	self:CancelAuctionCartBuy() -- a new start replaces a quote not confirmed
 	self:PauseAuctionScanForManualBuy("cart_buy")
-	local itemID = normalizeItemID(row and row.itemID or self:GetState().auctionCartSelectedItemID)
 	local quantity = math.max(1, math.floor(tonumber(row and row.quantityToBuy) or 0))
 	if not itemID or quantity <= 0 then
 		self:PrintMessage(L["Select a cart row with something left to buy."])
 		return false
 	end
-	self:GetState().auctionCartSelectedItemID = itemID
-	local function attemptPurchase()
-		local searchAggregate = self:GetLiveAuctionSearchAggregate(itemID, nil)
-		if not searchAggregate then
-			self:PrintMessage(L["The search for that reagent has no results yet. Try again in a moment."])
-			return false
-		end
-		if searchAggregate.kind ~= "commodity" then
-			self:PrintMessage(L["Only stackable reagents can be bought from here. The search is open in the auction house."])
-			return false
-		end
-		if not (C_AuctionHouse and C_AuctionHouse.StartCommoditiesPurchase and C_AuctionHouse.ConfirmCommoditiesPurchase) then
-			self:PrintMessage(L["Buying from the cart is not available here."])
-			return false
-		end
-		if not pcall(C_AuctionHouse.StartCommoditiesPurchase, itemID, quantity) then
-			self:PrintMessage(L["Could not start the purchase. Try again."])
-			return false
-		end
-		if not pcall(C_AuctionHouse.ConfirmCommoditiesPurchase, itemID, quantity) then
-			self:PrintMessage(L["The purchase was not confirmed. Try again."])
-			return false
-		end
-		self:PrintMessage(string.format(L["Buying %s × %s."], self:GetItemDisplayName(itemID), self:FormatNumberGrouped(quantity)))
-		self:ScheduleAuctionCartPurchaseRefresh()
-		C_Timer.After(SEARCH_AGAIN_AFTER_BUY_SEC, function()
-			Tradewright:SearchAuctionCartRow({ itemID = itemID })
-			Tradewright:RefreshAuctionHousePanel()
-		end)
-		return true
-	end
-	if self:SearchAuctionCartRow({ itemID = itemID }) then
-		C_Timer.After(BUY_AFTER_SEARCH_SEC, attemptPurchase)
-		return true
-	end
-	return attemptPurchase()
+	state.auctionCartSelectedItemID = itemID
+	return startCommodityBuy(self, itemID, quantity, row)
 end

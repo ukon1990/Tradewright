@@ -68,7 +68,7 @@ Words in text the player sees (labels, tooltips, chat, Help). Code identifiers m
 | Concept | Show | Not |
 | --- | --- | --- |
 | What a craft uses | reagents | materials, mats |
-| Reagents the queue still needs to buy | cart | shopping cart, shopping list, To buy |
+| Reagents the queue still needs to buy, and the list shared with the website | cart | shopping cart, shopping list, To buy |
 | Items a character asked for on the supply list | Supplies; Stocked up | shopping list, wish list, wanted; arrived |
 | Estimated sales | Sales a day | Sells a day, sale rate |
 | Character that sells and holds reagents | bank character | auction house / bank character, seller |

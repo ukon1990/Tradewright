@@ -225,7 +225,8 @@ local SLASH_HELP_LINES = {
 		.. " | /tw intro: show Get started | /tw post: post the auction in the sell frame (for a macro)"
 		.. " | /tw buy: buy one auction of the listed item (for a macro) | /tw storage: how full the saved data is"
 		.. " | /tw destroy: the Disenchant window, one press per item"
-		.. " | /tw supplies: the supply list | /tw supplies add <item> [count] [character]: put an item on it",
+		.. " | /tw supplies: the supply list | /tw supplies add <item> [count] [character]: put an item on it"
+		.. " | /tw cart: your cart, shared with the website",
 	"Advanced: /tw debug [on|off|toggle] | /tw settings spectree on|off | recipeoutput on|off | invbatch <n>"
 		.. " | /tw auction status|enable|disable|refresh [crafts]|dump [visible|full] | /tw sources [seal] | /tw npc [id] | /tw intro reset",
 }
@@ -412,6 +413,11 @@ local SLASH_COMMANDS = {
 	supplies = function(self, rest)
 		if self.HandleSuppliesSlash then
 			self:HandleSuppliesSlash(rest)
+		end
+	end,
+	cart = function(self)
+		if self.OpenCartTab then
+			self:OpenCartTab()
 		end
 	end,
 }

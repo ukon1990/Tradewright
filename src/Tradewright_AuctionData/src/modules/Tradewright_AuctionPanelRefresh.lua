@@ -165,13 +165,42 @@ local function getAuctionPanelScanStatus(pe, state)
 	return scan
 end
 
+-- How old the prices are: the app's when they are fresh and newer than the last full scan, else the scan's.
+local function priceAgeText(scan)
+	local status = not scan.fullDumpActive and Tradewright.GetServerDataStatus and Tradewright:GetServerDataStatus()
+	local appAt = Tradewright.ServerDataLogic.NewerThanScan(status or nil, scan.lastFullScanAt)
+	if appAt then
+		return string.format(L["Prices from the app, %s · scan for the latest"], Tradewright.TooltipLogic.AgeText(time() - appAt))
+	end
+	return string.format(L["Last full scan %s"], scan.lastFullScanLabel)
+end
+
+-- The prices' age moves on while the panel stays open: one ticker per panel redraws the footer each minute
+-- while it is shown.
+local function tickFooter(panel)
+	if panel.footerTicker or not (C_Timer and C_Timer.NewTicker) then
+		return
+	end
+	panel.footerTicker = C_Timer.NewTicker(60, function()
+		if panel:IsShown() then
+			Tradewright:RefreshAuctionScanFooter(panel)
+		end
+	end)
+end
+
 local function refreshFullScanFooter(panel, scan)
 	if panel.footerText then
+		tickFooter(panel)
 		local footer = scan.fullDumpActive and L["Full scan running"]
 			or scan.cooldown > 0 and (string.format(L["Full scan ready in %s"], formatDurationShort(scan.cooldown)))
 			or L["Full scan ready"]
-		panel.footerText:SetText(string.format(L["%s · Last full scan %s"], footer, scan.lastFullScanLabel))
+		panel.footerText:SetText(footer .. " · " .. priceAgeText(scan))
 	end
+end
+
+--- Redraws only the full-scan footer, so the prices' age moves on while the panel stays open.
+function Tradewright:RefreshAuctionScanFooter(panel)
+	refreshFullScanFooter(panel, getAuctionPanelScanStatus(self, self:GetState()))
 end
 
 local function refreshAuctionPanelFooters(panel, scan, rowCount, preFilterCount)
@@ -570,9 +599,23 @@ local function unpricedCartHint(rows)
 	return string.format(L["%d %s no price yet. Press Check all."], unpriced, Tradewright:Plural(unpriced, "item has", "items have"))
 end
 
+-- Buy cheapest, or "Confirm: …" while the selected row's purchase waits for the confirm click.
+local function refreshCartBuyButton(button, selectedRow)
+	local confirmText = selectedRow and Tradewright:GetAuctionCartConfirmText(selectedRow.itemID)
+	button:SetText(confirmText or L["Buy cheapest"])
+	-- At most half the row, so the cart hint beside it stays visible; longer text ends in "...".
+	local text = button:GetFontString()
+	text:SetWidth(0)
+	text:SetWordWrap(false)
+	local width = math.max(86, math.min(text:GetStringWidth() + 20, button:GetParent():GetWidth() / 2))
+	button:SetWidth(width)
+	text:SetWidth(width - 20)
+	button:SetEnabled(confirmText and true or selectedRow ~= nil and (tonumber(selectedRow.quantityToBuy) or 0) > 0)
+end
+
 local function refreshAuctionCartButtons(panel, rows, selectedRow)
 	if panel.btnCartBuy then
-		panel.btnCartBuy:SetEnabled(selectedRow ~= nil and (tonumber(selectedRow.quantityToBuy) or 0) > 0)
+		refreshCartBuyButton(panel.btnCartBuy, selectedRow)
 	end
 	if panel.btnCartRemove then
 		panel.btnCartRemove:SetEnabled(selectedRow ~= nil)

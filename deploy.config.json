@@ -2,7 +2,7 @@
   "source": "src",
   "exclude": ["tests", "docs", ".agents", ".claude", "*.md", ".*", "Tradewright_Locale_Template.lua"],
   "include": ["LICENSE*", "COPYING*", "NOTICE*", "THIRD-PARTY-NOTICES*"],
-  "keep": ["Tradewright_Data/Data_Market.lua", "Tradewright_Data/Data_History.lua", "Tradewright_Data/Data_Community.lua", "Tradewright_Data/Data_Personal.lua"],
+  "keep": ["Tradewright_Data/Data_Market.lua", "Tradewright_Data/Data_History.lua", "Tradewright_Data/Data_Community.lua", "Tradewright_Data/Data_Personal.lua", "Tradewright_Data/Data_Cart.lua"],
   "retired": [
     "AuctionHelper",
     "AuctionHelper_AuctionData",

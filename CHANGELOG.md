@@ -7,6 +7,7 @@
 - Desktop app: At login you are told when its prices for your auction house are missing or a few days old.
 - Desktop app: The bottom of the Tradewright window shows how old the server data of your auction house is; hover it to see when its prices and price history are from and when the next update comes.
 - Desktop app: When new server data is due, the bottom of the window says so and that a /reload loads it.
+- Desktop app: When the app's prices are newer than your last full scan, the auction house panel says how old they are instead of when you last scanned.
 - Prices: With the desktop app, deals compare with the server's usual price until you have a week of prices of your own, and items show the newer of your scan and the server's price, with where it comes from and how old it is.
 - Sightings: Drops, vendors, trainers, mobs, dungeons and salvage results now come from whichever of your data, the community's or the shipped data knows most, without counting the same loot twice, and say whose they are.
 - Sightings: Your own sightings keep growing where the shipped or community data already has them.
@@ -17,6 +18,11 @@
 - Routes: Mobs you pull and kill elsewhere are placed where you first saw them, not where they died.
 - Routes: The map in the side pane now works on retail too.
 - Market: The Market tab opens without the game stuttering.
+- Cart: A new Cart tab (or /tw cart) shows the cart you fill on the website, per character and group, with what you bought, what your bags hold and the AH price you last saw.
+- Cart: You can add items to the cart in game, tick lines off, remove them and set a group's budget; the desktop app brings the changes back to the website.
+- Cart: Paste from website brings in a cart you copied on the website.
+- Cart: At the auction house, the side panel's Cart buys your cart's lines up to each line's max price and stops when a group's budget is spent, also after the website ticks lines off.
+- Cart: Buy cheapest now shows the price first, and a second click (or the buy key) buys at that price.
 
 ## 1.3.0
 

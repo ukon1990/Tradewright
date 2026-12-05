@@ -10,7 +10,7 @@ local FRAME_BUDGET_MS = 8
 -- The saved globals of each saved file, as `/tw storage` lists them. One file's globals share one
 -- chunk when the game loads it, so they are counted together.
 local SAVED_FILES = {
-	{ file = "Tradewright", globals = { "TradewrightDB", "TradewrightLastExport", "TradewrightSourcesDB" } },
+	{ file = "Tradewright", globals = { "TradewrightDB", "TradewrightLastExport", "TradewrightSourcesDB", "TradewrightCartDB" } },
 	{ file = "Tradewright_AuctionData", globals = { "TradewrightAuctionDB" } },
 	{ file = "Tradewright_Professions", globals = { "TradewrightProfessionsDB" } },
 	{ file = "Tradewright_Inventory", globals = { "TradewrightInventoryDB" } },

@@ -1,0 +1,2 @@
+-- Your carts on the Tradewright website. The Tradewright desktop app writes them with a
+-- TradewrightData.Load("cart", ...) call; it stays empty otherwise.

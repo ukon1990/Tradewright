@@ -79,7 +79,8 @@ SELL
   Both are protected item rules: Settings, Protected items lists them all.
 
 CART
-• The reagents your queued crafts still need. Find selected searches for one, Check all looks up every price, Buy cheapest buys the selected row.
+• The reagents your queued crafts still need. Find selected searches for one, Check all looks up every price,
+  Buy cheapest gets the price of the selected row and a second click buys it.
 
 AUCTIONS
 • Your own auctions. Check prices shows which are undercut.
@@ -125,6 +126,27 @@ MAIL IT BACK
 
 RESTOCK
 • A Restock rule the bank character cannot fill shows in the Supplies tab as a restock row, so you know to buy the rest.]=],
+	},
+	{
+		id = "cart",
+		title = "Cart",
+		body = [=[YOUR CART FROM THE WEBSITE
+• The Cart tab (or /tw cart) shows the cart of this auction house: what you put in it on the website, and what you add here.
+• With the Tradewright desktop app, the website's cart arrives at each login. Without it, copy the cart on the website
+  (Copy for addon) and use Paste from website.
+• Lines are grouped by character: this character first, then your other characters, then any character.
+
+ADD, TICK OFF, REMOVE
+• Add: pick an item (type its name or ID, drop it on +, or Shift-click a link), say how many, for whom and an optional max price each.
+• Tick a line off when you are done with it. Remove and Clear done remove lines; the website removes them too at the next sync.
+• A group's budget (in gold) can be changed in its row. Press Enter to keep it.
+
+BUYING
+• At the auction house, the Cart in the side panel lists the open lines of this character and of any character.
+• It buys up to each line's max price, and stops buying a group's lines once its budget is spent.
+• Buy cheapest first asks the game for the price; the button then shows what you pay. Click it again (or press the buy key)
+  within a minute to buy, or press Escape to cancel. When the price went up since the search, the purchase is cancelled.
+• The buy key uses a line's max price too. What you buy counts on the line, and a line is done once all of it is bought.]=],
 	},
 	{
 		id = "destroying",

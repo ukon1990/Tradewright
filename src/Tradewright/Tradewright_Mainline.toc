@@ -6,7 +6,7 @@
 ## Version: 1.3.0
 ## IconTexture: Interface\AddOns\Tradewright\media\logo
 ## OptionalDeps: Blizzard_Professions, Tradewright_Data
-## SavedVariables: TradewrightDB, TradewrightLastExport, TradewrightSourcesDB
+## SavedVariables: TradewrightDB, TradewrightLastExport, TradewrightSourcesDB, TradewrightCartDB
 
 Bootstrap.lua
 src\core\Tradewright.lua
@@ -46,6 +46,8 @@ src\util\Tradewright_MapTileLogic.lua
 src\util\Tradewright_WeekdayPattern.lua
 src\util\Tradewright_TooltipLogic.lua
 src\util\Tradewright_SupplyListLogic.lua
+src\util\Tradewright_CartLogic.lua
+src\util\Tradewright_CartStringLogic.lua
 src\util\Tradewright_FilterLogic.lua
 src\util\Tradewright_ExpansionLogic.lua
 src\util\Tradewright_StartLogic.lua
@@ -84,4 +86,5 @@ src\modules\Tradewright_MobDensity.lua
 src\modules\Tradewright_SalvageSightings.lua
 src\modules\Tradewright_VersionNotice.lua
 src\modules\Tradewright_ServerData.lua
+src\modules\Tradewright_Cart.lua
 src\core\Tradewright_Events.lua

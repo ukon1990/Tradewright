@@ -139,8 +139,8 @@ function Tradewright:OnAuctionHouseClosed()
 	state.auctionRefreshPausedForBulk = false
 	state.auctionRefreshScanList = nil
 	state.auctionRefreshIndex = nil
-	state.auctionSearchContext = nil
-	state.auctionPendingBrowseSearch = nil
+	state.auctionSearchContext, state.auctionPendingBrowseSearch = nil, nil
+	self:CancelAuctionCartBuy()
 	state.auctionRoiQueue = {}
 	state.auctionRoiRunning = false
 	state.auctionLivePriceByItem = {}

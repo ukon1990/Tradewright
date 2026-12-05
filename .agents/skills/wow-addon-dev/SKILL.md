@@ -36,7 +36,7 @@ Keep Midnight-only hooks on `IS_RETAIL` (crafting orders UI/materials, concentra
 
 | Global | Addon |
 | --- | --- |
-| `TradewrightDB`, `TradewrightLastExport` | Core |
+| `TradewrightDB`, `TradewrightLastExport`, `TradewrightSourcesDB`, `TradewrightCartDB` | Core |
 | `TradewrightAuctionDB` | AuctionData |
 | `TradewrightProfessionsDB` | Professions |
 | `TradewrightInventoryDB` | Inventory |

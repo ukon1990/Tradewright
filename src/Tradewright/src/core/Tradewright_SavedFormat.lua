@@ -8,7 +8,7 @@ local SFL = Tradewright.SavedFormatLogic
 -- The saved globals each addon of the pack loads. TradewrightLastExport is the last export, not
 -- data; the bag module's old file is taken over by the inventory module and emptied, so it has none.
 local SAVED_FILES_BY_ADDON = {
-	Tradewright = { "TradewrightDB", "TradewrightSourcesDB" },
+	Tradewright = { "TradewrightDB", "TradewrightSourcesDB", "TradewrightCartDB" },
 	Tradewright_AuctionData = { "TradewrightAuctionDB" },
 	Tradewright_Professions = { "TradewrightProfessionsDB" },
 	Tradewright_Inventory = { "TradewrightInventoryDB" },

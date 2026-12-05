@@ -154,6 +154,9 @@ check("Commodity aggregate kind", commodity and commodity.kind == "commodity" an
 check("Commodity min and max unit", commodity.minUnitPrice == 80 and commodity.maxUnitPrice == 100)
 check("Commodity quantity sums listed rows", commodity.totalQuantity == 15, commodity.totalQuantity)
 check("Commodity listing count is the result count", commodity.listingCount == 4, commodity.listingCount)
+commodityResults = { { quantity = 5, unitPrice = 80, numOwnerItems = 5 }, { quantity = 10, unitPrice = 100, numOwnerItems = 4 } }
+local ownTiers = pe:GetLiveAuctionSearchAggregate(2589).tiers
+check("Commodity tiers leave out the player's own units", #ownTiers == 1 and ownTiers[1].unitPrice == 100 and ownTiers[1].quantity == 6)
 
 commodityResults = { { quantity = 0, unitPrice = 7 } }
 check("Commodity quantity is at least one", pe:GetLiveAuctionSearchAggregate(2589).totalQuantity == 1)
@@ -373,6 +376,14 @@ do
 	local cluster = { 900, 1, 1000, 10, 10000, 20 } -- 10 at 10s, then 20 at 1g, above one cheapest
 	check("Market price: a big cheap group is the market at a quarter", market(cluster, 0.25) == 1000)
 	check("Market price: at half, the cheap group is too small", market(cluster, 0.5) == 10000)
+end
+
+-- Cart quantities: the bags count toward reagents, not toward shopping cart lines.
+do
+	local covered, toBuy, cost = AL.CartQuantities(10, 4, 100)
+	check("Cart: buy what the bags lack", covered == 4 and toBuy == 6 and cost == 600)
+	covered, toBuy, cost = AL.CartQuantities(2, 4, 100, 5)
+	check("Cart: cart lines are bought on top of what is held", covered == 2 and toBuy == 5 and cost == 500)
 end
 
 if failed > 0 then

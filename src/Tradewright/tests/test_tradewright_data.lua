@@ -28,13 +28,13 @@ end
 -- Shipped data files are comments only and load without the app.
 do
 	local data = loadAddon()
-	for _, file in ipairs({ "Data_Market.lua", "Data_History.lua", "Data_Community.lua", "Data_Personal.lua" }) do
+	for _, file in ipairs({ "Data_Market.lua", "Data_History.lua", "Data_Community.lua", "Data_Personal.lua", "Data_Cart.lua" }) do
 		local chunk, err = loadfile(dataAddon .. file)
 		check("Stub loads: " .. file, chunk ~= nil and pcall(chunk), err)
 	end
 	check("Stubs: no data", data.IsAvailable() == false)
 	check("Stubs: every read is nil", data.GetMarket("3:1084", "2589") == nil and data.GetMarketUpdatedAt("3:1084") == nil
-		and data.GetCommunity("retail") == nil and data.GetPersonal("retail") == nil)
+		and data.GetCommunity("retail") == nil and data.GetPersonal("retail") == nil and data.GetCart("retail") == nil)
 end
 
 -- Market rows: prices in copper, the sale rate in thousandths, the sales a day in hundredths.
@@ -115,6 +115,22 @@ do
 	check("Personal: a newer restore comes back", select(2, data.GetPersonal("retail")) == 1700000900)
 	_G.TradewrightDataDB = "damaged"
 	check("Personal: damaged saved variables do not raise", pcall(data.GetPersonal, "retail"))
+end
+
+-- Carts per game version, read at every login.
+do
+	local data = loadAddon()
+	local carts = { carts = { { marketKey = "3:1084", lines = {} } } }
+	data.Load("cart", "retail", 1700000000, carts)
+	data.Load("cart", "forever", 1700000000, { lines = {} })
+	data.Load("cart", "classic", 1700000000, "nonsense")
+	local got, updatedAt = data.GetCart("retail")
+	check("Cart: the carts and when they were written", got == carts and updatedAt == 1700000000 and data.IsAvailable())
+	check("Cart: a payload without carts is ignored", data.GetCart("forever") == nil and data.GetCart("classic") == nil)
+	check("Cart: read again, not used up", data.GetCart("retail") == carts)
+	data.Alias("3:1305", "3:1084")
+	check("Cart: a realm's key resolves to its connected realm's", data.ResolveMarketKey("3:1305") == "3:1084"
+		and data.ResolveMarketKey("3:ah111") == "3:ah111")
 end
 
 -- A real-sized market file: three houses of 40,000 rows each, generated and loaded like the game does.

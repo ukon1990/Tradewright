@@ -140,10 +140,10 @@ function AuctionLogic.CartSourceText(sources)
 end
 
 --- What the character covers and what to buy: have (capped at need), toBuy, buyCost (nil when unpriced
---- or nothing to buy).
-function AuctionLogic.CartQuantities(quantityNeeded, quantityOnCharacter, unitPrice)
+--- or nothing to buy). `extraToBuy` (optional) is bought whatever the character holds (cart lines).
+function AuctionLogic.CartQuantities(quantityNeeded, quantityOnCharacter, unitPrice, extraToBuy)
 	quantityNeeded = tonumber(quantityNeeded) or 0
-	local toBuy = math.max(0, quantityNeeded - quantityOnCharacter)
+	local toBuy = math.max(0, quantityNeeded - quantityOnCharacter) + (tonumber(extraToBuy) or 0)
 	return math.min(quantityOnCharacter, quantityNeeded), toBuy, unitPrice and toBuy > 0 and unitPrice * toBuy or nil
 end
 
@@ -438,11 +438,11 @@ function AuctionLogic.TakeConfirmedBuyout(pending, itemName)
 	return nil
 end
 
--- A row the buy key may take: has a buyout, is the item being bought, is not the player's own and
--- costs at most `maxEach` per item (nil: no max).
-local function canBuyRow(row, maxEach)
+-- A row the buy key may take: has a buyout, is the item being bought, is not the player's own,
+-- costs at most `maxEach` per item (nil: no max) and `maxTotal` in all (nil: no limit).
+local function canBuyRow(row, maxEach, maxTotal)
 	local buyout = tonumber(row and row.buyout) or 0
-	if buyout <= 0 or row.own or row.otherItem then
+	if buyout <= 0 or row.own or row.otherItem or (maxTotal and buyout > maxTotal) then
 		return false
 	end
 	return maxEach == nil or buyout / math.max(1, tonumber(row.count) or 1) <= maxEach
@@ -451,15 +451,16 @@ end
 --- The row the buy key buys: `wantedIndex` (the row the player picked, clamped to the list) when it
 --- can be bought, else the nearest row that can (on a tie the one above, which is cheaper in a list
 --- sorted by price). Returns `index`, or `nil, "empty" | "over_max"`.
---- `rows`: `{ { buyout, count, own, otherItem } }` in list order; `maxEach`: copper per item or nil.
-function AuctionLogic.PickBuyoutRow(rows, wantedIndex, maxEach)
+--- `rows`: `{ { buyout, count, own, otherItem } }` in list order; `maxEach`: copper per item or nil;
+--- `maxTotal`: copper a whole auction may cost (a cart budget), or nil.
+function AuctionLogic.PickBuyoutRow(rows, wantedIndex, maxEach, maxTotal)
 	if #rows == 0 then
 		return nil, "empty"
 	end
 	local wanted = math.min(math.max(1, math.floor(tonumber(wantedIndex) or 1)), #rows)
 	for distance = 0, #rows do
 		for _, index in ipairs({ wanted - distance, wanted + distance }) do
-			if rows[index] and canBuyRow(rows[index], maxEach) then
+			if rows[index] and canBuyRow(rows[index], maxEach, maxTotal) then
 				return index
 			end
 		end

@@ -65,6 +65,7 @@ local function onPlayerLogin(self)
 	callOptional(self, "MoveForeverRealmPricesAtLogin")
 	-- Before the modules' own login handlers save this character's bags over a restored copy.
 	callOptional(self, "ApplyPersonalRestore")
+	callOptional(self, "MergeServerCart")
 	callOptional(self, "WarnStaleServerData")
 	if self.RecordWalletObservation then
 		C_Timer.After(0.5, function()
@@ -228,6 +229,8 @@ local EVENT_HANDLERS = {
 	ITEM_SEARCH_RESULTS_UPDATED = "OnItemSearchResultsUpdated",
 	REPLICATE_ITEM_LIST_UPDATE = "OnReplicateItemListUpdate",
 	AUCTION_ITEM_LIST_UPDATE = "OnAuctionItemListUpdate",
+	COMMODITY_PRICE_UPDATED = "OnCommodityPriceUpdated",
+	COMMODITY_PRICE_UNAVAILABLE = "OnCommodityPriceUnavailable",
 	COMMODITY_PURCHASE_SUCCEEDED = "OnCommodityPurchaseSucceeded",
 	COMMODITY_PURCHASE_FAILED = "OnCommodityPurchaseFailed",
 	COMMODITY_PURCHASED = "OnCommodityPurchased",

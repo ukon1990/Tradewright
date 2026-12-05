@@ -9,7 +9,8 @@ local _, Tradewright = ...
 -- Two lists can show the item: the modern buy page (AuctionHouseFrame.ItemBuyFrame, which Forever
 -- shows, read through C_AuctionHouse) and the classic auction list (GetAuctionItemInfo("list")).
 -- A key press is a hardware event, so the client takes the bid as it takes a click on Buyout; the
--- press skips the game's confirm step, the max price stands in for it. One press, one bid.
+-- press skips the game's confirm step, the max price stands in for it. One press, one bid. While a
+-- cart purchase waits for its confirm (Tradewright_AuctionBuy.lua), the press confirms that instead.
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 local AL = Tradewright.AuctionLogic
@@ -67,7 +68,10 @@ local function readBuyPage(page, itemKey)
 		rows = rows,
 		itemID = itemKey.itemID,
 		clickedIndex = clickedResultIndex(page, rows),
-		bid = function(_, row) C_AuctionHouse.PlaceBid(row.auctionID, row.buyout) end,
+		bid = function(_, row)
+			C_AuctionHouse.PlaceBid(row.auctionID, row.buyout)
+			Tradewright:GetState().auctionLastBid = { itemID = itemKey.itemID, buyout = row.buyout, count = row.count }
+		end,
 	}
 end
 
@@ -123,12 +127,26 @@ local function disenchantMaxEach(pe, itemID)
 	return worth and math.floor(worth.value * (1 - pe:GetSalvageBuyMargin())) or nil
 end
 
+-- What an open cart line of `itemID` lets the buy key pay per item: its max price, else what its
+-- group's budget has left; 0 once the budget is spent. nil when no line limits it.
+local function cartMaxEach(pe, itemID)
+	local limit = itemID and pe.GetCartBuyLimit and pe:GetCartBuyLimit(itemID)
+	if not limit then
+		return nil
+	end
+	return limit.spent and 0 or limit.maxEach or limit.room
+end
+
 --- The highest price per item the buy key pays for `itemID`, and where it comes from:
---- `copper, "typed" | "opportunity" | "disenchant"`, or nil when there is none.
+--- `copper, "typed" | "cart" | "opportunity" | "disenchant"`, or nil when there is none.
 function Tradewright:GetAuctionBuyMaxEach(itemID)
 	local typed = (self:GetState().auctionBuyMaxEach or {})[itemID]
 	if typed then
 		return typed, "typed"
+	end
+	local cart = cartMaxEach(self, itemID)
+	if cart then
+		return cart, "cart"
 	end
 	local opportunity = itemID and self.GetOpportunityBuyMaxEach and self:GetOpportunityBuyMaxEach(itemID)
 	if opportunity then
@@ -152,9 +170,16 @@ local function bidPending()
 	return wanted.bidAt ~= nil and GetTime() - wanted.bidAt < BID_SETTLE_SEC
 end
 
--- One chat line when nothing can be bought, naming the max when that is why.
-local function sayNothingToBuy(pe, reason, itemName, maxEach)
-	if reason == "over_max" and maxEach then
+local function shownItemName(pe, shown)
+	return shown and (shown.itemName or (pe.GetItemDisplayName and shown.itemID and pe:GetItemDisplayName(shown.itemID)))
+end
+
+-- One chat line when nothing can be bought from `shown`, naming the max when that is why.
+local function sayNothingToBuy(pe, reason, shown, maxEach)
+	local itemName = shownItemName(pe, shown)
+	if reason == "over_max" and maxEach == 0 then
+		pe:PrintMessage(string.format(L["The cart's budget for %s is spent."], itemName or "?"))
+	elseif reason == "over_max" and maxEach then
 		pe:PrintMessage(string.format(L["No %s left at or under %s each."], itemName or "?", AL.MoneyText(maxEach)))
 	else
 		pe:PrintMessage(L["Open an item's auctions to use the buy key."])
@@ -174,16 +199,19 @@ end
 function Tradewright:PressAuctionBuyKey()
 	if not self:IsAuctionHouseFrameOpen() or bidPending() then
 		return
+	elseif self:GetState().auctionCartConfirm then
+		return self:ConfirmAuctionCartBuy()
 	end
 	local shown = readShownAuctions()
 	if not shown then
 		return sayNothingToBuy(self)
 	end
-	local maxEach = shown.itemID and self:GetAuctionBuyMaxEach(shown.itemID)
-	local index, reason = AL.PickBuyoutRow(shown.rows, startIndex(shown), maxEach)
+	local maxEach, source = self:GetAuctionBuyMaxEach(shown.itemID)
+	-- A cart line's group budget also caps what one auction may cost in all.
+	local cartLimit = source == "cart" and self:GetCartBuyLimit(shown.itemID)
+	local index, reason = AL.PickBuyoutRow(shown.rows, startIndex(shown), maxEach, cartLimit and cartLimit.room)
 	if not index then
-		local itemName = shown.itemName or (self.GetItemDisplayName and shown.itemID and self:GetItemDisplayName(shown.itemID))
-		return sayNothingToBuy(self, reason, itemName, maxEach)
+		return sayNothingToBuy(self, reason, shown, maxEach)
 	end
 	wanted.index, wanted.bidAt = index, GetTime()
 	shown.bid(index, shown.rows[index])
@@ -287,6 +315,7 @@ end
 
 local SOURCE_LABELS = {
 	typed = L["Buy key max each (yours, empty for the default):"],
+	cart = L["Buy key max each (from your cart):"],
 	opportunity = L["Buy key max each (from the Opportunities list):"],
 	disenchant = L["Buy key max each (disenchant value less your margin):"],
 }

@@ -42,6 +42,7 @@ Tradewright.DASHBOARD_TABS = {
 	{ id = "market", label = L["Market"], module = function() return Tradewright:MakePanelTab("market") end },
 	{ id = "crafts", label = L["Crafts"], module = function() return Tradewright:MakePanelTab("crafts") end },
 	{ id = "supplies", label = L["Supplies"], module = function() return Tradewright:MakePanelTab("supplies") end },
+	{ id = "cart", label = L["Cart"], module = function() return Tradewright:MakePanelTab("cart") end },
 	{ id = "salvage", label = L["Destroying"], module = function() return Tradewright.SalvageTab end },
 	{ id = "farming", label = L["Farming"], module = function() return Tradewright.FarmingTab end },
 	{ id = "export", label = L["Export"], module = function() return Tradewright.ExportTab end,

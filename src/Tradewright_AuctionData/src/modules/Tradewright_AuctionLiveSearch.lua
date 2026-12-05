@@ -6,19 +6,28 @@ local AL = Tradewright.AuctionLogic
 local shared = Tradewright.AuctionShared
 local normalizeItemID = shared.normalizeItemID
 
+-- A commodity result row as a price tier of the units the player can buy (their own listed units
+-- cannot be), or nil when none.
+local function buyableTier(row)
+	local buyable = row and (tonumber(row.quantity) or 0) - (tonumber(row.numOwnerItems) or 0) or 0
+	return buyable > 0 and { unitPrice = row.unitPrice, quantity = buyable } or nil
+end
+
 function Tradewright:GetLiveCommoditySearchAggregate(itemID)
 	if not C_AuctionHouse.GetNumCommoditySearchResults or not C_AuctionHouse.GetCommoditySearchResultInfo then
 		return nil
 	end
 	local commodityResultCount = tonumber(C_AuctionHouse.GetNumCommoditySearchResults(itemID)) or 0
 	local searchAggregate = { kind = "commodity", itemID = itemID, totalQuantity = 0, listingCount = commodityResultCount }
-	local rows = {}
+	local rows, tiers = {}, {}
 	for index = 1, commodityResultCount do
 		local row = C_AuctionHouse.GetCommoditySearchResultInfo(itemID, index)
 		rows[#rows + 1] = row
 		AL.AddCommodityResult(searchAggregate, row)
+		tiers[#tiers + 1] = buyableTier(row)
 	end
 	searchAggregate.levels = self.PriceLevelsFromSearchRows and self:PriceLevelsFromSearchRows(rows) or nil
+	searchAggregate.tiers = tiers -- { unitPrice, quantity } the player can buy per price, cheapest first
 	if not searchAggregate.minUnitPrice then
 		return nil
 	end

@@ -168,11 +168,16 @@ local function buildViewButtons(pe, panel)
 	end
 end
 
--- The spending limit in whole gold; empty or 0 means all the gold the character has.
+-- The spending limit in whole gold; empty or 0 means all the gold the character has. When it was
+-- set (epoch seconds) is saved beside it, for the website to show.
 local function createLimitBox(pe, parent)
 	local box = pe:CreateSearchBox(parent, L["All my gold"], function(text)
 		local limitGold = tonumber(text)
-		pe:SetSetting("opportunities.budgetGold", limitGold and limitGold > 0 and limitGold or nil)
+		limitGold = limitGold and limitGold > 0 and limitGold or nil
+		if limitGold ~= tonumber(pe:GetSetting("opportunities.budgetGold", nil)) then
+			pe:SetSetting("opportunities.budgetGold", limitGold)
+			pe:SetSetting("opportunities.budgetUpdatedAt", time())
+		end
 		OpportunitiesTab:Refresh()
 	end, 0.4)
 	box:SetNumeric(true)

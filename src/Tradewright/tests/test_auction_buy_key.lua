@@ -172,6 +172,23 @@ results = { result(201, 9000) }
 pe:PressAuctionBuyKey()
 check("Buy page: nothing under the max buys nothing", #placed == placedBefore)
 
+-- A cart line of the item: its max price, and its group's budget for a whole auction.
+pe:SetAuctionBuyMaxEach(11, nil)
+local cartLimit = { maxEach = 3000, room = 4000 }
+pe.GetCartBuyLimit = function() return cartLimit end
+local cartMax, cartSource = pe:GetAuctionBuyMaxEach(11)
+check("Max price: a cart line's max comes after a typed one", cartMax == 3000 and cartSource == "cart")
+results = { { auctionID = 301, buyoutAmount = 5000, quantity = 2 }, result(302, 2500), result(303, 3500) }
+searchUpdated()
+pe:PressAuctionBuyKey()
+check("Cart: a stack over the group's budget is passed over", lastPlaced().auctionID == 302)
+searchUpdated()
+cartLimit = { spent = true }
+placedBefore = #placed
+pe:PressAuctionBuyKey()
+check("Cart: a spent budget buys nothing and says so", #placed == placedBefore and messages[#messages]:find("budget") ~= nil)
+pe.GetCartBuyLimit = nil
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

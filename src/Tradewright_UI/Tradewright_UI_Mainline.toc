@@ -50,6 +50,9 @@ src\ui\Tradewright_ProtectedItemsView.lua
 src\ui\Tradewright_SupplyWindow.lua
 src\ui\Tradewright_SupplyDetailPane.lua
 src\ui\Tradewright_SuppliesTab.lua
+src\ui\Tradewright_CartPasteWindow.lua
+src\ui\Tradewright_CartRows.lua
+src\ui\Tradewright_CartTab.lua
 src\ui\Tradewright_GoldDashboard.lua
 src\ui\Tradewright_SalesDashboard.lua
 src\ui\Tradewright_IncomeDashboard.lua

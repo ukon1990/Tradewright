@@ -6,6 +6,7 @@
 --   Data_History.lua    Load("history", marketKey, updatedAt, rows)       daily prices, one or more calls per house
 --   Data_Community.lua  Load("community", gameVersion, updatedAt, store)  sightings of all players
 --   Data_Personal.lua   Load("personal", gameVersion, exportedAt, data)   a restore of the player's own data
+--   Data_Cart.lua       Load("cart", gameVersion, updatedAt, { carts = { … } })  the player's carts on the website
 -- The files are written by the app, so anything in them may be missing or malformed: a call this file
 -- cannot use is ignored, and nothing here raises an error.
 --
@@ -27,6 +28,7 @@ local aliases = {} -- [marketKey] = the market key it reads
 local histories = {} -- [marketKey] = { packed = { rows texts } } until unpacked, then { rows = { [itemKey] = days text or days } }
 local communities = {} -- [gameVersion] = store
 local personals = {} -- [gameVersion] = { data, exportedAt }
+local carts = {} -- [gameVersion] = { data, updatedAt }
 local anyLoaded = false
 
 local function numberOrNil(text)
@@ -147,6 +149,14 @@ function loaders.personal(key, exportedAt, payload)
 	return true
 end
 
+function loaders.cart(key, updatedAt, payload)
+	if type(payload) ~= "table" or type(payload.carts) ~= "table" then
+		return false
+	end
+	carts[key] = { data = payload, updatedAt = tonumber(updatedAt) }
+	return true
+end
+
 local function savedApplied()
 	if type(TradewrightDataDB) ~= "table" then
 		TradewrightDataDB = {}
@@ -176,6 +186,12 @@ function TradewrightData.Alias(fromKey, toKey)
 	if type(fromKey) == "string" and type(toKey) == "string" then
 		aliases[fromKey] = toKey
 	end
+end
+
+--- The market key `marketKey` reads through its alias: a retail realm's key gives its connected
+--- realm's, which the website files carts under. Any other key comes back as it is.
+function TradewrightData.ResolveMarketKey(marketKey)
+	return aliases[marketKey] or marketKey
 end
 
 --- True when any data file brought data.
@@ -251,4 +267,15 @@ function TradewrightData.MarkPersonalApplied(gameVersion, exportedAt)
 	if type(gameVersion) == "string" and tonumber(exportedAt) then
 		savedApplied()[gameVersion] = tonumber(exportedAt)
 	end
+end
+
+--- The player's carts on the website for a game version (`{ carts = { { marketKey, realmName,
+--- updatedAt, groups, lines, removed } } }`, see the cart contract in the website's docs) and when the
+--- app wrote them; nil when there are none. Read again at every login: the addon merges it by uid.
+function TradewrightData.GetCart(gameVersion)
+	local cart = carts[gameVersion]
+	if not cart then
+		return nil
+	end
+	return cart.data, cart.updatedAt
 end

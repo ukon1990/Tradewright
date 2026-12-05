@@ -478,6 +478,11 @@ do
 	check("Freshness: fresh", SDL.Freshness(now - DAY, now) == nil)
 	local state, days = SDL.Freshness(now - 5 * DAY - 10, now)
 	check("Freshness: stale in whole days", state == "stale" and days == 5, days)
+	check("Newer than scan: app prices newer", SDL.NewerThanScan({ marketAt = now - 600 }, now - DAY) == now - 600)
+	check("Newer than scan: no scan yet", SDL.NewerThanScan({ marketAt = now - 600 }, nil) == now - 600)
+	check("Newer than scan: own scan newer", SDL.NewerThanScan({ marketAt = now - DAY }, now - 600) == nil)
+	check("Newer than scan: stale app prices", SDL.NewerThanScan({ marketAt = now - 600, state = "stale" }, nil) == nil)
+	check("Newer than scan: no data addon", SDL.NewerThanScan(nil, nil) == nil)
 
 	_G.time = function() return now end
 	_G.TradewrightData = nil
