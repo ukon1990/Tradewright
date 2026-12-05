@@ -109,7 +109,8 @@ local function usualColumns(pe)
 		local usual = usualOf(row)
 		return usual and row.price and (row.price - usual) / usual
 	end
-	local usual = pe:MoneyColumn({ id = "usual", label = L["Usual"], width = 86, value = usualOf })
+	-- As wide as Lowest, whose prices it shares: measuring it would work out every row's usual price.
+	local usual = pe:MoneyColumn({ id = "usual", label = L["Usual"], width = 86, value = usualOf, fitWidthOf = "price" })
 	usual.tooltipTitle = L["Usual price"]
 	usual.getTooltipLines = function() return usualHelpLines(pe) end
 	return usual, {

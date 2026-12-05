@@ -55,9 +55,14 @@ for index = 1, #DIGITS do
 	DIGIT_VALUES[DIGITS:byte(index)] = index - 1
 end
 
--- Not tonumber(text, 36): that goes through C's strtoul, which is 32 bits on the Windows client
--- and reads every number past 4 294 967 295 as that number, such as a price at the gold cap.
+-- Six base-36 digits stay below 2^31, so tonumber(text, 36) reads them right and fast. Longer
+-- numbers are read digit by digit: tonumber goes through C's strtoul, which is 32 bits on the
+-- Windows client and reads every number past 4 294 967 295 as that number, such as a price at
+-- the gold cap.
 local function fromBase36(text)
+	if #text <= 6 then
+		return tonumber(text, 36)
+	end
 	local n = 0
 	for index = 1, #text do
 		n = n * 36 + DIGIT_VALUES[text:byte(index)]
@@ -65,29 +70,29 @@ local function fromBase36(text)
 	return n
 end
 
+local TILDE, MINUS = ("~"):byte(), ("-"):byte()
+
 local function decodeNumber(text)
 	if text == nil or text == "" then
 		return nil
 	end
-	if text:sub(1, 1) == "~" then
+	local first = text:byte(1)
+	if first == TILDE then
 		return tonumber(text:sub(2))
 	end
-	if text:sub(1, 1) == "-" then
+	if first == MINUS then
 		return -fromBase36(text:sub(2))
 	end
 	return fromBase36(text)
 end
 
 local function splitFields(text)
-	local fields, start = {}, 1
-	while true do
-		local comma = text:find(",", start, true)
-		fields[#fields + 1] = text:sub(start, (comma or 0) - 1)
-		if not comma then
-			return fields
-		end
-		start = comma + 1
+	local fields, count = {}, 0
+	for field in (text .. ","):gmatch("([^,]*),") do
+		count = count + 1
+		fields[count] = field
 	end
+	return fields
 end
 
 -- lo and hi are kept as their distance from p, which is short; without p, as they are.
@@ -120,14 +125,19 @@ local function encodeEntry(dayTs, entry)
 	return table.concat(fields, ",", 1, last)
 end
 
+-- All fields of an entry in one match, which is much faster than splitting it; missing fields at
+-- the end come back empty.
+local ENTRY_PATTERN = "^" .. string.rep("([^,]*),?", WEEK_DAYS_FIELD - 1) .. "([^,]*)$"
+
+-- One table constructor with every field: filling an entry field by field makes Lua grow it
+-- several times, which costs more than the decoding.
 local function decodeEntry(text)
-	local fields = splitFields(text)
-	local price = decodeNumber(fields[2])
-	local entry = { p = price, lo = decodeNear(price, fields[3], -1), hi = decodeNear(price, fields[4], 1) }
-	for index, name in ipairs(COUNT_FIELDS) do
-		entry[name] = decodeNumber(fields[FIRST_COUNT_FIELD - 1 + index])
-	end
-	return decodeNumber(fields[1]) * DAY, entry
+	local day, p, lo, hi, q, n, s, g, c, d = text:match(ENTRY_PATTERN)
+	local price = decodeNumber(p)
+	return decodeNumber(day) * DAY, {
+		p = price, lo = decodeNear(price, lo, -1), hi = decodeNear(price, hi, 1),
+		q = decodeNumber(q), n = decodeNumber(n), s = decodeNumber(s), g = decodeNumber(g), c = decodeNumber(c), d = decodeNumber(d),
+	}
 end
 
 -- The day of the entry that starts at byte `start`, read without decoding the rest of it.
@@ -195,27 +205,18 @@ function DailyPackLogic.Pack(byDay)
 	return #entries > 0 and table.concat(entries, ";") or nil
 end
 
-local function decodeEntries(body, byDay)
-	local start = 1
-	while start <= #body do
-		local separator = body:find(";", start, true)
-		local dayTs, entry = decodeEntry(body:sub(start, (separator or 0) - 1))
+--- The days of a packed string as `{ [dayTs] = entry }`; with `fromTs`, only those from then on.
+--- Entries are newest first, so decoding stops at the first one older than `fromTs`.
+function DailyPackLogic.Unpack(text, fromTs)
+	local byDay = {}
+	for entryText in ((text or "") .. ";"):gmatch("([^;]+);") do
+		local dayTs, entry = decodeEntry(entryText)
+		if fromTs and dayTs < fromTs then
+			break
+		end
 		byDay[dayTs] = entry
-		start = separator and separator + 1 or #body + 1
 	end
 	return byDay
-end
-
---- The days of a packed string as `{ [dayTs] = entry }`; with `fromTs`, only those from then on.
-function DailyPackLogic.Unpack(text, fromTs)
-	if not text or text == "" then
-		return {}
-	end
-	local stop = fromTs and firstOlderEntry(text, fromTs)
-	if stop == 1 then
-		return {}
-	end
-	return decodeEntries(stop and text:sub(1, stop - 2) or text, {})
 end
 
 --- The day of the newest entry, or nil.
