@@ -429,6 +429,15 @@ do
 	check("History: days by day start, through alias and item id", days and days[20762 * DAY] == 700 and days[20763 * DAY] == 800)
 	check("History: later call of the same house", (TradewrightData.GetHistory("3:1403", 2770) or {})[20760 * DAY] == 9)
 	check("History: other house is nil", TradewrightData.GetHistory("9:9", 25) == nil)
+
+	-- The app writes a house's recent days first, then its rollup days: they add up per item and day,
+	-- the later call's price of a day winning.
+	loadDataAddon({ { "history", "3:1403", 2, "25,20763:850|20764:900" }, { "history", "3:1403", 1, "25,20762:700|20763:800" } })
+	local split = TradewrightData.GetHistory("3:1403", 25) or {}
+	check("History: recent and rollup calls add up per day, the later wins",
+		split[20762 * DAY] == 700 and split[20763 * DAY] == 800 and split[20764 * DAY] == 900)
+	loadDataAddon({ { "history", "3:1403", 1, "25,20762:700|20763:800;2589,20763:50" }, { "history", "3:1403", 1, "2770,20760:9" } })
+	TradewrightData.Alias(REALM, "3:1403")
 	local pe = newPe(false)
 	check("History: by listing key", (pe:GetServerPriceDays(REALM .. ":2589") or {})[20763 * DAY] == 50)
 

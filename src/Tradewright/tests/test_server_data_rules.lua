@@ -195,7 +195,8 @@ do
 	end
 	check("History: the item's price series shows the filled day", #series == 3 and filledPoint and filledPoint.at == (today - 2) * DAY
 		and filledPoint.last == 60)
-	check("Usual price: rests on own days only", pe:GetEarlyUsualPrice(LISTING).days == 2)
+	-- GetDailyPriceHistory fills days without a scan from the server, so the usual price counts them too.
+	check("Usual price: the server's day fills in", pe:GetEarlyUsualPrice(LISTING).days == 3)
 end
 
 -- Sightings: the record gates compare with the player's own data, so it keeps growing.

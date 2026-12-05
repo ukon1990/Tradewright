@@ -13,7 +13,6 @@ Tradewright.ServerDataLogic = ServerDataLogic
 -- Days a usual price must rest on before the player's own beats the server's: the server's usual
 -- price is the median of seven days.
 ServerDataLogic.OWN_USUAL_PRICE_DAYS = 7
-local DAY = 24 * 3600
 
 --- The fresher of two observations of one item on one market, used whole so a price and a quantity
 --- never come from different sides: `own = { price, quantity, seenAt }` from the player's scans,

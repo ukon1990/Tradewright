@@ -19,7 +19,8 @@
 -- names every realm of the house with TradewrightData.Alias("<region>:<realmID>", "<region>:<connectedRealmID>").
 
 -- A house's daily prices arrive the same way, rows "<itemKey>,<day>:<price>|<day>:<price>|…" where
--- day counts days since 1970-01-01 UTC; a big house comes in several calls whose items do not repeat.
+-- day counts days since 1970-01-01 UTC; a house comes in several calls (its recent days, then the
+-- days of the server's nightly rollup; a big house's split further), which add up per item and day.
 
 local markets = {} -- [marketKey] = { updatedAt, packed = rows text } until unpacked, then { updatedAt, rows }
 local aliases = {} -- [marketKey] = the market key it reads
@@ -97,7 +98,9 @@ local function unpackHistory(history)
 	local rows = {}
 	for _, packed in ipairs(history.packed) do
 		for itemKey, daysText in packed:gmatch("(%d[%d:]*),([^;]*)") do
-			rows[itemKey] = daysText
+			-- An item in several loads (the app writes a house's recent days, then its rollup days):
+			-- its days add up, a later load's price of a day winning when they are unpacked.
+			rows[itemKey] = rows[itemKey] and (rows[itemKey] .. "|" .. daysText) or daysText
 		end
 	end
 	history.rows, history.packed = rows, nil
