@@ -24,8 +24,12 @@ local _, Tradewright = ...
 --- A `sourceKey` says what was looted: "n<npcID>" a kill, "g<npcID>" gathering from a corpse
 --- (skinning), "p<npcID>" picking its pocket, "o<objectID>" a node or chest, "f<mapID>" fishing.
 ---
---- Readers take `stores`, a list read in order: the data shipped with the addon first, the player's
---- own sightings last, so an own sighting wins. Shipping and pruning are in Tradewright_SourceShipping.lua.
+--- Readers take `stores`, a list in order: the data shipped with the addon, the community's (when the
+--- desktop app brought it) and the player's own sightings last. Datasets are never added together or
+--- mixed: for each NPC, object, loot source, vendor entry or trainer, a reader picks the one store
+--- that knows it best (Strongest) and uses that store's data whole. The community holds the player's
+--- own uploads too, so adding it to the own data would count them twice. Shipping and pruning are in
+--- Tradewright_SourceShipping.lua.
 local SourceLogic = {}
 Tradewright.SourceLogic = SourceLogic
 
@@ -45,6 +49,36 @@ local PREFIX_BY_SOURCE_KIND = { kill = "n", gather = "g", pickpocket = "p", obje
 local TALLIED_CLASS = { [3] = true, [5] = true, [7] = true, [9] = true }
 local RECIPE_CLASS = 9
 local QUEST_CLASS = 12
+
+-- Which dataset each store is ("shipped", "community" or "own"), kept beside the store so that no
+-- saved table carries the label. Weak keys: a store that is dropped takes its label with it.
+local datasetOfStore = setmetatable({}, { __mode = "k" })
+
+--- Labels `store` as a dataset: "shipped", "community" or "own". Returns the store.
+function SourceLogic.SetDataset(store, dataset)
+	datasetOfStore[store] = dataset
+	return store
+end
+
+--- The dataset `store` was labelled with (SetDataset), or nil.
+function SourceLogic.DatasetOf(store)
+	return datasetOfStore[store]
+end
+
+--- The one store of `stores` that knows an entity best: `strength(store, index)` is a number, or nil
+--- when that store does not know the entity. A tie goes to the later store, so with stores in the
+--- order shipped, community, own the player's own data wins a tie. Returns `store, strength, index`,
+--- or nil when no store knows it.
+function SourceLogic.Strongest(stores, strength)
+	local best, bestStrength, bestIndex
+	for index, store in ipairs(stores) do
+		local value = strength(store, index)
+		if value and (not bestStrength or value >= bestStrength) then
+			best, bestStrength, bestIndex = store, value, index
+		end
+	end
+	return best, bestStrength, bestIndex
+end
 
 --- Fills in whatever a store lacks, so readers and writers need no nil checks. Returns the store.
 function SourceLogic.EnsureStore(store, collectorID)
@@ -339,18 +373,30 @@ function SourceLogic.HoldsAnything(loot)
 	return (loot.coin or 0) > 0 or next(loot.items or {}) ~= nil
 end
 
---- The NPC behind `npcKey` across `stores`: `{ name, faction, places }`, or nil.
+-- How much a store knows of an NPC: 1 for knowing it, plus each place it was looted or seen at.
+local function npcStrength(store, npcKey)
+	local npc = store.npcs[npcKey]
+	return npc and 1 + #(npc.places or {}) + #(npc.seenPlaces or {}) or nil
+end
+
+--- The NPC behind `npcKey` as the store that knows it best has it (Strongest by NpcStrength), and
+--- that store; nil when no store knows it. The table is the store's own: read it, never change it.
+function SourceLogic.StrongestNpc(stores, npcKey)
+	local store = SourceLogic.Strongest(stores, function(candidate) return npcStrength(candidate, npcKey) end)
+	return store and store.npcs[npcKey], store
+end
+
+--- The NPC behind `npcKey`, from the store that knows it best: `{ name, faction, places }`, or nil.
 function SourceLogic.Npc(stores, npcKey)
-	local merged
-	for _, store in ipairs(stores) do
-		local npc = store.npcs[npcKey]
-		if npc then
-			merged = merged or { places = {} }
-			merged.name, merged.faction = npc.name or merged.name, mergeFaction(merged.faction, npc.faction)
-			addPlaces(merged.places, npc.places)
-		end
+	local npc = SourceLogic.StrongestNpc(stores, npcKey)
+	if not npc then
+		return nil
 	end
-	return merged
+	local places = {}
+	for index, place in ipairs(npc.places or {}) do
+		places[index] = place
+	end
+	return { name = npc.name, faction = npc.faction, places = places }
 end
 
 -- Whether an NPC deals with a player of `faction`. An NPC only ever met by the other faction does not.
@@ -364,44 +410,93 @@ local function firstPlace(npc)
 	return place and { mapID = place[1], x = place[2], y = place[3] } or {}
 end
 
+-- What each vendor asks for `itemID`, one entry per NPC: the most recent sighting of the stores
+-- (stores keep no count of how often a vendor was seen), a tie going to the later store.
+local function newestSoldEntries(stores, itemID)
+	local newest = {}
+	for _, store in ipairs(stores) do
+		for npcKey in pairs(store.sold[itemID] or {}) do
+			if not newest[npcKey] then
+				local chosen = SourceLogic.Strongest(stores, function(candidate)
+					local entry = candidate.sold[itemID] and candidate.sold[itemID][npcKey]
+					return entry and (entry.seenAt or 0)
+				end)
+				newest[npcKey] = chosen.sold[itemID][npcKey]
+			end
+		end
+	end
+	return newest
+end
+
 --- Vendors selling `itemID` to a player of `faction`:
 --- `{ [npcName] = { price, limited, mapID, x, y, seenAt } }`, the shape VendorLogic.Lookup reads.
 function SourceLogic.SellersOf(stores, itemID, faction)
 	local sellers = {}
-	for _, store in ipairs(stores) do
-		for npcKey, entry in pairs(store.sold[itemID] or {}) do
-			local npc = SourceLogic.Npc(stores, npcKey)
-			if npc and npc.name and dealsWith(npc, faction) then
-				local seller = firstPlace(npc)
-				seller.price, seller.limited, seller.seenAt = entry.price, entry.limited, entry.seenAt
-				sellers[npc.name] = seller
-			end
+	for npcKey, entry in pairs(newestSoldEntries(stores, itemID)) do
+		local npc = SourceLogic.Npc(stores, npcKey)
+		if npc and npc.name and dealsWith(npc, faction) then
+			local seller = firstPlace(npc)
+			seller.price, seller.limited, seller.seenAt = entry.price, entry.limited, entry.seenAt
+			sellers[npc.name] = seller
 		end
 	end
 	return sellers
 end
 
--- Adds the trainers of one stored service that deal with `faction`, by name with their place.
-local function addTrainers(trainers, stores, service, faction)
-	for npcKey in pairs(service.npcs) do
-		local npc = SourceLogic.Npc(stores, npcKey)
-		if npc and npc.name and dealsWith(npc, faction) then
-			trainers[npc.name] = firstPlace(npc)
+-- When `store` last saw each trainer of a skill line: `{ [npcKey] = seenAt }`.
+local function trainersSeenAt(store, kind, skillLineKey)
+	local seenAt = {}
+	for _, service in pairs(store[kind][skillLineKey] or {}) do
+		for npcKey in pairs(service.npcs) do
+			seenAt[npcKey] = math.max(seenAt[npcKey] or 0, service.seenAt or 0)
 		end
+	end
+	return seenAt
+end
+
+-- The store each trainer of a skill line is read from: the one that saw it last (a tie goes to the
+-- later store). `{ [npcKey] = store }`.
+local function trainerStores(stores, kind, skillLineKey)
+	local seenAtByStore, chosen = {}, {}
+	for index, store in ipairs(stores) do
+		seenAtByStore[index] = trainersSeenAt(store, kind, skillLineKey)
+	end
+	for _, seenAt in ipairs(seenAtByStore) do
+		for npcKey in pairs(seenAt) do
+			chosen[npcKey] = chosen[npcKey] or SourceLogic.Strongest(stores, function(_, index) return seenAtByStore[index][npcKey] end)
+		end
+	end
+	return chosen
+end
+
+-- Adds one trainer's sighting of a service: the terms of the newest sighting, the trainer when it
+-- deals with `faction`.
+local function addOffer(offered, serviceName, service, npc, faction)
+	local merged = offered[serviceName]
+	if not merged or (service.seenAt or 0) >= (merged.seenAt or 0) then
+		merged = merged or { trainers = {} }
+		offered[serviceName] = merged
+		merged.skillRequired, merged.cost, merged.seenAt = service.skillRequired, service.cost, service.seenAt
+	end
+	if npc and npc.name and dealsWith(npc, faction) then
+		merged.trainers[npc.name] = firstPlace(npc)
 	end
 end
 
 --- What trainers offer for one profession, to a player of `faction`:
 --- `{ [serviceName] = { skillRequired, cost, seenAt, trainers = { [npcName] = { mapID, x, y } } } }`.
---- `kind` is "taught" or "ranks". The terms come from the last store that has the service.
+--- `kind` is "taught" or "ranks". Each trainer's offers come from the one store that saw it last;
+--- a service several trainers teach takes the terms of the newest sighting.
 function SourceLogic.TaughtOf(stores, kind, skillLineKey, faction)
+	local storeOfTrainer = trainerStores(stores, kind, skillLineKey)
 	local offered = {}
 	for _, store in ipairs(stores) do
 		for serviceName, service in pairs(store[kind][skillLineKey] or {}) do
-			local merged = offered[serviceName] or { trainers = {} }
-			offered[serviceName] = merged
-			merged.skillRequired, merged.cost, merged.seenAt = service.skillRequired, service.cost, service.seenAt
-			addTrainers(merged.trainers, stores, service, faction)
+			for npcKey in pairs(service.npcs) do
+				if storeOfTrainer[npcKey] == store then
+					addOffer(offered, serviceName, service, SourceLogic.Npc(stores, npcKey), faction)
+				end
+			end
 		end
 	end
 	return offered
@@ -419,38 +514,30 @@ local function addTally(total, tally)
 	end
 end
 
--- Loots of a source the player's own data needs before the community's tallies of it are left out.
-SourceLogic.OWN_TALLY_ENOUGH = 20
-
-local function addStoreTallies(bySource, store, counts)
+-- One store's loot of every source, its epochs added up: `{ [sourceKey] = { opened, coin, items } }`.
+local function storeTallies(store)
+	local bySource = {}
 	for _, bucket in pairs(store.tallies) do
 		for sourceKey, tally in pairs(bucket) do
-			if counts(sourceKey) then
-				bySource[sourceKey] = bySource[sourceKey] or { opened = 0, coin = 0, items = {} }
-				addTally(bySource[sourceKey], tally)
-			end
+			bySource[sourceKey] = bySource[sourceKey] or { opened = 0, coin = 0, items = {} }
+			addTally(bySource[sourceKey], tally)
 		end
 	end
+	return bySource
 end
 
---- Every source's loot, added up over all `stores` and epochs:
---- `{ [sourceKey] = { opened, coin, items = { [itemID] = { held, amount } } } }`.
---- `community` (optional) is the community store: it holds the player's own uploaded loot too, so
---- its tallies of a source count only where `stores` have fewer than OWN_TALLY_ENOUGH loots of it.
-function SourceLogic.Tallies(stores, community)
+--- Every source's loot: `{ [sourceKey] = { opened, coin, items = { [itemID] = { held, amount } },
+--- dataset } }`. Per source, the one store that opened it most (a tie goes to the later store, as
+--- Strongest), its epochs added up; `dataset` names that store (SetDataset).
+function SourceLogic.Tallies(stores)
 	local bySource = {}
-	local function always() return true end
 	for _, store in ipairs(stores) do
-		addStoreTallies(bySource, store, always)
-	end
-	if community then
-		local ownOpened = {}
-		for sourceKey, tally in pairs(bySource) do
-			ownOpened[sourceKey] = tally.opened
+		for sourceKey, tally in pairs(storeTallies(store)) do
+			if not bySource[sourceKey] or tally.opened >= bySource[sourceKey].opened then
+				tally.dataset = SourceLogic.DatasetOf(store)
+				bySource[sourceKey] = tally
+			end
 		end
-		addStoreTallies(bySource, community, function(sourceKey)
-			return (ownOpened[sourceKey] or 0) < SourceLogic.OWN_TALLY_ENOUGH
-		end)
 	end
 	return bySource
 end
@@ -476,19 +563,21 @@ function SourceLogic.DescribeSource(stores, sourceKey)
 		local npc = SourceLogic.Npc(stores, id) or {}
 		source.name, source.places = npc.name, npc.places or {}
 	elseif kind == "object" then
-		for _, store in ipairs(stores) do
-			local object = store.objects[id]
-			if object then
-				source.name = object.name or source.name
-				addPlaces(source.places, object.places)
-			end
+		local store = SourceLogic.Strongest(stores, function(candidate)
+			local object = candidate.objects[id]
+			return object and 1 + #(object.places or {})
+		end)
+		local object = store and store.objects[id]
+		if object then
+			source.name = object.name
+			addPlaces(source.places, object.places)
 		end
 	end
 	return source
 end
 
 --- Where `itemID` has been looted, the likeliest source first: DescribeSource's fields plus
---- `opened, held, amount, share`. `share` is the part of the loots opened that held the item, over
+--- `opened, held, amount, share, dataset`. `share` is the part of the loots opened that held the item, over
 --- every loot of that source. Only loots the player opened count: a kill that left an empty corpse,
 --- or was looted by someone else, is not known. `tallies` is Tallies(stores) when the caller has it.
 function SourceLogic.DropSources(stores, itemID, tallies)
@@ -497,7 +586,7 @@ function SourceLogic.DropSources(stores, itemID, tallies)
 		local item = tally.items[itemID]
 		if item and tally.opened > 0 then
 			local source = SourceLogic.DescribeSource(stores, sourceKey)
-			source.opened, source.held, source.amount = tally.opened, item.held, item.amount
+			source.opened, source.held, source.amount, source.dataset = tally.opened, item.held, item.amount, tally.dataset
 			source.share = item.held / tally.opened
 			sources[#sources + 1] = source
 		end

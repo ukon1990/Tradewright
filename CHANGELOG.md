@@ -5,7 +5,9 @@
 - Desktop app: A new Tradewright Data addon brings in prices, sightings of all players and a restore of your saved data from the Tradewright desktop app.
 - Market: With the desktop app, items show the server's daily prices, usual price and sales a day until your own scans have them.
 - Desktop app: At login you are told when its prices for your auction house are missing or a few days old.
-- Prices: With the desktop app, deals compare with the server's usual price until you have one of your own, and items you have not scanned show the server's price.
+- Prices: With the desktop app, deals compare with the server's usual price until you have a week of prices of your own, and items show the newer of your scan and the server's price, with where it comes from and how old it is.
+- Sightings: Drops, vendors, trainers, mobs, dungeons and salvage results now come from whichever of your data, the community's or the shipped data knows most, without counting the same loot twice, and say whose they are.
+- Sightings: Your own sightings keep growing where the shipped or community data already has them.
 - Routes: Zone: where you are now follows you as you travel and names the zone it shows.
 - Routes: You can now pick any zone you looted in, not only dungeons.
 - Rogues: Enemies whose pocket you picked show a bag icon above their nameplate, and mobs with pockets show it in the routes list. It can be turned off in Settings.

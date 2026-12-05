@@ -89,7 +89,7 @@ check("Block: no price, held by another character",
 	TL.BuildLines({ ownedAll = 3, owners = { { key = "Alt-R", name = "Alt", bags = 3, bank = 0 } } }, opts()) ~= nil)
 check("Block: no price, only in own bags shows nothing",
 	TL.BuildLines({ ownedAll = 3, owners = { { name = "Me", bags = 3, bank = 0 } } }, opts()) == nil)
-check("Compact: header shows the age", compact.header.right == "3 h ago" and compact.header.tone == nil)
+check("Compact: header shows the source and age", compact.header.right == "Your scan, 3 h ago" and compact.header.tone == nil)
 check("Compact: price with trend", compact.lines[1].label == "Price" and compact.lines[1].value == "12000c  +14% usual"
 	and compact.lines[1].tone == "success", compact.lines[1].value)
 check("Compact: usual with range", compact.lines[2].label == "Usual" and compact.lines[2].value == "10500c  (9000c – 13000c)")
@@ -99,7 +99,11 @@ check("Compact: no craft or vendor line", not find(compact, "Craft cost") and no
 
 -- Variations
 local stale = TL.BuildLines({ price = 100, priceAge = 9 * 3600, priceStale = true }, opts())
-check("Stale: orange age", stale.header.tone == "warning" and stale.header.right == "9 h ago")
+check("Stale: orange age", stale.header.tone == "warning" and stale.header.right == "Your scan, 9 h ago")
+local fromServer = TL.BuildLines({ price = 100, priceAge = 14 * 60, priceFromServer = true }, opts())
+check("Server price: header names the server and its age", fromServer.header.right == "Server, 14 min ago")
+local serverUsual = TL.BuildLines({ price = 100, average = 120, usualFromServer = true }, opts())
+check("Server usual price: says so", find(serverUsual, "Usual") and find(serverUsual, "Usual").value == "120c · Server")
 local estimate = TL.BuildLines({ estimate = 500, ownedAll = 2 }, opts())
 check("Estimate: header says so", estimate.header.right == "estimate" and estimate.lines[1].value == "500c")
 check("Estimate: worth uses it", find(estimate, "You own").value == "2 · worth 1000c")
@@ -169,8 +173,8 @@ do
 	} }, opts(false))
 	check("Salvage: an item with only a salvage value still gets a block", block ~= nil)
 	check("Salvage: researched yields read as an estimate", find(block, "Disenchant value").value == "150c · estimate")
-	check("Salvage: a prospect is valued for the ore one cast takes, and counted outcomes say how many",
-		find(block, "Prospecting value, for 5").value == "200c · 32 counted")
+	check("Salvage: a prospect is valued for the ore one cast takes, counted outcomes say how many and whose",
+		find(block, "Prospecting value, for 5").value == "200c · 32 counted · Your data")
 	check("Salvage: nothing known, no line", find(TL.BuildLines({ price = 10 }, opts(false)), "Disenchant value") == nil)
 end
 

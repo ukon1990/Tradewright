@@ -153,7 +153,8 @@ do
 	local shipped = SL.EnsureStore({})
 	SL.RecordLoot(shipped, gather, looted({ [LIGHT_LEATHER] = 1 }))
 	local withShipped = SL.DropSources({ shipped, store }, LIGHT_LEATHER)
-	check("Drops: shipped tallies add to the own ones", withShipped[2].opened == 7 and withShipped[2].name == "Adult Plainstrider")
+	check("Drops: the store that opened a source most answers alone, never added up", withShipped[2].opened == 6
+		and withShipped[2].held == 3 and withShipped[2].name == "Adult Plainstrider")
 
 	SL.RecordLoot(store, gather, looted({ [FINE_THREAD] = 1 }))
 	local thread = SL.DropSources({ store }, FINE_THREAD)[1]
@@ -265,7 +266,7 @@ do
 
 	local before = gathered({ shipped, mine }).opened
 	SL.Prune(mine, shipped)
-	check("Prune: own counts are inside the shipped ones, so before pruning they count twice", before == 4)
+	check("Prune: own counts are inside the shipped ones, read from one store they never count twice", before == 2)
 	check("Prune: the collector's shipped epochs are dropped", mine.tallies[1] == nil and gathered({ shipped, mine }).opened == 2)
 	check("Prune: shipped facts are dropped", mine.sold[FINE_THREAD][UNA] == nil and mine.taught["165"] == nil
 		and mine.recipeItems["Dusky Belt"] == nil and mine.npcs[UNA] == nil)
@@ -273,26 +274,67 @@ do
 	check("Prune: readers answer as before", SL.SellersOf({ shipped, mine }, FINE_THREAD, "Horde").Una.price == 100
 		and SL.SellersOf({ shipped, mine }, FINE_THREAD, "Horde").Wik.price == 120)
 	SL.RecordLoot(mine, SL.SourceKey("gather", KODO), looted({ [LIGHT_LEATHER] = 1 }))
-	check("Prune: new loot goes to a fresh epoch and adds to the shipped counts", mine.epoch == 2 and gathered({ shipped, mine }).opened == 3)
+	check("Prune: new loot goes to a fresh epoch, the stronger shipped count answers", mine.epoch == 2
+		and gathered({ shipped, mine }).opened == 2)
 
 	local theirs = collect("them")
 	SL.RecordSold(theirs, UNA, { [FINE_THREAD] = { price = 110, seenAt = 20 } })
 	SL.RememberNpc(theirs, { npcID = UNA, name = "Una", faction = "Alliance", place = { mapID = MULGORE, x = 0.9, y = 0.9 } })
 	SL.Prune(theirs, shipped)
-	check("Prune: another collector keeps its own counts", gathered({ shipped, theirs }).opened == 4)
-	check("Prune: a sighting that differs from the shipped one stays", theirs.sold[FINE_THREAD][UNA].price == 110)
-	check("Prune: an NPC keeps only what the shipped data lacks",
-		theirs.npcs[UNA] ~= nil and #theirs.npcs[UNA].places == 1 and theirs.npcs[UNA].places[1][1] == MULGORE)
+	check("Prune: a player the shipped data was not built from keeps all their data", theirs.tallies[1] ~= nil
+		and theirs.npcs[KODO] ~= nil and #theirs.npcs[UNA].places == 2 and theirs.sold[FINE_THREAD][UNA].price == 110
+		and theirs.taught["165"] ~= nil and theirs.recipeItems["Dusky Belt"] == PATTERN)
+	check("Prune: their counts tie the shipped ones and win the tie", gathered({ shipped, theirs }).opened == 2)
 	check("Prune: the NPC met by the other faction still sells to it", SL.SellersOf({ shipped, theirs }, FINE_THREAD, "Alliance").Una.price == 110)
-	check("Prune: an NPC the shipped data fully covers is dropped", theirs.npcs[KODO] == nil)
+	shipped.collected.them = 0
+	SL.Prune(theirs, shipped)
+	check("Prune: a collector's NPC keeps only what the shipped data lacks",
+		theirs.npcs[UNA] ~= nil and #theirs.npcs[UNA].places == 1 and theirs.npcs[UNA].places[1][1] == MULGORE)
+	check("Prune: a collector's NPC the shipped data fully covers is dropped", theirs.npcs[KODO] == nil)
 
 	local miner = SL.EnsureStore(nil, "miner")
 	SL.RememberObject(miner, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 }, "Copper Vein")
 	local withVein = SL.ShipStore(nil, miner)
 	check("Ship: a node's name is shipped", withVein.objects[1731].name == "Copper Vein")
-	SL.RememberObject(theirs, 1731, { mapID = MULGORE, x = 0.2, y = 0.2 })
-	SL.Prune(theirs, withVein)
-	check("Prune: a node the shipped data names and places is dropped", theirs.objects[1731] == nil)
+	SL.Prune(miner, withVein)
+	check("Prune: a node the shipped data names and places is dropped", miner.objects[1731] == nil)
+end
+
+-- Datasets are never added together: per entity the strongest store answers, a tie goes to the own data.
+do
+	local function storeWith(dataset, opened, places, seenAt)
+		local store = SL.SetDataset(SL.EnsureStore(nil, dataset), dataset)
+		for index = 1, places do
+			SL.RememberNpc(store, { npcID = UNA, name = "Una " .. dataset, faction = "Horde",
+				place = { mapID = THUNDER_BLUFF, x = index / 10, y = 0.5 } })
+		end
+		for _ = 1, opened do
+			SL.RecordLoot(store, SL.SourceKey("kill", UNA), looted({ [LIGHT_LEATHER] = 1 }))
+		end
+		SL.RecordSold(store, UNA, { [FINE_THREAD] = { price = seenAt, seenAt = seenAt } })
+		SL.RecordTaught(store, "taught", UNA, { ["165"] = { ["Dusky Belt"] = { cost = seenAt, seenAt = seenAt } } })
+		SL.RememberObject(store, 1731, { mapID = MULGORE, x = places / 10, y = 0.2 }, "Vein " .. dataset)
+		return store
+	end
+	local function readAll(stores)
+		local drop = SL.DropSources(stores, LIGHT_LEATHER)[1]
+		return drop.opened, drop.dataset, SL.Npc(stores, UNA).name, SL.SellersOf(stores, FINE_THREAD, "Horde")
+	end
+	local shipped, community = storeWith("shipped", 5, 1, 10), storeWith("community", 9, 3, 30)
+	local opened, dataset, name, sellers = readAll({ shipped, community, storeWith("own", 4, 2, 20) })
+	check("Strongest: weaker own data, the community answers", opened == 9 and dataset == "community" and name == "Una community")
+	check("Strongest: a vendor's newest sighting", sellers["Una community"].price == 30)
+	opened, dataset, name = readAll({ shipped, community, storeWith("own", 12, 4, 40) })
+	check("Strongest: stronger own data answers", opened == 12 and dataset == "own" and name == "Una own")
+	local tie = storeWith("own", 9, 3, 30)
+	opened, dataset, name, sellers = readAll({ shipped, community, tie })
+	check("Strongest: a tie goes to the own data", opened == 9 and dataset == "own" and name == "Una own" and sellers["Una own"].price == 30)
+	check("Strongest: the same three places in two datasets stay three", #SL.Npc({ community, tie }, UNA).places == 3)
+	check("Strongest: a node from one store", SL.DescribeSource({ shipped, community, tie }, "o1731").name == "Vein own"
+		and #SL.DescribeSource({ shipped, community }, "o1731").places == 1)
+	local offer = SL.TaughtOf({ shipped, community, storeWith("own", 1, 1, 25) }, "taught", "165", "Horde")["Dusky Belt"]
+	check("Strongest: a trainer is read from the store that saw it last", offer.cost == 30 and offer.trainers["Una community"] ~= nil)
+	check("Strongest: labels stay out of the saved table", tie.dataset == nil and SL.DatasetOf(tie) == "own")
 end
 
 do

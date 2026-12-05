@@ -19,7 +19,7 @@ local function positive(value)
 	return value and value > 0 and value or nil
 end
 
--- The addon's own price: fresh cache, this session's scan, else the last snapshot.
+-- The addon's own price: fresh cache, this session's scan, else the last snapshot; and when it was seen.
 local function ownPrice(pe, itemID, summary)
 	local price, seenAt, _
 	if pe.GetFreshAddonCachedPrice then
@@ -34,17 +34,28 @@ local function ownPrice(pe, itemID, summary)
 	return positive(price), tonumber(seenAt)
 end
 
--- The addon's own price and its age, else an estimate (the server's price, where the website has one).
+-- The server's price of the item (Tradewright_Data, from the website), or nil.
+local function serverObservation(pe, itemID)
+	local price, row = nil, nil
+	if pe.GetServerItemPrice then
+		price, row = pe:GetServerItemPrice(itemID)
+	end
+	return price and { price = price, quantity = tonumber(row.quantity), seenAt = tonumber(row.updatedAt) } or nil
+end
+
+-- The fresher of the addon's own price and the server's (ServerDataLogic.Fresher), used whole: the
+-- price, how many are listed and how old it is come from the same side.
 local function fillPrice(pe, out, itemID, summary)
-	local seenAt
-	out.price, seenAt = ownPrice(pe, itemID, summary)
-	if not out.price then
-		if pe.GetMarketEstimateCopper then
-			out.estimate, out.estimateSource = pe:GetMarketEstimateCopper(itemID)
-		end
-	elseif seenAt then
+	local price, seenAt = ownPrice(pe, itemID, summary)
+	local own = price and { price = price, quantity = tonumber((summary.snapshot or {}).sampleSize), seenAt = seenAt }
+	local chosen, side = pe.ServerDataLogic.Fresher(own, serverObservation(pe, itemID))
+	if not chosen then
+		return
+	end
+	out.price, out.listed, out.priceFromServer = chosen.price, chosen.quantity, side == "server"
+	if chosen.seenAt then
 		local freshness = pe.GetAuctionPriceFreshnessWindowSeconds and pe:GetAuctionPriceFreshnessWindowSeconds() or 0
-		out.priceAge = pe:Now() - seenAt
+		out.priceAge = pe:Now() - chosen.seenAt
 		out.priceStale = out.priceAge > math.max(freshness, STALE_FLOOR_SECONDS)
 	end
 end
@@ -185,7 +196,6 @@ function Tradewright:BuildItemGoldSummary(itemID, detail)
 	local summary = self.GetItemEconomySummary and self:GetItemEconomySummary(itemID, {}) or {}
 	local out = { cut = self:GetAuctionCut() }
 	fillPrice(self, out, itemID, summary)
-	out.listed = tonumber((summary.snapshot or {}).sampleSize)
 	if self.FillPriceBaseline then
 		self:FillPriceBaseline(out, itemID)
 	end

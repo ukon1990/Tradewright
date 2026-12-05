@@ -377,18 +377,16 @@ local function detailsOf(store, npc)
 	return details
 end
 
---- What the stores (read in order, a later one winning) know of an NPC: its facts as
---- InternProfile takes them, `level` or `levelMin` + `levelMax`, `health` and `healthIn` as tables.
---- nil when no store has the NPC.
+--- What the store that knows an NPC best (SourceLogic.StrongestNpc; stores are never mixed) knows
+--- of it: its facts as InternProfile takes them, `level` or `levelMin` + `levelMax`, `health` and
+--- `healthIn` as tables. nil when no store has the NPC.
 function NpcInfoLogic.Details(stores, npcKey)
-	local details
-	for _, store in ipairs(stores) do
-		local npc = store.npcs[npcKey]
-		if npc then
-			details = details or { health = {}, healthIn = {} }
-			addDetails(details, store, npc)
-		end
+	local npc, store = Tradewright.SourceLogic.StrongestNpc(stores, npcKey)
+	if not npc then
+		return nil
 	end
+	local details = { health = {}, healthIn = {} }
+	addDetails(details, store, npc)
 	return details
 end
 

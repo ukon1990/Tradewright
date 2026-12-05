@@ -81,23 +81,32 @@ function Tradewright:GetFreshAddonCachedPrice(itemID)
 	return self:GetLatestObservedAhPrice(itemID, { requireFresh = true })
 end
 
---- Market price of an item from the pack's own auction data (scan or stored snapshot), else the
---- server's price from the website (Tradewright_Data, source "server"): copper and its
---- source, or nil when the item was never seen or price columns are switched off.
+-- The server's price of an item (Tradewright_Data) as an observation, or nil.
+local function serverObservation(self, itemID)
+	local price, row = nil, nil
+	if self.GetServerItemPrice then
+		price, row = self:GetServerItemPrice(itemID)
+	end
+	return price and { price = price, quantity = tonumber(row.quantity), seenAt = tonumber(row.updatedAt), source = "server" } or nil
+end
+
+--- Market price of an item: the fresher of the pack's own auction data (scan or stored snapshot)
+--- and the server's price from the website (Tradewright_Data, source "server"), whole (see
+--- ServerDataLogic.Fresher). Returns copper, its source, when it was seen and the quantity listed
+--- then; nil when neither has the item or price columns are switched off.
 function Tradewright:GetMarketEstimateCopper(itemID)
 	local st = self.db and self.db.settings or {}
 	if st.economyShowColumns == false then
 		return nil, nil
 	end
-	local cachedPrice, cachedSource = self:GetLatestObservedAhPrice(itemID, { requireFresh = false })
-	if cachedPrice and cachedPrice > 0 then
-		return cachedPrice, "cache:" .. tostring(cachedSource or "addon")
+	local cachedPrice, cachedSource, seenAt, quantity = self:GetLatestObservedAhPrice(itemID, { requireFresh = false })
+	local own = cachedPrice and cachedPrice > 0
+		and { price = cachedPrice, quantity = quantity, seenAt = seenAt, source = "cache:" .. tostring(cachedSource or "addon") } or nil
+	local chosen = self.ServerDataLogic.Fresher(own, serverObservation(self, itemID))
+	if not chosen then
+		return nil, nil
 	end
-	local serverPrice = self.GetServerItemPrice and self:GetServerItemPrice(itemID)
-	if serverPrice then
-		return serverPrice, "server"
-	end
-	return nil, nil
+	return chosen.price, chosen.source, chosen.seenAt, chosen.quantity
 end
 
 function Tradewright:FormatNumberGrouped(value)

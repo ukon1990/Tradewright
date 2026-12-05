@@ -79,9 +79,15 @@ do
 	SalvageLogic.RecordOutcome(shipped, "prospect", { input = ORE, inputCount = 10, results = { [TIGERSEYE] = 2 }, casts = 2 })
 	SalvageLogic.RecordOutcome(own, "disenchant", { input = { expansionID = 0, quality = 2, itemLevel = 20 }, inputCount = 1, results = { [TIGERSEYE] = 1 } })
 	local sources = SalvageLogic.SourcesOf({ shipped, own }, TIGERSEYE)
-	check("Sources: every ore that gave the item, the most giving first, stores added up",
-		#sources == 2 and sources[1].inputItemID == COPPER_ORE and sources[1].perInput == 6 / 20 and sources[1].casts == 4
+	check("Sources: every ore that gave the item, the most giving first, each from one store",
+		#sources == 2 and sources[1].inputItemID == COPPER_ORE and sources[1].perInput == 4 / 10 and sources[1].casts == 2
 		and sources[2].inputItemID == TIN_ORE and sources[2].perInput == 1 / 5)
+	SalvageLogic.RecordOutcome(shipped, "prospect", { input = ORE, inputCount = 5, results = { [MALACHITE] = 1 } })
+	sources = SalvageLogic.SourcesOf({ shipped, own }, TIGERSEYE)
+	check("Sources: the store with more casts of an input answers alone, never added up",
+		sources[2].inputItemID == COPPER_ORE and sources[2].casts == 3 and sources[2].perInput == 2 / 15)
+	check("Sources: the stronger store's input that gave no such item is no source",
+		#SalvageLogic.SourcesOf({ shipped, own }, MALACHITE) == 1 and SalvageLogic.SourcesOf({ own, shipped }, MALACHITE)[1].casts == 3)
 	check("Sources: the action and how many one cast takes", sources[1].action == "prospect" and sources[1].inputsPerCast == 5)
 	check("Sources: disenchanted gear is no source", #SalvageLogic.SourcesOf({ own }, STRANGE_DUST) == 0)
 	check("Sources: an item nothing gave has none", #SalvageLogic.SourcesOf({ own }, 99) == 0)
@@ -114,14 +120,21 @@ do
 	check("No counted outcomes: researched yields", SalvageLogic.Yield({ own = own, researched = researched }, "prospect", ORE).basis == "researched")
 	prospect(own, 3)
 	local few = SalvageLogic.Yield({ own = own, researched = researched }, "prospect", ORE)
-	check("A few own outcomes do not beat researched yields", few.basis == "researched" and few.casts == 0)
-	check("... but are used when nothing else is known", SalvageLogic.Yield({ own = own }, "prospect", ORE).basis == "counted")
+	check("A few own outcomes do not beat researched yields", few.basis == "researched" and few.casts == 0 and few.countedCasts == 3)
+	check("... but are used when nothing else is known", SalvageLogic.Yield({ own = own }, "prospect", ORE).basis == "own")
 	local counted = SalvageLogic.Yield({ own = own, shipped = shipped, researched = researched }, "prospect", ORE)
-	check("Enough counted outcomes together beat researched yields, own and shipped added up",
-		counted.basis == "counted" and counted.casts == 103 and counted.perInput[MALACHITE] == 100 / 515)
-	prospect(own, SalvageLogic.TRUSTED_CASTS - 3)
-	local trusted = SalvageLogic.Yield({ own = own, shipped = shipped, researched = researched }, "prospect", ORE)
-	check("Enough own outcomes win alone", trusted.basis == "own" and trusted.casts == SalvageLogic.TRUSTED_CASTS
+	check("The dataset with the most casts answers alone, never added up",
+		counted.basis == "shipped" and counted.casts == 100 and counted.perInput[MALACHITE] == 100 / 500 and counted.perInput[TIGERSEYE] == nil)
+	local community = newStore("community")
+	community.yields[0] = { [SalvageLogic.YieldKey("prospect", ORE)] = { casts = 150, inputs = 750, items = { [TIGERSEYE] = 30 } } }
+	local fromCommunity = SalvageLogic.Yield({ own = own, community = community, shipped = shipped }, "prospect", ORE)
+	check("Community outcomes answer when they are strongest", fromCommunity.basis == "community" and fromCommunity.casts == 150)
+	prospect(own, 147)
+	local tie = SalvageLogic.Yield({ own = own, community = community, shipped = shipped, researched = researched }, "prospect", ORE)
+	check("A tie goes to the own outcomes", tie.basis == "own" and tie.casts == 150 and tie.perInput[TIGERSEYE] == 1 / 5)
+	prospect(own, 1)
+	local trusted = SalvageLogic.Yield({ own = own, community = community, shipped = shipped, researched = researched }, "prospect", ORE)
+	check("Stronger own outcomes win alone", trusted.basis == "own" and trusted.casts == 151
 		and trusted.perInput[MALACHITE] == nil and trusted.perInput[TIGERSEYE] == 1 / 5)
 end
 
@@ -196,7 +209,7 @@ do
 	local yield = SalvageLogic.Yield({ own = store }, "disenchant", gearInput)
 	check("Only casts recorded one at a time give chances", yield.chances[11083].chance == 0.75 and yield.chances[11082].chance == 0.25)
 	check("The count when it drops follows from the average", math.abs(yield.chances[11083].each - (9 / 6) / 0.75) < 1e-9)
-	check("Own casts are counted even under researched yields", yield.ownCasts == 6)
+	check("Counted casts are reported", yield.countedCasts == 6)
 	local old = { epoch = 1, yields = { { [SalvageLogic.YieldKey("disenchant", gearInput)] = { casts = 3, inputs = 3, items = { [11083] = 4 } } } } }
 	local fromOld = SalvageLogic.Yield({ own = old }, "disenchant", gearInput)
 	check("Records saved before chances give averages only", fromOld.chances == nil and fromOld.perInput[11083] == 4 / 3)
@@ -224,7 +237,7 @@ do
 	check("Shipping the same store again adds nothing", shipped.yields[0][key].casts == 2)
 	SourceLogic.Prune(store, shipped)
 	check("Shipped epochs leave the saved store, the open one stays", store.yields[1] == nil and store.yields[2][key].casts == 1)
-	check("Together they still give every outcome", SalvageLogic.Yield({ own = store, shipped = shipped }, "prospect", ORE).casts == 3)
+	check("Afterwards the stronger dataset answers", SalvageLogic.Yield({ own = store, shipped = shipped }, "prospect", ORE).casts == 2)
 end
 
 -- The best use of one item

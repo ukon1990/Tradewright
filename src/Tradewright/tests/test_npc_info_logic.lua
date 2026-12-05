@@ -149,8 +149,13 @@ do
 
 	local mine = SL.EnsureStore(nil, "me")
 	local own = newNpc(mine, WOLF)
-	local known = NI.Details({ shipped, mine }, WOLF)
-	check("Merge: what shipped data knows writes nothing", not NI.Merge(mine, own, reading({ facts = { class = 1, reaction = HOSTILE } }), known))
+	check("Details: a tie goes to the own data, never mixed", NI.Details({ shipped, mine }, WOLF).title == nil)
+	SL.AddPlace(shipped.npcs[WOLF].places, { mapID = 1412, x = 0.5, y = 0.5 })
+	check("Details: a stronger dataset answers alone", NI.Details({ shipped, mine }, WOLF).title == "Pack Leader")
+	SL.AddPlaces(own.places, { { 1412, 0.1, 0.1 }, { 1412, 0.2, 0.2 } })
+	check("Details: stronger own data answers alone", NI.Details({ shipped, mine }, WOLF).title == nil)
+	local known = NI.Details({ shipped }, WOLF)
+	check("Merge: what the given details know writes nothing", not NI.Merge(mine, own, reading({ facts = { class = 1, reaction = HOSTILE } }), known))
 	NI.Merge(mine, own, reading({ level = 5, health = 90 }), known)
 	own.places = {}
 	check("Prune: a record with something new stays", NI.Prune(mine, own, shipped, target))

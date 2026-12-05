@@ -28,7 +28,7 @@ end
 -- Shipped data files are comments only and load without the app.
 do
 	local data = loadAddon()
-	for _, file in ipairs({ "Data_Market.lua", "Data_Community.lua", "Data_Personal.lua" }) do
+	for _, file in ipairs({ "Data_Market.lua", "Data_History.lua", "Data_Community.lua", "Data_Personal.lua" }) do
 		local chunk, err = loadfile(dataAddon .. file)
 		check("Stub loads: " .. file, chunk ~= nil and pcall(chunk), err)
 	end

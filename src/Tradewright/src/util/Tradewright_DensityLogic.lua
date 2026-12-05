@@ -12,6 +12,8 @@ local _, Tradewright = ...
 ---
 --- Seen at once is a fact (the larger count wins when shipping). Dungeon counts add up, so they are
 --- kept per epoch and ship like loot counts (Tradewright_SourceShipping.lua).
+--- Readers never add stores together: an NPC's seen data comes from the store that knows the NPC
+--- best (SourceLogic.StrongestNpc), a dungeon's counts from the store with the most runs of it.
 --- Neither is a spawn count: the game does not tell how many of a mob there are, or when they respawn.
 local DensityLogic = {}
 Tradewright.DensityLogic = DensityLogic
@@ -54,15 +56,14 @@ local function recordMost(store, npcID, field, mapID, count)
 	return true
 end
 
--- The largest `field` count of an NPC on `mapID` (any map when nil) over `stores`; nil when never.
+-- The largest `field` count of an NPC on `mapID` (any map when nil), from the store that knows the
+-- NPC best; nil when never.
 local function most(stores, npcID, field, mapID)
 	local largest
-	for _, store in ipairs(stores) do
-		local npc = store.npcs[npcID]
-		for seenOn, count in pairs(npc and npc[field] or {}) do
-			if (mapID == nil or seenOn == mapID) and count > (largest or 0) then
-				largest = count
-			end
+	local npc = SourceLogic.StrongestNpc(stores, npcID)
+	for seenOn, count in pairs(npc and npc[field] or {}) do
+		if (mapID == nil or seenOn == mapID) and count > (largest or 0) then
+			largest = count
 		end
 	end
 	return largest
@@ -119,33 +120,40 @@ function DensityLogic.RecordSeenPlace(store, npcID, name, place)
 	return SourceLogic.AddPlace(npc.seenPlaces, place)
 end
 
---- Where an NPC was seen over `stores`, as a list of `{ mapID, x, y }`, leaving out places near one
---- it was looted at (those show as looted).
+--- Where an NPC was seen, from the store that knows it best, as a list of `{ mapID, x, y }`,
+--- leaving out places near one it was looted at (those show as looted).
 function DensityLogic.SeenPlaces(stores, npcID)
-	local looted, seen = {}, {}
-	for _, store in ipairs(stores) do
-		local npc = store.npcs[npcID]
-		SourceLogic.AddPlaces(looted, npc and npc.places)
-	end
-	for _, store in ipairs(stores) do
-		local npc = store.npcs[npcID]
-		for _, place in ipairs(npc and npc.seenPlaces or {}) do
-			if not SourceLogic.HasPlaceNear(looted, place[1], place[2], place[3]) then
-				SourceLogic.AddPlace(seen, { mapID = place[1], x = place[2], y = place[3] })
-			end
+	local seen = {}
+	local npc = SourceLogic.StrongestNpc(stores, npcID)
+	local looted = npc and npc.places or {}
+	for _, place in ipairs(npc and npc.seenPlaces or {}) do
+		if not SourceLogic.HasPlaceNear(looted, place[1], place[2], place[3]) then
+			SourceLogic.AddPlace(seen, { mapID = place[1], x = place[2], y = place[3] })
 		end
 	end
 	return seen
 end
 
---- Every NPC seen on `mapID` (any map when nil) over `stores`: `{ [npcID] = name or false }`.
+local function seenOnMap(npc, mapID)
+	for _, place in ipairs(npc.seenPlaces or {}) do
+		if mapID == nil or place[1] == mapID then
+			return true
+		end
+	end
+	return false
+end
+
+--- Every NPC seen on `mapID` (any map when nil), each as the store that knows it best has it:
+--- `{ [npcID] = name or false }`.
 function DensityLogic.NpcsSeen(stores, mapID)
-	local seen = {}
+	local seen, checked = {}, {}
 	for _, store in ipairs(stores) do
-		for npcID, npc in pairs(store.npcs) do
-			for _, place in ipairs(npc.seenPlaces or {}) do
-				if type(npcID) == "number" and (mapID == nil or place[1] == mapID) then
-					seen[npcID] = npc.name or seen[npcID] or false
+		for npcID in pairs(store.npcs) do
+			if type(npcID) == "number" and not checked[npcID] then
+				checked[npcID] = true
+				local npc = SourceLogic.StrongestNpc(stores, npcID)
+				if seenOnMap(npc, mapID) then
+					seen[npcID] = npc.name or false
 				end
 			end
 		end
@@ -256,21 +264,45 @@ local function addCounts(total, counts)
 	end
 end
 
--- One dungeon's counts added up over `stores` and every epoch: `{ name, runs, seen, looted }`.
-local function dungeonTotals(stores, instanceID)
-	local total = { runs = 0, seen = {}, looted = {} }
-	for _, store in ipairs(stores) do
-		total.name = store.instances[instanceID] or total.name
-		for _, bucket in pairs(store.dungeons) do
-			local record = bucket[instanceID]
-			if record then
-				total.runs = total.runs + (record.runs or 0)
-				addCounts(total.seen, record.seen)
-				addCounts(total.looted, record.looted)
-			end
+-- One store's counts of a dungeon over its epochs: `{ runs, seen, looted }`, or nil when it has none.
+local function storeDungeon(store, instanceID)
+	local total
+	for _, bucket in pairs(store.dungeons) do
+		local record = bucket[instanceID]
+		if record then
+			total = total or { runs = 0, seen = {}, looted = {} }
+			total.runs = total.runs + (record.runs or 0)
+			addCounts(total.seen, record.seen)
+			addCounts(total.looted, record.looted)
 		end
 	end
 	return total
+end
+
+-- One dungeon's counts from the store with the most runs of it (SourceLogic.Strongest), never added
+-- over stores: `{ name, runs, seen, looted }`.
+local function dungeonTotals(stores, instanceID)
+	local totals = {}
+	local _, _, index = SourceLogic.Strongest(stores, function(store, storeIndex)
+		totals[storeIndex] = storeDungeon(store, instanceID)
+		return totals[storeIndex] and totals[storeIndex].runs
+	end)
+	local total = index and totals[index] or { runs = 0, seen = {}, looted = {} }
+	total.name = DensityLogic.DungeonName(stores, instanceID)
+	return total
+end
+
+-- Every dungeon any store has counts of: `{ [instanceID] = true }`.
+local function instanceIDs(stores)
+	local ids = {}
+	for _, store in ipairs(stores) do
+		for _, bucket in pairs(store.dungeons) do
+			for instanceID in pairs(bucket) do
+				ids[instanceID] = true
+			end
+		end
+	end
+	return ids
 end
 
 --- One dungeon over `stores` and every epoch: `{ instanceID, name, runs, byNpc = { [npcID] =
@@ -293,18 +325,14 @@ function DensityLogic.Dungeon(stores, instanceID)
 	return { instanceID = instanceID, name = total.name, runs = total.runs, byNpc = byNpc }
 end
 
--- How often each NPC was looted in each dungeon, over `stores` and every epoch:
--- `{ [npcID] = { [instanceID] = loots } }`.
+-- How often each NPC was looted in each dungeon, each dungeon from the store with the most runs
+-- of it: `{ [npcID] = { [instanceID] = loots } }`.
 local function lootsByNpcAndDungeon(stores)
 	local loots = {}
-	for _, store in ipairs(stores) do
-		for _, bucket in pairs(store.dungeons) do
-			for instanceID, record in pairs(bucket) do
-				for npcID, count in pairs(record.looted or {}) do
-					loots[npcID] = loots[npcID] or {}
-					loots[npcID][instanceID] = (loots[npcID][instanceID] or 0) + count
-				end
-			end
+	for instanceID in pairs(instanceIDs(stores)) do
+		for npcID, count in pairs(dungeonTotals(stores, instanceID).looted) do
+			loots[npcID] = loots[npcID] or {}
+			loots[npcID][instanceID] = count
 		end
 	end
 	return loots
@@ -343,15 +371,8 @@ end
 
 --- Every dungeon run, by name: `{ { instanceID, name }, … }`.
 function DensityLogic.Dungeons(stores)
-	local seen, list = {}, {}
-	for _, store in ipairs(stores) do
-		for _, bucket in pairs(store.dungeons) do
-			for instanceID in pairs(bucket) do
-				seen[instanceID] = true
-			end
-		end
-	end
-	for instanceID in pairs(seen) do
+	local list = {}
+	for instanceID in pairs(instanceIDs(stores)) do
 		list[#list + 1] = { instanceID = instanceID, name = DensityLogic.DungeonName(stores, instanceID) or ("#" .. instanceID) }
 	end
 	table.sort(list, function(a, b) return a.name < b.name end)

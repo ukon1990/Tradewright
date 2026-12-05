@@ -26,17 +26,17 @@ local function serverUsualPrice(pe, storageKey)
 	return usual and usual > 0 and usual or nil
 end
 
--- What an item's price is compared with. Movers use `price` (the usual price once an item has enough
--- daily history, else the server's usual price, else the 7-day average); deals use `ref`, that same
--- price. The server's price spans every player's scans, so it beats a few days of own ones.
+-- What an item's price is compared with. Movers use `price` (the player's usual price once it rests
+-- on 7 days, else the server's usual price, else the player's from fewer days, else the 7-day
+-- average: ServerDataLogic.PickUsualPrice); deals use `ref`, that same price. The server's usual
+-- price is a 7-day median over every player's scans, so it beats a few days of own ones.
 local function resolveBaseline(pe, storageKey, summary)
-	local usual = pe:GetUsualPrice(storageKey)
-	local serverUsual = not usual and serverUsualPrice(pe, storageKey)
+	local usual, fromServer = pe.ServerDataLogic.PickUsualPrice(pe:GetUsualPrice(storageKey), serverUsualPrice(pe, storageKey))
 	local base = { price = summary.avg7d, low = summary.low7d, high = summary.high7d, refSource = "7-day avg" }
-	if usual then
+	if fromServer then
+		base = { price = usual.usual, refSource = L["server usual price"], fromServer = true }
+	elseif usual then
 		base = { price = usual.usual, low = usual.low, high = usual.high, days = usual.days, refSource = L["usual price"] }
-	elseif serverUsual then
-		base = { price = serverUsual, refSource = L["server usual price"], fromServer = true }
 	end
 	base.ref = base.price
 	if not base.ref then

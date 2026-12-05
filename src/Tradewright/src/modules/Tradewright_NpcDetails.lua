@@ -145,9 +145,10 @@ local function readFacts(pe, unit)
 	return facts
 end
 
--- Reads `unit` into the shared reading: always level and health, the facts only when needed.
+-- Reads `unit` into the shared reading: always level and health, the facts only when the player's
+-- own data needs them (other datasets never stop the own data from growing).
 local function readUnit(pe, unit, npcID)
-	local known = pe:GetNpcDetails(npcID)
+	local known = pe:GetOwnNpcDetails(npcID)
 	reading.build, reading.version, reading.difficulty = currentBuild, currentVersion, difficultyHere
 	local level = readNumber(pe, (ask(UnitLevel, unit)))
 	reading.level = level and math.floor(level) or nil

@@ -11,7 +11,7 @@ local SalvageLogic = Tradewright.SalvageLogic
 local DensityLogic = Tradewright.DensityLogic
 local NpcInfoLogic = Tradewright.NpcInfoLogic
 
-local shippedStore = SourceLogic.EnsureStore(Tradewright.SOURCE_DATA)
+local shippedStore = SourceLogic.SetDataset(SourceLogic.EnsureStore(Tradewright.SOURCE_DATA), "shipped")
 -- Yields looked up on the web, for this game client; counted outcomes replace them as they grow.
 local researchedYields = Tradewright.SALVAGE_DATA[Tradewright.IS_RETAIL and "retail" or "forever"]
 
@@ -22,11 +22,12 @@ end
 
 -- Only call from an event or later: saved variables are not loaded while the addon's files run.
 -- The store is completed on first use each session, so one saved by an earlier version gets the
--- tables added since (EnsureStore keeps what is there, including the collector id).
+-- tables added since (EnsureStore keeps what is there, including the collector id). Its dataset
+-- label lives outside the saved table (SourceLogic.SetDataset).
 local savedStoreReady = false
 local function savedStore()
 	if not savedStoreReady then
-		TradewrightSourcesDB = SourceLogic.EnsureStore(TradewrightSourcesDB, newCollectorID())
+		TradewrightSourcesDB = SourceLogic.SetDataset(SourceLogic.EnsureStore(TradewrightSourcesDB, newCollectorID()), "own")
 		savedStoreReady = true
 	end
 	return TradewrightSourcesDB
@@ -38,11 +39,12 @@ local communityStore
 local function community()
 	if communityStore == nil then
 		local sightings = Tradewright.GetCommunitySightings and Tradewright:GetCommunitySightings()
-		communityStore = sightings and SourceLogic.EnsureStore(sightings) or false
+		communityStore = sightings and SourceLogic.SetDataset(SourceLogic.EnsureStore(sightings), "community") or false
 	end
 	return communityStore or nil
 end
 
+-- Shipped, community, own: the order SourceLogic.Strongest breaks ties by, so the player's own wins one.
 local function stores()
 	local communitySightings = community()
 	if communitySightings then
@@ -51,11 +53,11 @@ local function stores()
 	return { shippedStore, savedStore() }
 end
 
--- Every source's loot added up (SourceLogic.Tallies), kept until the next loot: tooltips ask often.
--- The community's tallies only fill sources the player's own data knows little of.
+-- Every source's loot from the store that opened it most (SourceLogic.Tallies), kept until the
+-- next loot: tooltips ask often.
 local mergedTallies
 local function tallies()
-	mergedTallies = mergedTallies or SourceLogic.Tallies({ shippedStore, savedStore() }, community())
+	mergedTallies = mergedTallies or SourceLogic.Tallies(stores())
 	return mergedTallies
 end
 
@@ -125,16 +127,17 @@ local function nameCreatureSource(pe, source)
 	return source
 end
 
---- What one `input` gives on average when disenchanted, prospected or milled, from the player's own
---- outcomes, shipped ones and researched tables: see SalvageLogic.Yield for the answer and `input`.
+--- What one `input` gives on average when disenchanted, prospected or milled, from the player's own,
+--- the community's or the shipped outcomes, or researched tables: see SalvageLogic.Yield.
 function Tradewright:GetSalvageYield(action, input)
-	return SalvageLogic.Yield({ own = savedStore(), shipped = shippedStore, researched = researchedYields }, action, input)
+	local sources = { own = savedStore(), community = community(), shipped = shippedStore, researched = researchedYields }
+	return SalvageLogic.Yield(sources, action, input)
 end
 
 --- Which ore or herbs `itemID` has been seen to come from when prospected or milled: see
---- SalvageLogic.SourcesOf. The community's outcomes only fill inputs the player's own data knows little of.
+--- SalvageLogic.SourcesOf.
 function Tradewright:GetSalvageSources(itemID)
-	return SalvageLogic.SourcesOf({ shippedStore, savedStore() }, itemID, community())
+	return SalvageLogic.SourcesOf(stores(), itemID)
 end
 
 --- Writes down what a salvage cast gave: see SalvageLogic.RecordOutcome for `outcome`.
@@ -289,13 +292,19 @@ end
 
 -- ---------- What an NPC is (see Tradewright_NpcInfoLogic.lua) ----------
 
---- What the shipped and own sightings know of an NPC: NpcInfoLogic.Details, or nil.
+--- What the dataset that knows an NPC best says of it: NpcInfoLogic.Details, or nil.
 function Tradewright:GetNpcDetails(npcID)
 	return NpcInfoLogic.Details(stores(), npcID)
 end
 
+--- What the player's own sightings say of an NPC: NpcInfoLogic.Details, or nil. Readings are
+--- compared with these, so the own data keeps growing where other datasets know the NPC already.
+function Tradewright:GetOwnNpcDetails(npcID)
+	return NpcInfoLogic.Details({ savedStore() }, npcID)
+end
+
 --- Writes what a reading of an NPC adds (NpcInfoLogic.Merge for `reading`; `faction` is filled in
---- here). `known` is GetNpcDetails when the caller has it. Returns whether anything was written.
+--- here). `known` is GetOwnNpcDetails when the caller has it. Returns whether anything was written.
 function Tradewright:RecordNpcReading(npcID, name, reading, known)
 	reading.faction = playerFaction()
 	local store = savedStore()
@@ -304,7 +313,7 @@ function Tradewright:RecordNpcReading(npcID, name, reading, known)
 		SourceLogic.RememberNpc(store, { npcID = npcID, name = name })
 	end
 	local npc = store.npcs[npcID]
-	return NpcInfoLogic.Merge(store, npc, reading, known or self:GetNpcDetails(npcID))
+	return NpcInfoLogic.Merge(store, npc, reading, known or self:GetOwnNpcDetails(npcID))
 end
 
 -- Loot counts are kept per game build: a new build closes the open count, so each count belongs
@@ -324,12 +333,9 @@ end
 
 -- ---------- How many mobs the player meets (see Tradewright_DensityLogic.lua) ----------
 
---- Notes that `count` of an NPC were seen together on `mapID`. Only a new most over the shipped and
---- own data is written, so pruning does not drop and rewrite the same count each session.
+--- Notes that `count` of an NPC were seen together on `mapID`. Only a new most over the player's
+--- own data is written: other datasets never stop the own data from growing.
 function Tradewright:RecordSeenAtOnce(npcID, mapID, count)
-	if count <= (DensityLogic.SeenAtOnce(stores(), npcID, mapID) or 0) then
-		return false
-	end
 	return DensityLogic.RecordSeenAtOnce(savedStore(), npcID, mapID, count)
 end
 
@@ -338,22 +344,20 @@ function Tradewright:GetSeenAtOnce(npcID, mapID)
 	return DensityLogic.SeenAtOnce(stores(), npcID, mapID)
 end
 
---- Notes where the player stood when an NPC came into view (`place = { mapID, x, y }`), unless a
---- place near it is already known for that NPC, seen or looted. Returns whether it was written.
+--- Notes where the player stood when an NPC came into view (`place = { mapID, x, y }`), unless the
+--- player's own data already has a place near it for that NPC, seen or looted. Returns whether it
+--- was written.
 function Tradewright:RecordSeenPlace(npcID, name, place)
-	local npc = SourceLogic.Npc(stores(), npcID)
-	local known = DensityLogic.SeenPlaces(stores(), npcID)
-	local near = SourceLogic.HasPlaceNear(known, place.mapID, place.x, place.y)
+	local own = { savedStore() }
+	local npc = SourceLogic.Npc(own, npcID)
+	local near = SourceLogic.HasPlaceNear(DensityLogic.SeenPlaces(own, npcID), place.mapID, place.x, place.y)
 		or (npc ~= nil and SourceLogic.HasPlaceNear(npc.places, place.mapID, place.x, place.y))
 	return not near and DensityLogic.RecordSeenPlace(savedStore(), npcID, name, place)
 end
 
 --- Notes that `count` different ones of an NPC were seen on `mapID` within the window; only a new
---- most over the shipped and own data is written.
+--- most over the player's own data is written.
 function Tradewright:RecordSeenInWindow(npcID, mapID, count)
-	if count <= (DensityLogic.SeenInWindow(stores(), npcID, mapID) or 0) then
-		return false
-	end
 	return DensityLogic.RecordSeenInWindow(savedStore(), npcID, mapID, count)
 end
 
@@ -414,7 +418,7 @@ function Tradewright:WasLooted(itemID)
 	return false
 end
 
---- Every source's loot, added up over the shipped and own sightings; see SourceLogic.Tallies.
+--- Every source's loot, each from the dataset that opened it most; see SourceLogic.Tallies.
 --- Read only: the same table is handed out until the next loot.
 function Tradewright:GetLootTallies()
 	return tallies()
@@ -568,7 +572,8 @@ frame:RegisterEvent("PLAYER_LOGIN")
 frame:SetScript("OnEvent", function()
 	Tradewright:InitDB()
 	moveEarlierSightings(Tradewright)
-	-- Whatever the shipped data already states need not be saved a second time.
+	-- Whatever the shipped data already states need not be saved a second time; Prune does this only
+	-- for the collector the shipped data was built from.
 	SourceLogic.Prune(savedStore(), shippedStore)
 	nameUnnamedNpcsSoon()
 	-- Not needed for anything the player does: a failure costs only this session's build stamp.

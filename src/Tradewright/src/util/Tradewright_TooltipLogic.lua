@@ -44,6 +44,15 @@ function TooltipLogic.AgeText(seconds)
 	return string.format(L["%d days ago"], math.floor(seconds / 86400))
 end
 
+-- Which dataset a count comes from (SourceLogic.SetDataset; a salvage yield's `basis`).
+TooltipLogic.DATASET_LABEL = { own = L["Your data"], community = L["Community"], shipped = L["Shipped"] }
+
+--- "Your scan, 2 h ago" or "Server, 14 min ago": where a price comes from and how old it is.
+--- `fromServer` for the server's price (Tradewright_Data), else the player's own scan.
+function TooltipLogic.PriceSourceText(fromServer, ageSeconds)
+	return string.format(fromServer and L["Server, %s"] or L["Your scan, %s"], TooltipLogic.AgeText(ageSeconds))
+end
+
 local function percentText(value)
 	return string.format("%s%.0f%%", value >= 0 and "+" or "", value)
 end
@@ -118,7 +127,10 @@ local function usualLine(lines, g, f)
 	if (g.high or 0) > (g.low or math.huge) then
 		value = value .. string.format("  (%s – %s)", f.moneyShort(g.low), f.moneyShort(g.high))
 	end
-	add(lines, g.usualDays and "Usual" or "7-day avg", value)
+	if g.usualFromServer then
+		value = value .. SEP .. L["Server"]
+	end
+	add(lines, (g.usualDays or g.usualFromServer) and "Usual" or "7-day avg", value)
 end
 
 local function listedLine(lines, g, f)
@@ -270,6 +282,7 @@ end
 local function salvageLines(lines, g, f)
 	for _, salvage in ipairs(g.salvage or {}) do
 		local origin = salvage.basis == "researched" and L["estimate"] or string.format(L["%s counted"], f.number(salvage.casts))
+		origin = TooltipLogic.DATASET_LABEL[salvage.basis] and (origin .. SEP .. TooltipLogic.DATASET_LABEL[salvage.basis]) or origin
 		add(lines, salvageLabel(salvage), f.money(salvage.value) .. SEP .. origin)
 	end
 end
@@ -302,7 +315,7 @@ local function headerOf(g)
 	if not g.priceAge then
 		return {}
 	end
-	return { right = TooltipLogic.AgeText(g.priceAge), tone = g.priceStale and "warning" or nil }
+	return { right = TooltipLogic.PriceSourceText(g.priceFromServer, g.priceAge), tone = g.priceStale and "warning" or nil }
 end
 
 -- An item without any price still gets the block when a copy sits outside the logged-in character's

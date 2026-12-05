@@ -27,7 +27,7 @@ SalvageLogic.ACTION_BY_PROFESSION = { [755] = "prospect", [773] = "mill" }
 
 -- Gear this many item levels apart disenchants alike; the published classic tables step by five.
 SalvageLogic.DISENCHANT_LEVEL_BAND = 5
--- Own outcomes of an input are trusted over everyone's and over researched yields from this many casts.
+-- Counted outcomes of an input are trusted over researched yields from this many casts.
 SalvageLogic.TRUSTED_CASTS = 20
 
 local function disenchantKey(input, itemLevel)
@@ -226,48 +226,57 @@ function SalvageLogic.ResearchedYield(data, action, input)
 	return nil
 end
 
---- What one `input` gives on average when salvaged, or nil when nothing is known.
---- `sources = { own, shipped, researched }`: the player's saved store, the store shipped with the
---- addon (other players' counted outcomes), and the researched tables (see ResearchedYield); any of
---- them may be nil.
---- Returns `{ perInput, casts, basis, inputsPerCast, chances, ownCasts }`: `inputsPerCast` how many
---- items one cast destroyed on average (5 ore for a prospect), nil for researched yields; `chances`
---- each item's chance per cast with its count, `{ chance, min, max }` researched or `{ chance, each }`
---- counted (average count when it drops), nil when not known; `ownCasts` the player's own casts of
---- the group, counted towards TRUSTED_CASTS. The player's own outcomes win once there are enough of them
---- ("own"), as yields shift with skill and talents; then all counted outcomes ("counted"); then
---- researched yields ("researched", casts 0); last, the few counted outcomes there are.
-function SalvageLogic.Yield(sources, action, input)
-	local groupKey = SalvageLogic.GroupKey(action, input)
-	local own = groupTotal(sources.own, groupKey)
-	local ownCasts = own.casts
-	local yield
-	if ownCasts >= SalvageLogic.TRUSTED_CASTS then
-		yield = yieldOf(own, "own")
-	else
-		addRecord(own, groupTotal(sources.shipped, groupKey))
-		local researched, chances = SalvageLogic.ResearchedYield(sources.researched, action, input)
-		if own.casts >= SalvageLogic.TRUSTED_CASTS or (own.inputs > 0 and not researched) then
-			yield = yieldOf(own, "counted")
-		elseif researched then
-			yield = { casts = 0, basis = "researched", perInput = researched, chances = chances }
+-- Counted datasets in the order a tie goes to the later one: the player's own data wins a tie.
+local COUNTED_DATASETS = { "shipped", "community", "own" }
+
+-- The counted dataset with the most casts of the group, its epochs added up, and its name; nil when
+-- none has any. Datasets are never added together: the community holds the player's own uploads.
+local function strongestTotal(sources, groupKey)
+	local best, bestDataset
+	for _, dataset in ipairs(COUNTED_DATASETS) do
+		local total = groupTotal(sources[dataset], groupKey)
+		if total.casts > 0 and total.inputs > 0 and (not best or total.casts >= best.casts) then
+			best, bestDataset = total, dataset
 		end
 	end
+	return best, bestDataset
+end
+
+--- What one `input` gives on average when salvaged, or nil when nothing is known.
+--- `sources = { own, community, shipped, researched }`: the player's saved store, the community's
+--- store from the website, the store shipped with the addon, and the researched tables (see
+--- ResearchedYield); any of them may be nil.
+--- Returns `{ perInput, casts, basis, inputsPerCast, chances, countedCasts }`: `inputsPerCast` how
+--- many items one cast destroyed on average (5 ore for a prospect), nil for researched yields;
+--- `chances` each item's chance per cast with its count, `{ chance, min, max }` researched or
+--- `{ chance, each }` counted (average count when it drops), nil when not known; `countedCasts` the
+--- casts of the strongest counted dataset, counted towards TRUSTED_CASTS. The counted dataset with
+--- the most casts of the group answers alone (`basis` "own", "community" or "shipped"), once it has
+--- TRUSTED_CASTS casts or when nothing is researched; else researched yields ("researched", casts 0).
+function SalvageLogic.Yield(sources, action, input)
+	local counted, dataset = strongestTotal(sources, SalvageLogic.GroupKey(action, input))
+	local researched, chances = SalvageLogic.ResearchedYield(sources.researched, action, input)
+	local yield
+	if counted and (counted.casts >= SalvageLogic.TRUSTED_CASTS or not researched) then
+		yield = yieldOf(counted, dataset)
+	elseif researched then
+		yield = { casts = 0, basis = "researched", perInput = researched, chances = chances }
+	end
 	if yield then
-		yield.ownCasts = ownCasts
+		yield.countedCasts = counted and counted.casts or 0
 	end
 	return yield
 end
 
 local ACTION_OF_PREFIX = { p = "prospect", m = "mill" }
 
--- Adds `store`'s prospect and mill outcomes that gave `itemID` to `totals` (by yield key), for the
--- yield keys `counts(yieldKey)` allows.
-local function addSourceTotals(totals, store, itemID, counts)
+-- One store's prospect and mill outcomes per input, its epochs added up: `{ [yieldKey] = total }`.
+local function storeSourceTotals(store)
+	local totals = {}
 	for _, bucket in pairs(store.yields or {}) do
 		for yieldKey, record in pairs(bucket) do
 			local prefix, inputItemID = yieldKey:match("^([pm]):(%d+)$")
-			if prefix and (record.items[itemID] or 0) > 0 and counts(yieldKey) then
+			if prefix then
 				local total = totals[yieldKey] or { casts = 0, inputs = 0, items = {} }
 				totals[yieldKey] = total
 				total.action, total.inputItemID = ACTION_OF_PREFIX[prefix], tonumber(inputItemID)
@@ -275,44 +284,32 @@ local function addSourceTotals(totals, store, itemID, counts)
 			end
 		end
 	end
-end
-
--- Every cast of each yield key over `stores`.
-local function castsByYieldKey(stores)
-	local casts = {}
-	for _, store in ipairs(stores) do
-		for _, bucket in pairs(store.yields or {}) do
-			for yieldKey, record in pairs(bucket) do
-				casts[yieldKey] = (casts[yieldKey] or 0) + (record.casts or 0)
-			end
-		end
-	end
-	return casts
+	return totals
 end
 
 --- Which ore or herbs `itemID` has come from, over the counted outcomes of `stores` (a list of
---- stores): `{ { action, inputItemID, perInput, inputsPerCast, casts } }`, the most giving first.
---- `perInput` is how many of the item one destroyed input gave on average. Disenchanted gear is left
---- out: a kind of gear is no item to go and buy.
---- `community` (optional) is the community store: it holds the player's own uploaded outcomes too, so
---- its outcomes of an input count only while `stores` have fewer than TRUSTED_CASTS casts of it.
-function SalvageLogic.SourcesOf(stores, itemID, community)
+--- stores, shipped, community, own): `{ { action, inputItemID, perInput, inputsPerCast, casts } }`,
+--- the most giving first. Each input is read from the one store with the most casts of it (a tie
+--- goes to the later store); stores are never added together. `perInput` is how many of the item
+--- one destroyed input gave on average. Disenchanted gear is left out: a kind of gear is no item to
+--- go and buy.
+function SalvageLogic.SourcesOf(stores, itemID)
 	local totals = {}
 	for _, store in ipairs(stores) do
-		addSourceTotals(totals, store, itemID, function() return true end)
-	end
-	if community then
-		local knownCasts = castsByYieldKey(stores)
-		addSourceTotals(totals, community, itemID, function(yieldKey)
-			return (knownCasts[yieldKey] or 0) < SalvageLogic.TRUSTED_CASTS
-		end)
+		for yieldKey, total in pairs(storeSourceTotals(store)) do
+			if total.casts > 0 and (not totals[yieldKey] or total.casts >= totals[yieldKey].casts) then
+				totals[yieldKey] = total
+			end
+		end
 	end
 	local sources = {}
 	for _, total in pairs(totals) do
-		sources[#sources + 1] = {
-			action = total.action, inputItemID = total.inputItemID, casts = total.casts,
-			perInput = total.items[itemID] / total.inputs, inputsPerCast = total.inputs / total.casts,
-		}
+		if (total.items[itemID] or 0) > 0 and total.inputs > 0 then
+			sources[#sources + 1] = {
+				action = total.action, inputItemID = total.inputItemID, casts = total.casts,
+				perInput = total.items[itemID] / total.inputs, inputsPerCast = total.inputs / total.casts,
+			}
+		end
 	end
 	table.sort(sources, function(a, b)
 		if a.perInput ~= b.perInput then

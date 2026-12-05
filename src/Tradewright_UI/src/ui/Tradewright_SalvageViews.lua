@@ -87,10 +87,11 @@ end
 --- Where the yield comes from, in one sentence for the side pane and tooltip.
 local function yieldSource(pe, yield)
 	if yield.basis == "researched" then
-		return string.format(L["Researched chances for this kind of gear. Counted results take over after %d of your own disenchants of it (you have %d)."],
-			pe.SalvageLogic.TRUSTED_CASTS, yield.ownCasts or 0)
+		return string.format(L["Researched chances for this kind of gear. Counted results take over after %d counted disenchants of it (%d so far)."],
+			pe.SalvageLogic.TRUSTED_CASTS, yield.countedCasts or 0)
 	end
-	return string.format(L["From %d counted disenchants of this kind of gear."], yield.casts or 0)
+	return string.format(L["From %d counted disenchants of this kind of gear (%s)."], yield.casts or 0,
+		pe.TooltipLogic.DATASET_LABEL[yield.basis] or "")
 end
 
 local function tooltipPairs(pe, row, action)
@@ -99,7 +100,8 @@ local function tooltipPairs(pe, row, action)
 		return {}
 	end
 	table.insert(rows, 1, { string.format(L["%s one"], ACTION_LABEL[action]), estimateText(pe, row.salvage or row.value, row.basis) })
-	rows[#rows + 1] = { yield.basis == "researched" and L["Researched"] or string.format(L["%d counted"], yield.casts or 0), "" }
+	local counted = string.format(L["%d counted"], yield.casts or 0)
+	rows[#rows + 1] = { yield.basis == "researched" and L["Researched"] or counted, pe.TooltipLogic.DATASET_LABEL[yield.basis] or "" }
 	return rows
 end
 

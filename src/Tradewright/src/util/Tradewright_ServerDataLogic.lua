@@ -1,13 +1,46 @@
 local _, Tradewright = ...
 
 --- Pure helpers for reading the Tradewright_Data addon (data the desktop app writes from the
---- website): which of its markets a listing key belongs to. No WoW API.
+--- website): which of its markets a listing key belongs to, and which of the player's own and the
+--- server's data a reader uses. No WoW API.
 ---
 --- The server keys a market like the addon's listing keys: "<region>:<realmID>" for a retail realm
 --- house, "<region>" for retail commodities, "<region>:ah<houseID>" for a WoW Forever house and
 --- "<region>:ah<houseID>:c" for its commodities. Its item keys are the item part of a listing key.
 local ServerDataLogic = {}
 Tradewright.ServerDataLogic = ServerDataLogic
+
+-- Days a usual price must rest on before the player's own beats the server's: the server's usual
+-- price is the median of seven days.
+ServerDataLogic.OWN_USUAL_PRICE_DAYS = 7
+local DAY = 24 * 3600
+
+--- The fresher of two observations of one item on one market, used whole so a price and a quantity
+--- never come from different sides: `own = { price, quantity, seenAt }` from the player's scans,
+--- `server` the same from the website (`seenAt` its `updatedAt`), times in epoch seconds. A tie goes
+--- to the player's own; with one side only, that side. Returns the observation and "own" or
+--- "server", or nil.
+function ServerDataLogic.Fresher(own, server)
+	if server and (not own or (tonumber(server.seenAt) or 0) > (tonumber(own.seenAt) or 0)) then
+		return server, "server"
+	end
+	return own, own and "own" or nil
+end
+
+--- The usual price a deal is measured against: the player's own (`own = { usual, days, … }` as
+--- GetUsualPrice gives it) once it rests on OWN_USUAL_PRICE_DAYS days, else the server's
+--- (`serverUsual`, copper), else the own one there is. Returns the usual price table (the server's
+--- as `{ usual }`) and whether it is the server's.
+function ServerDataLogic.PickUsualPrice(own, serverUsual)
+	if own and (own.days or 0) >= ServerDataLogic.OWN_USUAL_PRICE_DAYS then
+		return own, false
+	end
+	if serverUsual then
+		return { usual = serverUsual }, true
+	end
+	return own, false
+end
+
 
 --- "retail" or "forever": the game version the website and the desktop app file data under.
 function ServerDataLogic.GameVersion(isForever)

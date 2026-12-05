@@ -97,17 +97,24 @@ do
 	check("Forever price: the house's commodities", forever:GetServerItemPrice(2770) == 33)
 end
 
--- Market estimate (Tradewright_Integrations.lua): the own price wins, the server's fills in.
+-- Market estimate (Tradewright_Integrations.lua): the fresher of the own scan and the server's
+-- price, whole (price and quantity from the same side); a tie goes to the own scan.
 do
 	loadDataAddon({ { "market", REALM, 100, "2589,1200,5,1500,,;2590,10,1,,," } })
 	local pe = newPe(false)
 	load(pe, "/../Tradewright_Professions/src/modules/Tradewright_Integrations.lua")
-	local ownPrices = { [2589] = 500 }
+	local ownPrices, seenAt = { [2589] = 500 }, 1
 	function pe:GetItemEconomySummary(itemID)
-		return { lastPrice = ownPrices[itemID], lastSeenAt = 1 }
+		return { lastPrice = ownPrices[itemID], lastSeenAt = seenAt, snapshot = { sampleSize = 77 } }
 	end
-	local price, source = pe:GetMarketEstimateCopper(2589)
-	check("Estimate: own scan wins", price == 500 and source == "cache:snapshot", source)
+	local price, source, at, quantity = pe:GetMarketEstimateCopper(2589)
+	check("Estimate: a fresher server price wins whole", price == 1200 and source == "server" and at == 100 and quantity == 5)
+	seenAt = 100
+	price, source, at, quantity = pe:GetMarketEstimateCopper(2589)
+	check("Estimate: a tie goes to the own scan, whole", price == 500 and source == "cache:snapshot" and at == 100 and quantity == 77, source)
+	seenAt = 101
+	price, source = pe:GetMarketEstimateCopper(2589)
+	check("Estimate: a fresher own scan wins", price == 500 and source == "cache:snapshot", source)
 	price, source = pe:GetMarketEstimateCopper(2590)
 	check("Estimate: server price where there is no own one", price == 10 and source == "server")
 	_G.TradewrightData = nil
@@ -121,6 +128,7 @@ do
 	local function insightsWith(serverRow, ownUsual)
 		local pe = { ForeverLogic = {} }
 		load(pe, "/src/util/Tradewright_ForeverLogic.lua")
+		load(pe, "/src/util/Tradewright_ServerDataLogic.lua")
 		load(pe, "/src/util/Tradewright_MarketLogic.lua")
 		local state = {}
 		local auction = { snapshot = { commodities = {}, items = { ["3:1084:2589"] = { p = 500, q = 3, n = 1, t = 990 } } }, history = {} }
@@ -139,8 +147,12 @@ do
 	local row = insightsWith({ usualPrice = 1000 })
 	check("Baseline: server usual price", row.ref == 1000 and row.refFromServer and row.refSource == "server usual price")
 	check("Baseline: a server baseline needs no own history", row.isDeal == true and row.discount == 0.5)
-	row = insightsWith({ usualPrice = 1000 }, { usual = 800, low = 700, high = 900, days = 5 })
-	check("Baseline: own usual price wins", row.ref == 800 and not row.refFromServer)
+	row = insightsWith({ usualPrice = 1000 }, { usual = 800, low = 700, high = 900, days = 7 })
+	check("Baseline: own usual price of 7 days wins", row.ref == 800 and not row.refFromServer)
+	row = insightsWith({ usualPrice = 1000 }, { usual = 800, low = 700, high = 900, days = 6 })
+	check("Baseline: the server's beats an own usual price of fewer days", row.ref == 1000 and row.refFromServer)
+	row = insightsWith(nil, { usual = 800, low = 700, high = 900, days = 5 })
+	check("Baseline: an own usual price of fewer days without a server one", row.ref == 800 and not row.refFromServer)
 	row = insightsWith(nil)
 	check("Baseline: without the data addon, no history, no deal", row.ref == nil and not row.isDeal)
 end
@@ -207,28 +219,28 @@ do
 	check("Community file: loot counts of epoch 0", drops[1] and drops[1].name == "Plainstrider" and drops[1].share == 0.4)
 	check("Community file: dungeons and runs absent, no error", pcall(pe.GetDungeon, pe, 1) and pcall(pe.GetSeenPlaces, pe, 3))
 
-	-- The community holds the player's uploaded loot too: it only fills sources the own data knows little of.
+	-- The community holds the player's uploaded loot too: per source one dataset answers, never added up.
 	local SL = pe.SourceLogic
-	local function store(opened)
-		return SL.EnsureStore({ tallies = { [0] = { n3 = { opened = opened, items = { [5469] = opened } } } } })
+	local function store(opened, dataset)
+		return SL.SetDataset(SL.EnsureStore({ tallies = { [0] = { n3 = { opened = opened, items = { [5469] = opened } } } } }), dataset)
 	end
-	local merged = SL.Tallies({ store(5) }, store(10))
-	check("Community tallies: fill a source the player looted few times", merged.n3.opened == 15 and merged.n3.items[5469].held == 15)
-	merged = SL.Tallies({ store(SL.OWN_TALLY_ENOUGH) }, store(10))
-	check("Community tallies: left out where the own data is enough", merged.n3.opened == SL.OWN_TALLY_ENOUGH)
-	check("Community tallies: a source only the community knows", SL.Tallies({ store(0) }, store(7)).n3.opened == 7)
+	local merged = SL.Tallies({ store(10, "community"), store(5, "own") })
+	check("Community tallies: stronger than the own data, the community answers alone", merged.n3.opened == 10
+		and merged.n3.items[5469].held == 10 and merged.n3.dataset == "community")
+	merged = SL.Tallies({ store(10, "community"), store(10, "own") })
+	check("Community tallies: a tie goes to the own data", merged.n3.opened == 10 and merged.n3.dataset == "own")
+	check("Community tallies: a source only the community knows", SL.Tallies({ SL.EnsureStore({}), store(7) }).n3.opened == 7)
 
-	-- The same for prospect and mill outcomes: the community fills inputs with fewer than TRUSTED_CASTS own casts.
+	-- The same for prospect and mill outcomes, per input.
 	local SV = pe.SalvageLogic
 	local function yields(casts)
 		return { yields = { [0] = { ["p:2770"] = { casts = casts, inputs = casts * 5, items = { [774] = casts } } } } }
 	end
 	local function castsOf(own, communityCasts)
-		local sources = SV.SourcesOf({ yields(own) }, 774, communityCasts and yields(communityCasts))
+		local sources = SV.SourcesOf({ yields(communityCasts or 0), yields(own) }, 774)
 		return sources[1] and sources[1].casts
 	end
-	check("Community yields: fill an input the player salvaged few times", castsOf(5, 10) == 15)
-	check("Community yields: left out where the own casts are enough", castsOf(SV.TRUSTED_CASTS, 10) == SV.TRUSTED_CASTS)
+	check("Community yields: the stronger dataset answers alone", castsOf(5, 10) == 10 and castsOf(12, 10) == 12)
 	check("Community yields: an input only the community knows", castsOf(0, 7) == 7)
 	check("Community yields: without the community", castsOf(5) == 5)
 end

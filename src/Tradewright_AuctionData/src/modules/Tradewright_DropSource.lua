@@ -25,9 +25,12 @@ function Tradewright:LootSourceName(source)
 	return source.name or L["an unknown creature"]
 end
 
---- How often a drop source held the item: "3 of 12 loots". `source` as GetDropSources gives it.
+--- How often a drop source held the item, and whose count that is: "3 of 12 loots · Community".
+--- `source` as GetDropSources gives it.
 function Tradewright:FormatDropCount(source)
-	return string.format(L["%d of %d loots"], source.held, source.opened)
+	local count = string.format(L["%d of %d loots"], source.held, source.opened)
+	local dataset = self.TooltipLogic.DATASET_LABEL[source.dataset]
+	return dataset and (count .. " · " .. dataset) or count
 end
 
 --- Adds where `itemID` has been looted to tooltip lines, the likeliest sources first:

@@ -116,6 +116,18 @@ function Tradewright:GetDailyPriceHistory(storageKey, fromTs)
 	return self.AddServerPriceDays and self:AddServerPriceDays(byDay, storageKey, fromTs) or byDay
 end
 
+--- An item's daily prices for the chart (GetDailyPriceHistory, server days included) and how many
+--- of them came from the server.
+function Tradewright:GetMergedDailyPriceHistory(storageKey, fromTs)
+	local byDay, serverDays = self:GetDailyPriceHistory(storageKey, fromTs), 0
+	for _, day in pairs(byDay or {}) do
+		if day.server then
+			serverDays = serverDays + 1
+		end
+	end
+	return byDay, serverDays
+end
+
 -- Start of the first day a window of `window` days reads.
 local function windowStart(window)
 	return Tradewright.MarketSignals.DayStart(Tradewright:Now()) - window * DAY
@@ -278,13 +290,19 @@ local function hourPoint(at, bucket)
 end
 
 -- Days before `beforeTs` as series points: hourly prices are kept a short while, and the days
--- before them live on as daily prices.
+-- before them live on as daily prices. The server's price fills the days the player has none of,
+-- also after `beforeTs` (a day without scans); those points carry `server = true`.
+local function dayPoint(at, day, price)
+	return { at = at, last = price, avg = price, min = tonumber(day.lo) or price, max = tonumber(day.hi) or price,
+		count = tonumber(day.n) or 0, server = day.server }
+end
+
 local function addDayPoints(pe, points, storageKey, cutoff, beforeTs)
-	for at, day in pairs(pe:GetDailyPriceHistory(storageKey, cutoff) or {}) do
+	cutoff = cutoff or 0
+	for at, day in pairs(pe:GetMergedDailyPriceHistory(storageKey, cutoff) or {}) do
 		local price = tonumber(day.p)
-		if price and at < beforeTs and at >= (cutoff or 0) then
-			points[#points + 1] = { at = at, last = price, avg = price, min = tonumber(day.lo) or price,
-				max = tonumber(day.hi) or price, count = tonumber(day.n) or 0 }
+		if price and (at < beforeTs or day.server) and at >= cutoff then
+			points[#points + 1] = dayPoint(at, day, price)
 		end
 	end
 end
@@ -330,13 +348,26 @@ local function sevenDayBaseline(pe, out, itemID)
 	end
 end
 
---- Fill a tooltip summary with what the price is compared with: the usual price once an item has enough daily history
--- (usualDays is then set), else the 7-day average. Also notes how many sell a day when the scans say.
+-- The server's usual price of an item on the current auction house (Tradewright_Data), or nil.
+local function serverUsualPrice(pe, itemID)
+	local _, row = nil, nil
+	if pe.GetServerItemPrice then
+		_, row = pe:GetServerItemPrice(itemID)
+	end
+	local usual = row and tonumber(row.usualPrice)
+	return usual and usual > 0 and usual or nil
+end
+
+--- Fill a tooltip summary with what the price is compared with: the player's usual price once it
+-- rests on 7 days, else the server's, else the player's from fewer days (usualDays is then set,
+-- usualFromServer for the server's; ServerDataLogic.PickUsualPrice), else the 7-day average. Also
+-- notes how many sell a day when the scans say.
 function Tradewright:FillPriceBaseline(out, itemID)
 	local pe = self
-	local usual, sells = pe:GetItemPriceSignals(itemID)
+	local ownUsual, sells = pe:GetItemPriceSignals(itemID)
+	local usual, fromServer = pe.ServerDataLogic.PickUsualPrice(ownUsual, serverUsualPrice(pe, itemID))
 	if usual then
-		out.usualDays = usual.days
+		out.usualDays, out.usualFromServer = usual.days, fromServer
 		out.average, out.low, out.high = usual.usual, usual.low, usual.high
 	elseif pe.GetItemHistorySeries then
 		sevenDayBaseline(pe, out, itemID)

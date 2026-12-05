@@ -41,10 +41,10 @@ local function pickRange(id, shown)
 	end
 end
 
--- Start of the item's oldest saved day, or nil without history.
+-- Start of the item's oldest day with a price, own or the server's, or nil without history.
 local function oldestDay(pe, storageKey)
 	local oldest
-	for dayTs in pairs(pe:GetDailyPriceHistory(storageKey) or {}) do
+	for dayTs in pairs(pe:GetMergedDailyPriceHistory(storageKey) or {}) do
 		oldest = math.min(oldest or dayTs, dayTs)
 	end
 	return oldest
@@ -84,19 +84,23 @@ local function layoutRangeButtons(view, shown, selected)
 	end
 end
 
--- Daily points of one stored listing, oldest first, covering today and the `days - 1` days before it.
--- Shows whatever days are saved so far, so a range is never empty just because it is not full yet.
+-- Daily points of one stored listing, oldest first, covering today and the `days - 1` days before it,
+-- the server's price filling days the player has none of; and how many days that is. Shows whatever
+-- days are known so far, so a range is never empty just because it is not full yet.
 local function dailyPoints(pe, storageKey, days)
 	local MS = pe.MarketSignals
 	local fromTs = MS.DayStart(Tradewright:Now()) - (days - 1) * DAY
-	return MS.DailyPoints(pe:GetDailyPriceHistory(storageKey, fromTs), fromTs)
+	local byDay, serverDays = pe:GetMergedDailyPriceHistory(storageKey, fromTs)
+	return MS.DailyPoints(byDay, fromTs), serverDays
 end
 
--- Chart series for a daily range: the day's middle price, the usual price as a flat line, listed quantity.
+-- Chart series for a daily range: the day's middle price, the usual price as a flat line, listed
+-- quantity; `serverDays` the days the server's price fills.
 local function dailySeries(pe, storageKey, days)
 	local usual = pe.GetUsualPrice and pe:GetUsualPrice(storageKey)
-	local series = { primary = {}, secondary = {}, quantity = {} }
-	for index, point in ipairs(dailyPoints(pe, storageKey, days)) do
+	local points, serverDays = dailyPoints(pe, storageKey, days)
+	local series = { primary = {}, secondary = {}, quantity = {}, serverDays = serverDays }
+	for index, point in ipairs(points) do
 		series.primary[index] = { at = point.at, value = point.p, meta = { min = point.lo, max = point.hi } }
 		series.quantity[index] = { at = point.at, value = point.q }
 		if usual then
@@ -138,7 +142,9 @@ function Tradewright:ShowMarketChart(view, rowData, hourly)
 	local series = hourly
 	if not range.hourly then
 		series = dailySeries(self, rowData.storageKey, range.days)
-		view.graph:SetSeriesLabels(L["Daily price"], L["Usual price"], "Listed", L["Above usual"])
+		local priceLabel = series.serverDays > 0 and string.format(L["Daily price (%d days from the server)"], series.serverDays)
+			or L["Daily price"]
+		view.graph:SetSeriesLabels(priceLabel, L["Usual price"], "Listed", L["Above usual"])
 	else
 		view.graph:SetSeriesLabels("Price", "Lowest", "Listed", nil)
 	end

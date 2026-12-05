@@ -1,7 +1,7 @@
 local _, Tradewright = ...
 
 --- Shipping the sightings store. Collected sightings can be built into the data file that ships
---- with the addon (ShipStore, run by scripts/build-source-data.lua). A player's saved store then
+--- with the addon (ShipStore, run by scripts/build-source-data.lua). The collector's saved store then
 --- drops whatever that file already states (Prune), so nothing is kept twice. No WoW API.
 ---
 --- A fact (a price, a place, a trainer's terms) is the same fact wherever it was seen, so it can be
@@ -290,9 +290,14 @@ function SourceLogic.DropEmptyObjects(store)
 	end)
 end
 
---- Deletes from a saved `store` everything the `shipped` data already states, so readers that use
---- both answer as before. Sightings that differ from or add to the shipped data stay.
+--- Deletes from a saved `store` everything the `shipped` data already states. Sightings that differ
+--- from or add to the shipped data stay. Only the collector whose store the shipped data was built
+--- from is pruned (`shipped.collected` names it): any other player's sightings are their own data,
+--- which readers weigh against the shipped data (SourceLogic.Strongest), so they are never deleted.
 function SourceLogic.Prune(store, shipped)
+	if not (shipped.collected and store.collectorID and shipped.collected[store.collectorID]) then
+		return
+	end
 	pruneSold(store, shipped)
 	for _, kind in ipairs(TAUGHT_KINDS) do
 		pruneTaught(store, shipped, kind)

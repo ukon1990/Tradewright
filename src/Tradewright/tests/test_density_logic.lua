@@ -84,8 +84,35 @@ do
 	DL.RecordSeenPlace(other, HUNTRESS, nil, { mapID = RIVERGLADES, x = 0.80, y = 0.80 })
 	DL.RecordSeenPlace(other, HUNTRESS, nil, { mapID = RIVERGLADES, x = 0.40, y = 0.40 })
 	SL.Prune(other, shipped)
-	check("Prune: a new seen place stays, a shipped one goes", #other.npcs[HUNTRESS].seenPlaces == 1
+	check("Prune: another player's seen places are their own data and stay", #other.npcs[HUNTRESS].seenPlaces == 2)
+	shipped.collected.them = 0
+	SL.Prune(other, shipped)
+	check("Prune: the shipped data's collector keeps only a new seen place", #other.npcs[HUNTRESS].seenPlaces == 1
 		and other.npcs[HUNTRESS].seenPlaces[1][2] == 0.8)
+end
+
+-- Datasets are never added together: an NPC's seen data comes from the store that knows it best.
+do
+	local function npcStore(collector, places, seenAtOnce)
+		local store = SL.EnsureStore(nil, collector)
+		for index = 1, places do
+			SL.RememberNpc(store, { npcID = HUNTRESS, name = collector, place = { mapID = RIVERGLADES, x = index / 10, y = 0.5 } })
+		end
+		DL.RecordSeenAtOnce(store, HUNTRESS, RIVERGLADES, seenAtOnce)
+		DL.RecordSeenPlace(store, HUNTRESS, nil, { mapID = RIVERGLADES, x = 0.9, y = 0.9 })
+		return store
+	end
+	local shipped, community, own = npcStore("shipped", 1, 9), npcStore("community", 3, 7), npcStore("own", 2, 4)
+	check("Strongest: the store with the most places answers, never the largest of all",
+		DL.SeenAtOnce({ shipped, community, own }, HUNTRESS, RIVERGLADES) == 7)
+	check("Strongest: own data that knows more wins", DL.SeenAtOnce({ shipped, community, npcStore("own", 5, 4) }, HUNTRESS) == 4)
+	check("Strongest: a tie goes to the own data", DL.SeenAtOnce({ shipped, community, npcStore("own", 3, 2) }, HUNTRESS) == 2)
+	check("Strongest: seen places of one store", #DL.SeenPlaces({ shipped, community, own }, HUNTRESS) == 1)
+	check("Strongest: an NPC seen in one store only", DL.NpcsSeen({ SL.EnsureStore(nil, "x"), own }, RIVERGLADES)[HUNTRESS] == "own")
+	check("Strongest: the name of the chosen store", DL.NpcsSeen({ shipped, community, own }, RIVERGLADES)[HUNTRESS] == "community")
+	-- The same NPC with three places in the own and the community data: three places, not six.
+	local twin = npcStore("own", 3, 7)
+	check("Strongest: the same three places in two datasets stay three", #SL.Npc({ community, twin }, HUNTRESS).places == 3)
 end
 
 -- Dungeon runs
@@ -138,6 +165,17 @@ do
 	SL.ShipStore(shipped, store)
 	check("Ship: dungeon counts of a closed epoch are added once", DL.Dungeon({ shipped }, MONASTERY).runs == 2
 		and DL.Dungeon({ shipped }, MONASTERY).byNpc[MONK].seenPerRun == 13 and shipped.instances[MONASTERY] == "Scarlet Monastery")
+	check("Dungeon: the same runs in two datasets are not doubled", DL.Dungeon({ shipped, store }, MONASTERY).runs == 2
+		and DL.Dungeon({ shipped, store }, MONASTERY).byNpc[MONK].lootedPerRun == 9)
+	check("Dungeon of a mob: loots of one dataset", DL.DungeonByNpc({ shipped, store })[MONK] == MONASTERY)
+	local more = SL.EnsureStore(nil, "more")
+	for _ = 1, 3 do
+		DL.RecordRunStart(more, MONASTERY, "Scarlet Monastery")
+		DL.RecordLooted(more, MONASTERY, MONK)
+	end
+	local strongest = DL.Dungeon({ shipped, more, store }, MONASTERY)
+	check("Dungeon: the dataset with the most runs answers alone", strongest.runs == 3 and strongest.byNpc[MONK].lootedPerRun == 1
+		and strongest.byNpc[MONK].seenPerRun == nil)
 	SL.Prune(store, shipped)
 	check("Prune: shipped dungeon counts and names are dropped", store.dungeons[1] == nil and store.instances[MONASTERY] == nil
 		and DL.Dungeon({ shipped, store }, MONASTERY).runs == 2)
