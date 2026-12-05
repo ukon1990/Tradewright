@@ -96,6 +96,11 @@ check("Fit: widest visible text, not the biggest number", fit._layoutColumnWidth
 check("Fit: the name takes the rest", fit._layoutColumnWidths.name == 300 - 72, fit._layoutColumnWidths.name)
 check("Fit: never narrower than width", fitTable({ money }, { { text = "1" } }, 300)._layoutColumnWidths.price == 40)
 check("Fit: shrinks toward minWidth when narrow", fitTable({ { id = "name", flex = 1, minWidth = 50 }, money }, fitRows, 80)._layoutColumnWidths.price == 30)
+local usualCalls = 0
+local usual = { id = "usual", width = 40, fitWidthOf = "price", getText = function() usualCalls = usualCalls + 1 return "1" end }
+fit = fitTable({ money, usual }, fitRows, 300)
+check("Fit: fitWidthOf takes the other column's width without reading its rows",
+	fit._layoutColumnWidths.usual == 72 and usualCalls == 0, tostring(fit._layoutColumnWidths.usual) .. "/" .. usualCalls)
 
 -- Dropping optional columns
 local columns = {

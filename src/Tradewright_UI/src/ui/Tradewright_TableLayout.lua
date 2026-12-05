@@ -181,13 +181,25 @@ function TableMixin:MeasureCellText(column, text)
 	return math.ceil(self.measureText:GetStringWidth()) + self.CELL_PAD * 2 + 2
 end
 
--- Measures every `fitContent` column against the current rows; true when a width changed, so the
--- header and rows need laying out again.
-function TableMixin:MeasureFitWidths()
-	local widths, changed = {}, false
+-- Width of every `fitContent` column's widest text over the current rows. A column with `fitWidthOf`
+-- takes the width measured for that column: measuring reads every row's text, too slow when the
+-- text is worked out per row.
+function TableMixin:FitWidths()
+	local widths = {}
 	for _, column in ipairs(self.columns or {}) do
 		local text = column.fitContent and self:WidestCellText(column)
 		widths[column.id] = text and self:MeasureCellText(column, text) or nil
+	end
+	for _, column in ipairs(self.columns or {}) do
+		widths[column.id] = widths[column.id] or (column.fitWidthOf and widths[column.fitWidthOf])
+	end
+	return widths
+end
+
+-- Measures the fit widths again; true when a width changed, so the header and rows need laying out again.
+function TableMixin:MeasureFitWidths()
+	local widths, changed = self:FitWidths(), false
+	for _, column in ipairs(self.columns or {}) do
 		changed = changed or widths[column.id] ~= (self._fitWidths and self._fitWidths[column.id])
 	end
 	self._fitWidths = widths

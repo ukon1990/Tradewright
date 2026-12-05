@@ -119,9 +119,34 @@ local function windowStart(window)
 	return Tradewright.MarketSignals.DayStart(Tradewright:Now()) - window * DAY
 end
 
+-- One cached value per stored listing and kind, dropped at the next scan observation or window change.
+local function cachedSignal(pe, kind, storageKey, compute)
+	local state = pe:GetState()
+	local window = tonumber(pe:GetSetting("auction.usualPriceDays", 14)) or 14
+	local revision = (state.auctionDataRevision or 0) .. ":" .. window
+	if state.priceSignalRevision ~= revision then
+		state.priceSignalRevision, state.priceSignalCache = revision, {}
+	end
+	local cache = state.priceSignalCache[kind] or {}
+	state.priceSignalCache[kind] = cache
+	if cache[storageKey] == nil then
+		cache[storageKey] = compute(pe, storageKey, window)
+	end
+	return cache[storageKey] or nil
+end
+
+local function computeWindowDays(pe, storageKey, window)
+	return pe:GetDailyPriceHistory(storageKey, windowStart(window)) or false
+end
+
+-- The item's days of the usual price window, built once for the usual price and the sales a day.
+local function windowDays(pe, storageKey)
+	return cachedSignal(pe, "windowDays", storageKey, computeWindowDays)
+end
+
 -- The usual price from the item's days, or false when an item has fewer than 5 days.
 local function computeUsualPrice(pe, storageKey, window)
-	local usual = pe.MarketSignals.UsualPrice(pe:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window)
+	local usual = pe.MarketSignals.UsualPrice(windowDays(pe, storageKey), Tradewright:Now(), window)
 	if usual and usual.days >= MIN_USUAL_DAYS then
 		return usual
 	end
@@ -150,23 +175,7 @@ end
 local function computeSellsPerDay(pe, storageKey, window)
 	local itemID = tonumber(pe.ForeverLogic.ParseItemIDFromStorageKey(storageKey))
 	local own = ownSalesPerDay(pe, itemID, window)
-	return pe.MarketSignals.SellsPerDay(pe:GetDailyPriceHistory(storageKey, windowStart(window)), Tradewright:Now(), window, own) or false
-end
-
--- One cached value per stored listing and kind, dropped at the next scan observation or window change.
-local function cachedSignal(pe, kind, storageKey, compute)
-	local state = pe:GetState()
-	local window = tonumber(pe:GetSetting("auction.usualPriceDays", 14)) or 14
-	local revision = (state.auctionDataRevision or 0) .. ":" .. window
-	if state.priceSignalRevision ~= revision then
-		state.priceSignalRevision, state.priceSignalCache = revision, {}
-	end
-	local cache = state.priceSignalCache[kind] or {}
-	state.priceSignalCache[kind] = cache
-	if cache[storageKey] == nil then
-		cache[storageKey] = compute(pe, storageKey, window)
-	end
-	return cache[storageKey] or nil
+	return pe.MarketSignals.SellsPerDay(windowDays(pe, storageKey), Tradewright:Now(), window, own) or false
 end
 
 local function computeWeekdayPattern(pe, storageKey)

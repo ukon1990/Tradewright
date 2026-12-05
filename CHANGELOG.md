@@ -10,6 +10,7 @@
 - Dungeons: Mobs you loot or pick the pocket of now count as seen in the run, even where nameplates cannot be read.
 - Routes: Mobs you pull and kill elsewhere are placed where you first saw them, not where they died.
 - Routes: The map in the side pane now works on retail too.
+- Market: The Market tab opens without the game stuttering.
 
 ## 1.3.0
 
