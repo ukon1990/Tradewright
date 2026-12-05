@@ -3,7 +3,8 @@ local _, Tradewright = ...
 --- Pure helpers for the sightings store: where things come from, as the player has seen it. No WoW API.
 ---
 --- A store holds
----   npcs    = { [npcKey] = { name, faction, places = { { mapID, x, y }, … } } }
+---   npcs    = { [npcKey] = { name, faction, places = { { mapID, x, y }, … }, wing } }
+---             `wing` the sub-zone of the dungeon it was looted in (the game's text)
 ---   objects = { [objectID] = { name, places } }                herb nodes, veins, chests
 ---   sold    = { [itemID] = { [npcKey] = { price, limited, seenAt } } }
 ---   taught  = { [skillLineKey] = { [recipeName] = { skillRequired, cost, seenAt, npcs = { [npcKey] = true } } } }
@@ -241,6 +242,14 @@ function SourceLogic.RememberNpc(store, sighting)
 	end
 	SourceLogic.AddPlace(npc.places, sighting.place)
 	return key
+end
+
+--- Notes the dungeon wing (sub-zone text) an NPC was met in. An empty text says nothing.
+function SourceLogic.RememberWing(store, npcID, wing)
+	local npc = store.npcs[npcID]
+	if npc and type(wing) == "string" and wing ~= "" then
+		npc.wing = wing
+	end
 end
 
 --- Records a looted node or chest and where it was. `name` is the node's, when the client gave it.

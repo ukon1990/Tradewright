@@ -314,6 +314,29 @@ do
 	check("Cleanup: creature tallies are untouched", saved.tallies[1].n7 ~= nil)
 end
 
+-- Dungeon wings
+do
+	local TRASH = 7341
+	local store = SL.EnsureStore({}, "me")
+	SL.RememberNpc(store, { npcID = TRASH, name = "Skeletal Summoner" })
+	SL.RememberWing(store, TRASH, "The Bone Pile")
+	SL.RememberWing(store, TRASH, "")
+	SL.RememberWing(store, 1, "Nowhere")
+	check("Wing: kept on a known NPC, an empty one changes nothing",
+		store.npcs[TRASH].wing == "The Bone Pile" and store.npcs[1] == nil)
+
+	local shipped = SL.ShipStore(nil, store)
+	check("Ship: the wing is shipped", shipped.npcs[TRASH].wing == "The Bone Pile")
+	SL.Prune(store, shipped)
+	check("Prune: a shipped wing is dropped", store.npcs[TRASH] == nil)
+
+	local older = SL.EnsureStore({ collectorID = "me", npcs = { [TRASH] = { places = {}, wing = "The Bone Pile" } } })
+	shipped = SL.ShipStore(nil, older)
+	local newer = SL.EnsureStore({ npcs = { [TRASH] = { places = {}, wing = "Another Hall" } } })
+	SL.Prune(newer, shipped)
+	check("Prune: a wing the shipped data lacks is kept", newer.npcs[TRASH] ~= nil)
+end
+
 do
 	local picked = SL.PickpocketedNpcs({ p1234 = {}, ["p77@2"] = {}, n55 = {}, g66 = {} })
 	check("PickpocketedNpcs: only pockets, any difficulty", picked[1234] and picked[77] and not picked[55] and not picked[66])

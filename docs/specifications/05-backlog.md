@@ -97,7 +97,7 @@
 | [f131-show-sources](issues/e16-own-sources/f131-show-sources/README.md) | Show sources in the leveling route and tooltips | done |
 | [f132-shipped-source-data](issues/e16-own-sources/f132-shipped-source-data/README.md) | Shipped source data without duplicates | done |
 | [f182-richer-npc-records](issues/e16-own-sources/f182-richer-npc-records/README.md) | Richer NPC records: level, type, title, difficulty, build | checked in game; difficulty split and chest names pending |
-| [f183-boss-and-wing-loot](issues/e16-own-sources/f183-boss-and-wing-loot/README.md) | Boss loot and dungeon wings in the sightings | open; in-game check first |
+| [f183-boss-and-wing-loot](issues/e16-own-sources/f183-boss-and-wing-loot/README.md) | Boss loot and dungeon wings in the sightings | wings done and checked in game; boss marking does not work on Forever yet |
 | [e17-scan-flow](issues/e17-scan-flow/README.md) | Scan flow: the right scan at the right time | open |
 | [f133-suggest-full-scan](issues/e17-scan-flow/f133-suggest-full-scan/README.md) | Suggest the full scan instead of a long item scan | open |
 | [f139-get-started](issues/e17-scan-flow/f139-get-started/README.md) | Get started steps and Full scan as the main button | open |

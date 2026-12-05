@@ -218,9 +218,21 @@ function Tradewright:RecordRecipeItem(itemID, itemName, classID)
 	end
 end
 
+-- The dungeon wing the player is in: the sub-zone text inside an instance, else nil.
+local function wingHere(pe)
+	if not (IsInInstance and IsInInstance() and GetSubZoneText) then
+		return nil
+	end
+	local wing = GetSubZoneText()
+	return not pe:IsSecret(wing) and wing or nil
+end
+
 -- A pulled creature belongs where it was first seen (MobDensity), not where it died at `place`.
-local function lootedNpcPlace(pe, source, place)
-	return pe.FirstSeenPlaceOf and pe:FirstSeenPlaceOf(source.guid) or place
+local function rememberLootedNpc(pe, store, source, place)
+	place = pe.FirstSeenPlaceOf and pe:FirstSeenPlaceOf(source.guid) or place
+	nameCreatureSource(pe, source)
+	SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = place })
+	SourceLogic.RememberWing(store, source.id, wingHere(pe))
 end
 
 --- Records one opened loot. `source = { kind, id, guid, name, loot }`: `kind` is "kill", "gather",
@@ -231,8 +243,7 @@ function Tradewright:RecordLootSighting(source)
 	if source.kind == "object" then
 		SourceLogic.RememberObject(store, source.id, place, source.name)
 	elseif source.kind ~= "fishing" then
-		nameCreatureSource(self, source)
-		SourceLogic.RememberNpc(store, { npcID = source.id, name = source.name, place = lootedNpcPlace(self, source, place) })
+		rememberLootedNpc(self, store, source, place)
 	end
 	local difficulty = source.kind ~= "fishing" and self.GetDifficultyKey and self:GetDifficultyKey() or nil
 	local sourceKey = SourceLogic.SourceKey(source.kind, source.id, difficulty)

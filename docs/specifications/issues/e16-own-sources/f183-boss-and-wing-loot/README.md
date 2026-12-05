@@ -32,8 +32,16 @@ Loot from a dungeon boss is marked as boss loot with the game's encounter id, an
 - [ ] In game: the open questions answered, written under "Findings" here
 - [ ] Killing a dungeon boss and looting it saves the boss's npc with its encounter id
 - [ ] Trash looted right after a boss is not marked as the boss (test)
-- [ ] An NPC looted in a dungeon with a sub-zone keeps that sub-zone with its place
-- [ ] `npm run storage:report` shows the new fields do not grow the saved file much
+- [x] An NPC looted in a dungeon with a sub-zone keeps that sub-zone with its place (checked in Blackfathom Deeps on Forever)
+- [x] `npm run storage:report` shows the new fields do not grow the saved file much (one number per boss, one text per looted dungeon NPC)
+
+## Done differently
+
+- Wings are committed on their own. Boss marking is not: in Blackfathom Deeps on Forever no boss was marked and `encounters` stayed empty, though six bosses were killed and looted. Next: find out whether `ENCOUNTER_START`/`ENCOUNTER_END` fire in Forever dungeons and whether `boss1`'s guid is readable.
+- Bosses (planned) are the creatures shown as `boss1`–`boss5` during a won encounter (`ENCOUNTER_START`, `INSTANCE_ENCOUNTER_ENGAGE_UNIT`, `ENCOUNTER_END` with success), not loot opened in a time window after it. Trash can then never be taken for the boss, and the boss is marked even when nobody loots it.
+- The wing and the encounter name are kept as plain text (`npcs[id].wing`), not as indexes into `store.texts`: a repeated string is one constant in the saved file anyway, and shipping needs no re-indexing.
+- No migration step: `wing` is an optional field.
+- A boss whose guid is secret (retail instances) is not marked.
 
 ## Findings
 

@@ -172,6 +172,7 @@ read_globals = {
 	"IsInGroup",
 	"IsInGuild",
 	"IsInInstance",
+	"GetSubZoneText",
 	"IsInRaid",
 	"IsAltKeyDown",
 	"IsModifiedClick",

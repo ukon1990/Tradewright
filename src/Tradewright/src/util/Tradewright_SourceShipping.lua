@@ -42,6 +42,7 @@ local function shipNpcs(shipped, store)
 			local target = shipped.npcs[npcKey] or { places = {} }
 			shipped.npcs[npcKey] = target
 			target.name, target.faction = npc.name or target.name, mergeFaction(target.faction, npc.faction)
+			target.wing = npc.wing or target.wing
 			addPlaces(target.places, npc.places)
 			DensityLogic.MergeSeen(target, npc)
 			NpcInfoLogic.Ship(shipped, target, store, npc)
@@ -136,11 +137,10 @@ function SourceLogic.ShipStore(shipped, store)
 	for _, kind in ipairs(TAUGHT_KINDS) do
 		shipTaught(shipped, store, kind)
 	end
-	for recipeName, itemID in pairs(store.recipeItems) do
-		shipped.recipeItems[recipeName] = itemID
-	end
-	for instanceID, name in pairs(store.instances) do
-		shipped.instances[instanceID] = name
+	for _, name in ipairs({ "recipeItems", "instances" }) do
+		for key, value in pairs(store[name]) do
+			shipped[name][key] = value
+		end
 	end
 	shipped.collected[store.collectorID] = shipEpochs(shipped, store, shipped.collected[store.collectorID] or 0)
 	return shipped
@@ -166,18 +166,28 @@ local function placesNotIn(places, known)
 	return kept
 end
 
+-- Name and wing: each either unset in the saved entry or the shipped one's.
+local function sameKnownFacts(npc, known)
+	for _, field in ipairs({ "name", "wing" }) do
+		if npc[field] ~= nil and npc[field] ~= known[field] then
+			return false
+		end
+	end
+	return true
+end
+
 -- An NPC is dropped once the shipped data says everything the saved entry says.
 local function pruneNpcs(store, shipped)
 	for npcKey, npc in pairs(store.npcs) do
 		local known = shipped.npcs[npcKey]
 		if known then
 			npc.places = placesNotIn(npc.places, known.places)
-			local sameName = npc.name == nil or npc.name == known.name
+			local sameFacts = sameKnownFacts(npc, known)
 			local moreSeen = DensityLogic.PruneSeen(npc, known)
 			-- Runs at login on saved data of any age: a record it cannot read is kept as it is.
 			local ok, moreInfo = pcall(NpcInfoLogic.Prune, store, npc, shipped, known)
 			moreInfo = moreInfo or not ok
-			if sameName and not moreSeen and not moreInfo and not npc.places[1] and mergeFaction(known.faction, npc.faction) == known.faction then
+			if sameFacts and not moreSeen and not moreInfo and not npc.places[1] and mergeFaction(known.faction, npc.faction) == known.faction then
 				store.npcs[npcKey] = nil
 			end
 		end
@@ -287,14 +297,12 @@ function SourceLogic.Prune(store, shipped)
 	for _, kind in ipairs(TAUGHT_KINDS) do
 		pruneTaught(store, shipped, kind)
 	end
-	for recipeName, itemID in pairs(store.recipeItems) do
-		if shipped.recipeItems[recipeName] == itemID then
-			store.recipeItems[recipeName] = nil
-		end
-	end
-	for instanceID, name in pairs(store.instances) do
-		if shipped.instances[instanceID] == name then
-			store.instances[instanceID] = nil
+	-- Plain lookups: an entry goes when the shipped data holds the same value.
+	for _, name in ipairs({ "recipeItems", "instances" }) do
+		for key, value in pairs(store[name]) do
+			if shipped[name][key] == value then
+				store[name][key] = nil
+			end
 		end
 	end
 	pruneNpcs(store, shipped)
