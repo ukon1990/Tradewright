@@ -211,19 +211,34 @@ local function opportunitiesSection()
 	} }
 end
 
-local function craftsSection()
-	return { title = L["Crafts"], items = {
+local function announcesCooldowns(pe)
+	return pe:GetSetting("crafts.announceCooldowns", false)
+end
+
+-- A check per recipe known to have a cooldown, so the login message can leave some out.
+local function addCooldownRecipeChecks(pe, items)
+	for _, recipe in ipairs(pe.GetKnownCooldownRecipes and pe:GetKnownCooldownRecipes() or {}) do
+		items[#items + 1] = { kind = "check", label = "    " .. recipe.name, path = recipe.path, default = true,
+			visible = announcesCooldowns }
+	end
+end
+
+local function craftsSection(pe)
+	local section = { title = L["Crafts"], items = {
 		{ kind = "select", label = L["Make enough for"], path = "crafts.restockDays", default = 1,
 			options = choices({ 1, 2, 3, 7 }, L["%d days of sales"]), onChange = refreshEconomy },
 		{ kind = "check", label = L["Use my own recipes when a reagent is cheaper to craft"], path = "crafts.useCheapestSource",
-			default = true, onChange = function(pe)
+			default = true, onChange = function()
 				pe:InvalidateCraftOpportunityCaches()
 				refreshEconomy(pe)
 			end },
-		{ kind = "check", label = L["Tell me at login when a cooldown craft is ready"], path = "crafts.announceCooldowns", default = true },
+		{ kind = "check", label = L["Tell me at login when a cooldown craft is ready"], path = "crafts.announceCooldowns", default = false,
+			onChange = function() SettingsTab:Refresh() end },
 		{ kind = "check", label = L["Include optional reagents in the craft scan"], path = "auction.craftScanIncludeOptionalSlots",
 			default = false, visible = isRetail },
 	} }
+	addCooldownRecipeChecks(pe, section.items)
+	return section
 end
 
 local function professionScanSection()
@@ -349,7 +364,7 @@ local function buildCategories(pe)
 		} },
 		{ key = "prices", label = L["Prices"], sections = { auctionHouseSection(pe), feesSection(), goldSection() } },
 		{ key = "opportunities", label = L["Opportunities"], sections = { opportunitiesSection() } },
-		{ key = "crafting", label = L["Crafting"], sections = { craftsSection(), professionScanSection(), craftingOrdersSection() } },
+		{ key = "crafting", label = L["Crafting"], sections = { craftsSection(pe), professionScanSection(), craftingOrdersSection() } },
 		{ key = "inventory", label = L["Inventory & mail"], sections = { inventorySection(), mailSection(pe), bagsSection() } },
 		-- A category with `pane` fills the settings area with a frame of its own instead of settings.
 		{ key = "protected", label = L["Protected items"], sections = {},

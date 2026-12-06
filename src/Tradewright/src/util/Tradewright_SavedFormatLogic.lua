@@ -49,7 +49,20 @@ local function dropSupplyHeldBefore(saved)
 	end
 end
 
-SavedFormatLogic.STEPS.TradewrightDB = { moveMinProfitToCopper, capHourlyRetention, dropSupplyHeldBefore }
+-- The global cooldown right after a craft was saved as a cooldown on every recipe of the
+-- profession, unlearned ones included. Which entries were real cannot be told apart, so all go; opening a profession
+-- window reads the real ones again.
+local function dropRecipeCooldowns(saved)
+	for _, character in pairs(type(saved.characters) == "table" and saved.characters or {}) do
+		if type(character) == "table" then
+			character.recipeCooldowns = nil
+		end
+	end
+end
+
+SavedFormatLogic.STEPS.TradewrightDB = {
+	moveMinProfitToCopper, capHourlyRetention, dropSupplyHeldBefore, dropRecipeCooldowns,
+}
 -- Quest objects were kept as sources although they give only quest items, which are not counted.
 local function dropQuestObjects(saved)
 	Tradewright.SourceLogic.DropEmptyObjects(saved)

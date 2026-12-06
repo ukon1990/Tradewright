@@ -131,9 +131,21 @@ do
 	SFL.Migrate(base, SFL.STEPS.TradewrightDB)
 	local row = base.settings.supplyList.rows[1]
 	check("Base: a supply row loses what was held before and keeps the rest",
-		row.heldBefore == nil and row.quantity == 20 and row.stocked == 4 and base.formatVersion == 3)
+		row.heldBefore == nil and row.quantity == 20 and row.stocked == 4 and base.formatVersion >= 3)
 	check("Base: saved data without a supply list goes through",
-		#SFL.Migrate({ formatVersion = 2 }, SFL.STEPS.TradewrightDB).ran == 1)
+		#SFL.Migrate({ formatVersion = 2 }, SFL.STEPS.TradewrightDB).ran == 2)
+end
+
+-- Base step 4: recipe cooldowns saved from the global cooldown are dropped
+do
+	local base = { formatVersion = 3, characters = {
+		["Cali-Void"] = { recipeCooldowns = { [17562] = 100 }, money = 5 }, broken = 1 } }
+	SFL.Migrate(base, SFL.STEPS.TradewrightDB)
+	check("Base: saved recipe cooldowns are dropped, the rest of the character stays",
+		base.characters["Cali-Void"].recipeCooldowns == nil and base.characters["Cali-Void"].money == 5
+		and base.formatVersion == 4)
+	check("Base: saved data without characters goes through",
+		#SFL.Migrate({ formatVersion = 3 }, SFL.STEPS.TradewrightDB).ran == 1)
 end
 
 -- A saved auction file from 1.1.0, through every step

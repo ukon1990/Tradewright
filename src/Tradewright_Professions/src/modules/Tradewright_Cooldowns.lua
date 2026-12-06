@@ -8,6 +8,9 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 
 local READ_DELAY = 1
 local LOGIN_ANNOUNCE_DELAY = 5
+-- Right after a craft the client reports the global cooldown on every recipe. Real profession
+-- cooldowns last many hours, so anything shorter is not one.
+local MIN_COOLDOWN_SECONDS = 3600
 
 local function cooldownStore(pe, characterKey)
 	local character = pe.db and pe.db.characters and pe.db.characters[characterKey]
@@ -18,11 +21,21 @@ local function cooldownStore(pe, characterKey)
 	return character.recipeCooldowns
 end
 
--- Seconds left on a recipe's cooldown as the client reports it, or nil.
+-- The recipe list holds every recipe of the profession, also those the character has not learned,
+-- and the client reports cooldowns on those too.
+local function isLearned(recipeID)
+	local ok, info = pcall(C_TradeSkillUI.GetRecipeInfo, recipeID)
+	return ok and type(info) == "table" and info.learned == true
+end
+
+-- Seconds left on a learned recipe's cooldown as the client reports it, or nil.
 local function secondsLeft(recipeID)
+	if not isLearned(recipeID) then
+		return nil
+	end
 	local ok, seconds = pcall(C_TradeSkillUI.GetRecipeCooldown, recipeID)
 	seconds = ok and tonumber(seconds) or nil
-	if seconds and seconds > 0 then
+	if seconds and seconds >= MIN_COOLDOWN_SECONDS then
 		return seconds
 	end
 	return nil
@@ -30,7 +43,8 @@ end
 
 --- Read the cooldown of every recipe of the open profession. Returns how many are on cooldown.
 function Tradewright:ReadOpenProfessionCooldowns()
-	if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeCooldown) then
+	if not (C_TradeSkillUI and C_TradeSkillUI.GetAllRecipeIDs and C_TradeSkillUI.GetRecipeCooldown
+		and C_TradeSkillUI.GetRecipeInfo) then
 		return 0
 	end
 	local store = cooldownStore(self, self:GetCharacterKey())
@@ -82,13 +96,55 @@ local function recipeName(recipeID)
 	return name or (GetSpellInfo and GetSpellInfo(recipeID)) or L["A cooldown craft"]
 end
 
--- One chat line per ready cooldown, said once after login when the setting asks for it.
+-- Each recipe's login message can be switched off on its own; a missing setting means on.
+local function announcePath(recipeID)
+	return "crafts.cooldownAnnounce." .. tostring(recipeID)
+end
+
+function Tradewright:IsCooldownAnnounced(recipeID)
+	return self:GetSetting(announcePath(recipeID), true) ~= false
+end
+
+--- Every recipe some character has a cooldown on record for, as `{ recipeID, name, path }` sorted by
+--- name, where `path` is the setting that switches its login message.
+function Tradewright:GetKnownCooldownRecipes()
+	local seen, recipes = {}, {}
+	for _, character in pairs(self.db and self.db.characters or {}) do
+		for recipeID in pairs(character.recipeCooldowns or {}) do
+			if not seen[recipeID] then
+				seen[recipeID] = true
+				recipes[#recipes + 1] = { recipeID = recipeID, name = recipeName(recipeID), path = announcePath(recipeID) }
+			end
+		end
+	end
+	table.sort(recipes, function(a, b) return a.name < b.name end)
+	return recipes
+end
+
+-- One chat line per character with ready cooldowns, said once after login when the setting asks for it.
+-- An alchemist can have a dozen ready recipes on a shared cooldown, so a line per recipe floods chat.
 local function announceReadyCooldowns(pe)
-	if pe:GetSetting("crafts.announceCooldowns", true) == false then
+	if not pe:GetSetting("crafts.announceCooldowns", false) then
 		return
 	end
+	local readyByCharacter, characterKeys = {}, {}
 	for _, ready in ipairs(pe:GetCooldownSummary().ready) do
-		pe:PrintMessage(string.format(L["%s is off cooldown on %s."], recipeName(ready.recipeID), ready.characterKey))
+		if pe:IsCooldownAnnounced(ready.recipeID) and not readyByCharacter[ready.characterKey] then
+			readyByCharacter[ready.characterKey] = {}
+			characterKeys[#characterKeys + 1] = ready.characterKey
+		end
+		if pe:IsCooldownAnnounced(ready.recipeID) then
+			table.insert(readyByCharacter[ready.characterKey], ready.recipeID)
+		end
+	end
+	table.sort(characterKeys)
+	for _, characterKey in ipairs(characterKeys) do
+		local recipeIDs = readyByCharacter[characterKey]
+		if #recipeIDs == 1 then
+			pe:PrintMessage(string.format(L["%s has %s off cooldown."], characterKey, recipeName(recipeIDs[1])))
+		else
+			pe:PrintMessage(string.format(L["%s has %d recipes off cooldown."], characterKey, #recipeIDs))
+		end
 	end
 end
 

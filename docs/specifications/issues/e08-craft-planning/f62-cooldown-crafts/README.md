@@ -20,7 +20,7 @@ Recipes with a cooldown show whether they are ready or how long is left, per cha
 - Crafts row second line: "cooldown ready" or "cooldown in 1 day 4 hours"; `Make` is capped at 1 for a ready cooldown and 0 while waiting
 - Crafts filter value "Cooldowns" in the profit-state filter
 - Footer: "1 cooldown ready · next in 1 day 4 hours" across all characters
-- Setting "Tell me when a cooldown craft is ready" (on): one chat line at login naming the recipe and character
+- Setting "Tell me at login when a cooldown craft is ready" (off): one chat line per character with ready cooldowns; each known cooldown recipe has its own check under it
 - F60 reads `hasCooldown` to keep these recipes out of the craft branch
 
 ## Status
@@ -44,7 +44,7 @@ Added later, in-game check pending:
 
 - Crafts footer: "1 cooldown ready · next in 1 day 4 hours" across all characters (`MaterialLogic.SummarizeCooldowns`, `CooldownFooter`)
 - "Cooldowns" in the profit-state filter
-- Setting "Tell me at login when a cooldown craft is ready" (on): one chat line per ready cooldown, naming the recipe and character
+- Setting "Tell me at login when a cooldown craft is ready" (off): one chat line per character ("Cali-Void has 3 recipes off cooldown."), and a check per known cooldown recipe to leave it out. Cooldowns under an hour are not stored: right after a craft the client reports the global cooldown on every recipe; only learned recipes are read
 - A cooldown stays "ready" until the profession window is opened again after using it, so the login line repeats until then
 
 ## Acceptance criteria
