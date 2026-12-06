@@ -18,7 +18,7 @@ Outside instances the addon notes where the player stands when a mob's nameplate
 - Different seen: per mob and map, the most different spawns met within ten minutes (`npcs[npcID].seenInWindow = { [mapID] = count }`), kept like Seen at once (the larger count wins)
 - Shipping merges seen places like looted places and keeps the larger count; pruning drops seen places the shipped data has and seen places that are also looted places
 - Pure logic with tests: recording places, counting within the window, shipping and pruning
-- Map: looted places as filled circles, places seen only as hollow rings; the spot tooltip says "seen here" or "looted here"
+- Map: all places of a mob looted anywhere as filled circles; hollow rings ("Seen about here") only for mobs never looted
 - Mobs and nodes: mobs seen but never looted are listed as "Seen only" with no worth or rating; Density reads "23 seen · 6 at once"; Spots counts both kinds; Counts for me does not hide seen-only mobs (it is about loot the character cannot take, and they have none yet)
 - Help: seen places are where the player was when the mob came into view, so they can be off by up to the nameplate range
 

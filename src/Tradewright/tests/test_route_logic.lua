@@ -156,6 +156,12 @@ do
 
 	local inUngoro = RL.BrowseTargets(browseInput(store, minerSkinner, UNGORO))
 	check("Browse targets: one zone keeps only what was looted there", #inUngoro == 3 and inUngoro[1].places[1][1] == UNGORO)
+	local seenInput = browseInput(store, minerSkinner, -1)
+	seenInput.seenNpcs = { [byName["Frostsaber Stalker"].target.id] = false }
+	local seenHere = RL.BrowseTargets(seenInput)
+	check("Browse targets: a mob looted elsewhere and seen here keeps its loot", #seenHere == 1 and seenHere[1].mapID == -1 and seenHere[1].loots > 0)
+	check("Looted npcs: mobs only, wherever looted", RL.LootedNpcs(seenInput.tallies)[byName["Frostsaber Stalker"].target.id]
+		and not RL.LootedNpcs(seenInput.tallies)[9001])
 	check("Browse targets: what does not count for the character is left out", #RL.BrowseTargets(browseInput(store, skinner, UNGORO)) == 2)
 
 	local items = RL.BrowseItems(browseInput(store, minerSkinner))

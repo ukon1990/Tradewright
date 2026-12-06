@@ -154,7 +154,9 @@ local function showSpotTooltip(dot)
 	GameTooltip:SetOwner(dot, "ANCHOR_RIGHT")
 	GameTooltip:SetText(dot.spot.name or "")
 	-- A seen place is where the player stood when the mob came into view, so only about there.
-	GameTooltip:AddLine(dot.spot.seen and L["Seen about here"] or L["Looted here"], 0.66, 0.69, 0.72)
+	if dot.spot.seen then
+		GameTooltip:AddLine(L["Seen about here"], 0.66, 0.69, 0.72)
+	end
 	GameTooltip:AddLine(string.format(L["%.1f, %.1f · click to set the waypoint"], dot.spot.x * 100, dot.spot.y * 100), 0.66, 0.69, 0.72)
 	GameTooltip:Show()
 end
@@ -175,7 +177,7 @@ local function newDot(pe, map)
 	return dot
 end
 
--- A looted place is a filled disc with a dark ring; a place only seen is a coloured ring around a
+-- A place is a filled disc with a dark ring; one of a mob never looted is a coloured ring around a
 -- dark middle. Picked ones are gold, the others grey.
 local function paintDot(pe, dot, spot)
 	local color = spot.highlight and "gold" or "textMuted"
@@ -397,8 +399,8 @@ function Tradewright:CreatePlaceMap(parent)
 end
 
 --- `places` lists (`{ { mapID, x, y }, … }`, with the name each is shown by) as zones for SetZones.
---- `groups = { { places, name, highlight, seen }, … }`; `seen` marks places where a mob was seen,
---- not looted.
+--- `groups = { { places, name, highlight, seen }, … }`; `seen` marks the places of a mob
+--- seen but never looted anywhere.
 function Tradewright:PlaceMapZones(groups)
 	local zones, byMap = {}, {}
 	for _, group in ipairs(groups) do

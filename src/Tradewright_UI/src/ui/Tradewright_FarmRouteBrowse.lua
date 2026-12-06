@@ -314,13 +314,13 @@ local MODES = {
 			for _, entry in ipairs(item.entries) do
 				local picked = entry == item.picked
 				groups[#groups + 1] = { places = entry.places, name = entry.name, highlight = picked }
-				groups[#groups + 1] = { places = entry.seenPlaces or {}, name = entry.name, highlight = picked, seen = true }
+				groups[#groups + 1] = { places = entry.seenPlaces or {}, name = entry.name, highlight = picked }
 			end
 			return pe:PlaceMapZones(groups), L["No places kept for it"]
 		end,
 		first = { label = L["Show its routes"], run = function(pe, item) pe:OpenFarmRoutes(item.itemID) end },
 		second = {
-			label = L["Follow this place"], enabled = function(item) return item.picked.places[1] ~= nil end,
+			label = L["Follow this place"], enabled = function(item) return spotCount(item.picked) > 0 end,
 			run = function(pe, item) pe:FollowRoute(item.picked.name or "", pe:BrowseEntrySpots(item.picked)) end,
 		},
 		emptyTitle = L["Nothing looted here yet"],
@@ -348,7 +348,7 @@ local MODES = {
 		mapZones = function(pe, entry)
 			local zones = pe:PlaceMapZones({
 				{ places = entry.places, name = entry.name, highlight = true },
-				{ places = entry.seenPlaces or {}, name = entry.name, highlight = true, seen = true },
+				{ places = entry.seenPlaces or {}, name = entry.name, highlight = true, seen = entry.seenOnly },
 			})
 			return zones, entry.run and L["No map inside dungeons: the game gives no position there."] or L["No places kept"]
 		end,

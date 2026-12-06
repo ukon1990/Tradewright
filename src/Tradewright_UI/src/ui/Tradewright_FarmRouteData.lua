@@ -83,6 +83,7 @@ local function browseInput(pe, filters)
 	local input = {
 		tallies = pe:GetLootTallies(), character = filters.countsForMe and pe:GetRouteCharacter() or ANY_CHARACTER,
 		valueOf = itemValues(pe), subclassOf = tradeGoodSubclass, describe = describeTarget(pe), mapID = filters.mapID,
+		seenNpcs = filters.mapID and pe:GetNpcsSeen(filters.mapID) or nil,
 	}
 	local dungeon = filters.dungeon
 	if dungeon then
@@ -115,19 +116,16 @@ local function seenOnlyEntry(pe, npcID, name, mapID)
 	return entry
 end
 
--- Adds the mobs seen on the filters' zone that no row lists yet, when mobs are listed and not for a
+-- Adds the mobs seen on the filters' zone that were never looted anywhere, when mobs are listed and not for a
 -- dungeon, where nothing is seen by place. Counts for me does not hide them: it is about loot the
 -- character cannot take, and a mob only seen has no loot yet.
 local function addSeenOnly(pe, rows, filters)
 	if filters.dungeon or (filters.kind and filters.kind ~= "mob") then
 		return
 	end
-	local listed = {}
-	for _, row in ipairs(rows) do
-		listed[row.target.key] = true
-	end
+	local looted = RouteLogic.LootedNpcs(pe:GetLootTallies())
 	for npcID, name in pairs(pe:GetNpcsSeen(filters.mapID)) do
-		if not listed["npc:" .. npcID] then
+		if not looted[npcID] then
 			rows[#rows + 1] = seenOnlyEntry(pe, npcID, name, filters.mapID)
 		end
 	end

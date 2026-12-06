@@ -33,18 +33,20 @@ function RouteLogic.TargetDrops(target)
 end
 
 -- One browse row for a target: its name, kind, places (only those on `mapID` when given), loots and
--- worth. nil for a target with no place on `mapID`.
-local function browseEntry(target, described, mapID)
+-- worth. nil for a target neither looted nor seen on `mapID`.
+local function browseEntry(target, described, input)
+	local mapID = input.mapID
+	local seenHere = target.type == "npc" and input.seenNpcs and input.seenNpcs[target.id] ~= nil
 	local places = described.places or {}
 	if mapID then
 		places = RouteLogic.PlacesOn(places, mapID)
-		if not places[1] then
+		if not places[1] and not seenHere then
 			return nil
 		end
 	end
 	return {
 		target = target, name = described.name, kind = RouteLogic.TargetKind(target), places = places,
-		mapID = places[1] and places[1][1], loots = target.loots, perLoot = target.perLoot,
+		mapID = places[1] and places[1][1] or mapID, loots = target.loots, perLoot = target.perLoot,
 		drops = (RouteLogic.TargetDrops(target)),
 	}
 end
@@ -65,12 +67,24 @@ function RouteLogic.BrowseTargets(input)
 	local entries = {}
 	for _, target in pairs(RouteLogic.Targets(input)) do
 		if not input.keep or input.keep(target) then
-			entries[#entries + 1] = browseEntry(target, input.describe(target), input.mapID)
+			entries[#entries + 1] = browseEntry(target, input.describe(target), input)
 		end
 	end
 	RouteLogic.RateRoutes(entries)
 	table.sort(entries, byWorthThenName)
 	return entries
+end
+
+--- Every NPC ever looted, anywhere: `{ [npcID] = true }`. `tallies` as SourceLogic.Tallies gives them.
+function RouteLogic.LootedNpcs(tallies)
+	local looted = {}
+	for sourceKey in pairs(tallies) do
+		local kind, id = Tradewright.SourceLogic.ParseSourceKey(sourceKey)
+		if kind == "kill" or kind == "gather" or kind == "pickpocket" then
+			looted[id] = true
+		end
+	end
+	return looted
 end
 
 -- How a target gives an item, from the source that held it most: "kill", "pickpocket", or the
