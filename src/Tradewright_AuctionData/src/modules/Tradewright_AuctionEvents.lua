@@ -111,7 +111,7 @@ function Tradewright:OnAuctionHouseShow()
 	self:RefreshAuctionHousePanel()
 	self:RetryPrimeAuctionPanelRows(1)
 	self:GetState().auctionPricesWaitingForFullScan = nil
-	if self:CanStartFullAuctionSideActions(false) then
+	if self:GetSetting("auction.scanOnOpen", true) ~= false and self:CanStartFullAuctionSideActions(false) then
 		queueStalePricesOnOpen(self)
 		self:StartAuctionRoiEnrichment(self:BuildAuctionVisibleItemIDs())
 	end

@@ -43,39 +43,9 @@ local function hasProfessionSpecs()
 	return C_ProfSpecs ~= nil and C_ProfSpecs.GetConfigIDForSkillLine ~= nil
 end
 
--- `scale` multiplies the value before formatting (0.25 -> "25%").
-local function choices(values, format, scale)
-	local options = {}
-	for _, value in ipairs(values) do
-		options[#options + 1] = { value = value, label = string.format(format, value * (scale or 1)) }
-	end
-	return options
-end
-
--- How long daily prices are kept: up to a year in days, then in years.
-local function dailyRetentionChoices()
-	local options = choices({ 90, 180 }, L["%d days"])
-	options[#options + 1] = { value = 365, label = L["1 year"] }
-	options[#options + 1] = { value = 730, label = L["2 years"] }
-	return options
-end
-
--- Shares of the market price for the low-price warning, with Off first.
-local function lowPriceChoices()
-	local options = choices({ 0.25, 0.35, 0.5, 0.75 }, L["%d%% of the market price"], 100)
-	table.insert(options, 1, { value = 0, label = L["Off"] })
-	return options
-end
-
--- Copper amounts as plain "25s" / "1g" labels.
-local function moneyChoices(values)
-	local options = {}
-	for _, copper in ipairs(values) do
-		local label = copper >= 10000 and string.format("%dg", copper / 10000) or string.format("%ds", copper / 100)
-		options[#options + 1] = { value = copper, label = label }
-	end
-	return options
-end
+local SettingsChoices = Tradewright.SettingsChoices
+local choices, dailyRetentionChoices = SettingsChoices.Choices, SettingsChoices.DailyRetention
+local lowPriceChoices, moneyChoices = SettingsChoices.LowPrice, SettingsChoices.Money
 
 local function generalSection(pe)
 	return { title = L["General"], items = {
@@ -164,6 +134,8 @@ local function auctionHouseSection(pe)
 		{ kind = "note", text = L["Price steps: the cheapest prices of an item and how many are listed at each. Price gaps use them."] },
 		{ kind = "select", label = L["Refresh prices older than"], path = "auction.priceFreshnessMinutes", default = 15,
 			options = choices({ 5, 15, 30, 60, 180 }, L["%d minutes"]) },
+		{ kind = "check", label = L["Check old prices when the auction house opens"], path = "auction.scanOnOpen", default = true },
+		{ kind = "note", text = L["Off: prices are only checked when you start a scan yourself."] },
 		{ kind = "check", label = L["Suggest a full scan when one is ready"], path = "auction.suggestFullScan", default = true },
 		{ kind = "note", text = L["Off: every price older than an hour is checked one by one when the auction house opens."] },
 		{ kind = "select", label = L["Warn before posting under"], path = "auction.dumpLowFactor", default = pe.DEFAULT_DUMP_LOW_FACTOR,
