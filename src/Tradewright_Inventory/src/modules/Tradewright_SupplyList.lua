@@ -20,8 +20,7 @@ function Tradewright:GetSupplyList()
 end
 
 --- What `characterKey` holds of an item, bags and bank, as its holdings saved it (the logged-in
---- character's bags are saved at every bag change). A row's `heldBefore` and every later look come
---- from this one count, so a bank seen for the first time is not taken for supplies coming in.
+--- character's bags are saved at every bag change).
 function Tradewright:GetSupplyHeldBy(characterKey, itemID)
 	return self.ProtectionLogic.HeldBy(self:GetItemHoldings()[characterKey], itemID)
 end
@@ -38,15 +37,16 @@ function Tradewright:OnSupplyListChanged()
 	end
 end
 
---- Puts `quantity` of an item on the list for `forCharacter` (the logged-in character when nil).
---- Returns the row.
+--- Asks for `forCharacter` (the logged-in character when nil) to hold `quantity` of an item in all.
+--- What it already holds counts at once, so only the rest is still needed. Returns the row.
 function Tradewright:AddSupplyItem(itemID, quantity, forCharacter)
 	forCharacter = forCharacter or self:GetCharacterKey()
-	local row = SL.Add(self:GetSupplyList(), {
-		itemID = itemID, quantity = quantity, forCharacter = forCharacter, addedBy = self:GetCharacterKey(),
-		now = time(), heldBefore = self:GetSupplyHeldBy(forCharacter, tonumber(itemID)),
+	local list = self:GetSupplyList()
+	local row = SL.Add(list, {
+		itemID = itemID, quantity = quantity, forCharacter = forCharacter, addedBy = self:GetCharacterKey(), now = time(),
 	})
 	if row then
+		SL.NoteHeld(list, forCharacter, function(heldItemID) return self:GetSupplyHeldBy(forCharacter, heldItemID) end, time())
 		self:OnSupplyListChanged()
 	end
 	return row

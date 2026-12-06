@@ -112,7 +112,9 @@ PROTECTED ITEMS
 		body = [=[ASK FOR AN ITEM ON ANY CHARACTER
 • Shift-Ctrl-click an item anywhere, pick Add to supplies… in the bag menu, use Add item in the Supplies tab,
   or type /tw supplies add <item link or ID> [count] [character].
-• Say how many and which character needs them. The same item for the same character adds to its row.
+• Say how many the character should have in all and which character needs them. What it already holds
+  counts, so Got is what it has now and only the rest is bought or mailed.
+• The same item for the same character adds to its row.
 
 GET IT ON ANOTHER CHARACTER
 • Supplies join the auction house cart and the vendor window, marked with the character they are for.

@@ -31,11 +31,11 @@ A saved, account-wide list of supplies, and pure logic for adding, merging, coun
 ## Done differently
 
 - No migration step: the list is a new key, `TradewrightDB.settings.supplyList`, beside the protection rules; a file without it simply has no list yet. Nothing saved before changes shape.
-- Rows have no `note` and no `sentAt`; `stocked up` counts what came on top of `heldBefore` and never goes down.
+- Rows have no `note` and no `sentAt`; the count asked for is what the character should hold in all: `stocked` follows what it holds, up and down, until it reaches that count; a stocked-up row stays stocked up.
 - Views are redrawn through `Tradewright:OnSupplyListChanged()` instead of an event.
 - Rows also keep `onItsWay`: mailed but not seen yet. A row is done once stocked up plus on its way covers it, so a mail sent after part of a row came some other way still closes it (test).
 - The views work on copies of the saved rows, so nothing they mark up is saved.
-- Held counts, `heldBefore` included, come from the saved holdings (bags at every bag change, bank as last seen), so a bank opened for the first time is not taken for supplies coming in.
+- Held counts come from the saved holdings (bags at every bag change, bank as last seen).
 
 ## Verification
 

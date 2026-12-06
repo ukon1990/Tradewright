@@ -4,13 +4,13 @@ local _, Tradewright = ...
 -- API here, so the offline tests can load this file alone.
 --
 -- list = { rows = { row, … } }, saved account-wide.
--- row = { itemID, quantity, forCharacter, addedBy, addedAt, heldBefore, sent, onItsWay, stocked, stockedAt, source }
---   quantity    how many more the character wants
---   heldBefore  what it held (bags and bank) when the row was added: only what comes on top counts
+-- row = { itemID, quantity, forCharacter, addedBy, addedAt, sent, onItsWay, stocked, stockedAt, source }
+--   quantity    how many the character wants to hold in all, what it already holds included
 --   sent        how many other characters mailed to it for this row, in all
 --   onItsWay    of those, how many it has not been seen holding yet
---   stocked     how many it has been seen holding on top of heldBefore; it never goes down, so
---               using the items up later does not reopen the row
+--   stocked     how many of them it was holding (bags and bank) when last seen. It follows the
+--               character's count up and down until it reaches quantity; from then on the row is
+--               stocked up for good, so using the items up later does not reopen it
 --   source      how the player wants to get it (SOURCES); nil takes the cheapest. Rows saved before it
 --               existed have none, so they need no migration
 -- Restock rows (RestockRows) have the same fields plus `restock = true`; they are worked out from
@@ -55,7 +55,7 @@ local function openRowFor(list, itemID, forCharacter)
 	return nil
 end
 
---- Adds `entry` = { itemID, quantity, forCharacter, addedBy, now, heldBefore } to the open row of
+--- Adds `entry` = { itemID, quantity, forCharacter, addedBy, now } to the open row of
 --- that item and character, or as a new row. Returns the row, or nil for an empty entry.
 function SupplyListLogic.Add(list, entry)
 	local itemID, quantity = tonumber(entry.itemID), count(entry.quantity)
@@ -68,7 +68,7 @@ function SupplyListLogic.Add(list, entry)
 		return row
 	end
 	row = { itemID = itemID, quantity = quantity, forCharacter = entry.forCharacter, addedBy = entry.addedBy,
-		addedAt = count(entry.now), heldBefore = count(entry.heldBefore), sent = 0, onItsWay = 0, stocked = 0 }
+		addedAt = count(entry.now), sent = 0, onItsWay = 0, stocked = 0 }
 	local rows = SupplyListLogic.Rows(list)
 	rows[#rows + 1] = row
 	return row
@@ -88,18 +88,18 @@ function SupplyListLogic.MarkDone(row, now)
 	row.stocked, row.stockedAt = row.quantity, count(now)
 end
 
---- `characterKey` was seen holding heldOf(itemID) (bags, bank, and its mailbox while open). Raises
---- `stocked` on its rows, oldest first; what came counts first against what is on its way. Returns
---- the rows that became stocked up now.
+--- `characterKey` was seen holding heldOf(itemID) (bags, bank, and its mailbox while open). Sets
+--- `stocked` on its open rows to that, oldest first; what came since the last look counts first
+--- against what is on its way. Returns the rows that became stocked up now.
 function SupplyListLogic.NoteHeld(list, characterKey, heldOf, now)
-	local stockedNow, extraByItem = {}, {}
+	local stockedNow, leftByItem = {}, {}
 	for _, row in ipairs(SupplyListLogic.Rows(list)) do
 		if row.forCharacter == characterKey and not SupplyListLogic.IsStocked(row) then
-			local extra = extraByItem[row.itemID] or math.max(0, count(heldOf(row.itemID)) - row.heldBefore)
-			local seen = math.min(row.quantity, extra)
-			extraByItem[row.itemID] = extra - seen
-			if seen > count(row.stocked) then
-				row.onItsWay = math.max(0, count(row.onItsWay) - (seen - count(row.stocked)))
+			local left = leftByItem[row.itemID] or count(heldOf(row.itemID))
+			local seen = math.min(row.quantity, left)
+			leftByItem[row.itemID] = left - seen
+			if seen ~= count(row.stocked) then
+				row.onItsWay = math.max(0, count(row.onItsWay) - math.max(0, seen - count(row.stocked)))
 				row.stocked = seen
 				if SupplyListLogic.IsStocked(row) then
 					row.stockedAt = count(now)
@@ -255,7 +255,7 @@ function SupplyListLogic.RestockRows(context)
 			end
 			if shortfall.short > fromBank then
 				rows[#rows + 1] = { itemID = itemID, quantity = shortfall.short - fromBank, forCharacter = characterKey,
-					restock = true, heldBefore = 0, sent = 0, stocked = 0 }
+					restock = true, sent = 0, stocked = 0 }
 			end
 		end
 	end

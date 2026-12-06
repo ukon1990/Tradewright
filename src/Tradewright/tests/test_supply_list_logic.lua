@@ -24,12 +24,12 @@ end
 -- Adding
 do
 	local list = {}
-	local first = SL.Add(list, { itemID = THREAD, quantity = 12, forCharacter = "Brannoc", addedBy = "Maelis", now = 100, heldBefore = 3 })
+	local first = SL.Add(list, { itemID = THREAD, quantity = 12, forCharacter = "Brannoc", addedBy = "Maelis", now = 100 })
 	local second = SL.Add(list, { itemID = THREAD, quantity = 8, forCharacter = "Brannoc", addedBy = "Brannoc", now = 200 })
 	SL.Add(list, { itemID = THREAD, quantity = 5, forCharacter = "Tindra", now = 300 })
 	check("Add: the same item for the same character adds to its row", first == second and first.quantity == 20
 		and #list.rows == 2)
-	check("Add: the row keeps who asked first and what was held then", first.addedBy == "Maelis" and first.heldBefore == 3)
+	check("Add: the row keeps who asked first", first.addedBy == "Maelis")
 	check("Add: nothing is added without a count or a character", SL.Add(list, { itemID = THREAD, quantity = 0, forCharacter = "Brannoc" }) == nil
 		and SL.Add(list, { itemID = THREAD, quantity = 2 }) == nil and #list.rows == 2)
 	SL.MarkDone(first, 400)
@@ -41,31 +41,37 @@ end
 -- Outstanding, sent and stocked up
 do
 	local list = {}
-	local row = SL.Add(list, { itemID = THREAD, quantity = 20, forCharacter = "Brannoc", now = 0, heldBefore = 5 })
+	local row = SL.Add(list, { itemID = THREAD, quantity = 20, forCharacter = "Brannoc", now = 0 })
 	check("Outstanding: all of it at first", SL.Outstanding(row) == 20 and SL.Status(row) == "open")
 	local left = SL.NoteSent(list, "Brannoc", THREAD, 8)
 	check("Sent: counts on the row", row.sent == 8 and left == 0 and SL.Outstanding(row) == 12 and SL.Status(row) == "partly")
 	left = SL.NoteSent(list, "Brannoc", THREAD, 30)
 	check("Sent: never more than the row still wants", row.sent == 20 and left == 18 and SL.Status(row) == "sent")
 	check("Outstanding: never below 0", SL.Outstanding(row) == 0)
-	local stockedNow = SL.NoteHeld(list, "Brannoc", held({ [THREAD] = 15 }), 50)
-	check("Stocked: only what came on top of what was held counts", row.stocked == 10 and #stockedNow == 0)
+	local stockedNow = SL.NoteHeld(list, "Brannoc", held({ [THREAD] = 10 }), 50)
+	check("Stocked: what the character holds counts", row.stocked == 10 and #stockedNow == 0)
 	check("Stocked: what came is taken off what is on its way", row.onItsWay == 10 and SL.Status(row) == "sent")
-	stockedNow = SL.NoteHeld(list, "Brannoc", held({ [THREAD] = 25 }), 60)
+	stockedNow = SL.NoteHeld(list, "Brannoc", held({ [THREAD] = 20 }), 60)
 	check("Stocked: the row is stocked up once all of it is held", SL.IsStocked(row) and row.stockedAt == 60 and #stockedNow == 1
 		and SL.Status(row) == "stocked")
 	SL.NoteHeld(list, "Brannoc", held({ [THREAD] = 0 }), 70)
 	check("Stocked: using the items up does not reopen the row", SL.IsStocked(row) and row.stockedAt == 60)
 end
 
--- Items held before the row was added never count as stocked
+-- An open row follows what its character holds, up and down
 do
 	local list = {}
-	local row = SL.Add(list, { itemID = BOLT, quantity = 10, forCharacter = "Brannoc", heldBefore = 40 })
-	SL.NoteHeld(list, "Brannoc", held({ [BOLT] = 40 }), 10)
-	check("Stocked: holding what it held before does not stock it up", row.stocked == 0 and SL.Outstanding(row) == 10)
+	local row = SL.Add(list, { itemID = BOLT, quantity = 20, forCharacter = "Brannoc" })
 	SL.NoteHeld(list, "Tindra", held({ [BOLT] = 99 }), 10)
 	check("Stocked: another character's bags do not count", row.stocked == 0)
+	SL.NoteHeld(list, "Brannoc", held({ [BOLT] = 12 }), 10)
+	check("Stocked: what it already holds is taken off the need", row.stocked == 12 and SL.Outstanding(row) == 8)
+	SL.NoteHeld(list, "Brannoc", held({ [BOLT] = 8 }), 20)
+	check("Stocked: using some up before the row is stocked raises the need again", row.stocked == 8
+		and SL.Outstanding(row) == 12 and not SL.IsStocked(row))
+	SL.NoteSent(list, "Brannoc", BOLT, 5)
+	SL.NoteHeld(list, "Brannoc", held({ [BOLT] = 6 }), 30)
+	check("Stocked: using some up leaves what is on its way alone", row.onItsWay == 5 and SL.Outstanding(row) == 9)
 end
 
 -- Pruning
@@ -134,7 +140,7 @@ end
 -- A mail after part of a row came some other way still closes it
 do
 	local list = {}
-	local row = SL.Add(list, { itemID = THREAD, quantity = 5, forCharacter = "Brannoc", heldBefore = 0 })
+	local row = SL.Add(list, { itemID = THREAD, quantity = 5, forCharacter = "Brannoc" })
 	SL.NoteHeld(list, "Brannoc", held({ [THREAD] = 3 }), 10)
 	SL.NoteSent(list, "Brannoc", THREAD, 2)
 	check("Sent after part stocked: nothing more is needed", SL.Outstanding(row) == 0 and SL.Status(row) == "sent")
@@ -145,15 +151,15 @@ end
 -- Two rows of one item for this character count what it holds once
 do
 	local rows = {
-		{ itemID = THREAD, quantity = 4, forCharacter = "Maelis", heldBefore = 0, sent = 0, stocked = 0 },
-		{ itemID = THREAD, quantity = 3, forCharacter = "Maelis", restock = true, heldBefore = 0, sent = 0, stocked = 0 },
+		{ itemID = THREAD, quantity = 4, forCharacter = "Maelis", sent = 0, stocked = 0 },
+		{ itemID = THREAD, quantity = 3, forCharacter = "Maelis", restock = true, sent = 0, stocked = 0 },
 	}
 	check("Cart: held is added once per item", SL.CartNeeds(rows, "Maelis", held({ [THREAD] = 10 }))[THREAD].quantity == 17)
 end
 
 -- Rows the bank character's restock mail serves take nothing from its bags
 do
-	local row = { itemID = THREAD, quantity = 3, forCharacter = "Tindra", restock = true, mailedByRestock = true, heldBefore = 0 }
+	local row = { itemID = THREAD, quantity = 3, forCharacter = "Tindra", restock = true, mailedByRestock = true }
 	SL.ShareBags({ row }, "Bank", held({ [THREAD] = 9 }))
 	check("Restock: the bank character's own restock mail serves its rows", row.here == 0 and #SL.MailLines({ row }, "Bank") == 0)
 end
@@ -214,8 +220,8 @@ end
 
 -- Crafted rows are not bought
 do
-	local crafted = { itemID = BOLT, quantity = 10, forCharacter = "Maelis", heldBefore = 0, sent = 0, stocked = 0 }
-	local bought = { itemID = THREAD, quantity = 5, forCharacter = "Maelis", heldBefore = 0, sent = 0, stocked = 0 }
+	local crafted = { itemID = BOLT, quantity = 10, forCharacter = "Maelis", sent = 0, stocked = 0 }
+	local bought = { itemID = THREAD, quantity = 5, forCharacter = "Maelis", sent = 0, stocked = 0 }
 	check("Bought: a craft is not", not SL.IsBought(crafted, { kind = "craft" }))
 	check("Bought: a holder the player picked is not", not SL.IsBought({ source = "character" }, { kind = "character" }))
 	check("Bought: a holder found as cheapest still is", SL.IsBought({}, { kind = "character" }))

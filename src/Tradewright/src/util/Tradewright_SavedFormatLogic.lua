@@ -39,7 +39,17 @@ local function capHourlyRetention(saved)
 	end
 end
 
-SavedFormatLogic.STEPS.TradewrightDB = { moveMinProfitToCopper, capHourlyRetention }
+-- A supply row's count used to be how many more the character wanted than it held when the row
+-- was added (`heldBefore`); it is now how many it wants to hold in all. Each open row's `stocked`
+-- is set to what its character holds the next time that character is played.
+local function dropSupplyHeldBefore(saved)
+	local supplyList = type(saved.settings) == "table" and saved.settings.supplyList
+	for _, row in ipairs(type(supplyList) == "table" and supplyList.rows or {}) do
+		row.heldBefore = nil
+	end
+end
+
+SavedFormatLogic.STEPS.TradewrightDB = { moveMinProfitToCopper, capHourlyRetention, dropSupplyHeldBefore }
 -- Quest objects were kept as sources although they give only quest items, which are not counted.
 local function dropQuestObjects(saved)
 	Tradewright.SourceLogic.DropEmptyObjects(saved)

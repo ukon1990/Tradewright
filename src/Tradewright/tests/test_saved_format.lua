@@ -123,6 +123,19 @@ for _, case in ipairs({ { 90, 14 }, { 30, 14 }, { 14, 14 }, { 7, 7 } }) do
 		base.settings.auction.historyRetentionDays == case[2])
 end
 
+-- Base step 3: supply rows no longer keep what the character held when they were added
+do
+	local base = { formatVersion = 2, settings = { supplyList = { rows = {
+		{ itemID = 5140, quantity = 20, forCharacter = "Brannoc", heldBefore = 20, stocked = 4 },
+	} } } }
+	SFL.Migrate(base, SFL.STEPS.TradewrightDB)
+	local row = base.settings.supplyList.rows[1]
+	check("Base: a supply row loses what was held before and keeps the rest",
+		row.heldBefore == nil and row.quantity == 20 and row.stocked == 4 and base.formatVersion == 3)
+	check("Base: saved data without a supply list goes through",
+		#SFL.Migrate({ formatVersion = 2 }, SFL.STEPS.TradewrightDB).ran == 1)
+end
+
 -- A saved auction file from 1.1.0, through every step
 local DAY, HOUR = 86400, 3600
 local today = 20100 * DAY
