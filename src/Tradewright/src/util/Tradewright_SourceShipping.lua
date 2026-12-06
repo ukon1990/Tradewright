@@ -42,7 +42,7 @@ local function shipNpcs(shipped, store)
 			local target = shipped.npcs[npcKey] or { places = {} }
 			shipped.npcs[npcKey] = target
 			target.name, target.faction = npc.name or target.name, mergeFaction(target.faction, npc.faction)
-			target.wing = npc.wing or target.wing
+			target.encounter, target.wing = npc.encounter or target.encounter, npc.wing or target.wing
 			addPlaces(target.places, npc.places)
 			DensityLogic.MergeSeen(target, npc)
 			NpcInfoLogic.Ship(shipped, target, store, npc)
@@ -137,7 +137,7 @@ function SourceLogic.ShipStore(shipped, store)
 	for _, kind in ipairs(TAUGHT_KINDS) do
 		shipTaught(shipped, store, kind)
 	end
-	for _, name in ipairs({ "recipeItems", "instances" }) do
+	for _, name in ipairs({ "recipeItems", "instances", "encounters" }) do
 		for key, value in pairs(store[name]) do
 			shipped[name][key] = value
 		end
@@ -166,9 +166,9 @@ local function placesNotIn(places, known)
 	return kept
 end
 
--- Name and wing: each either unset in the saved entry or the shipped one's.
+-- Name, boss encounter and wing: each either unset in the saved entry or the shipped one's.
 local function sameKnownFacts(npc, known)
-	for _, field in ipairs({ "name", "wing" }) do
+	for _, field in ipairs({ "name", "encounter", "wing" }) do
 		if npc[field] ~= nil and npc[field] ~= known[field] then
 			return false
 		end
@@ -303,7 +303,7 @@ function SourceLogic.Prune(store, shipped)
 		pruneTaught(store, shipped, kind)
 	end
 	-- Plain lookups: an entry goes when the shipped data holds the same value.
-	for _, name in ipairs({ "recipeItems", "instances" }) do
+	for _, name in ipairs({ "recipeItems", "instances", "encounters" }) do
 		for key, value in pairs(store[name]) do
 			if shipped[name][key] == value then
 				store[name][key] = nil

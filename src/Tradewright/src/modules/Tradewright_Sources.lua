@@ -238,6 +238,11 @@ local function rememberLootedNpc(pe, store, source, place)
 	SourceLogic.RememberWing(store, source.id, wingHere(pe))
 end
 
+--- Marks the NPCs fought as bosses of a won encounter (SourceLogic.RememberBosses).
+function Tradewright:RecordBosses(encounterID, encounterName, bossNpcIDs)
+	SourceLogic.RememberBosses(savedStore(), encounterID, encounterName, bossNpcIDs)
+end
+
 --- Records one opened loot. `source = { kind, id, guid, name, loot }`: `kind` is "kill", "gather",
 --- "pickpocket", "object" or "fishing"; `name` is the creature's or node's when the client gave it;
 --- `loot` as SourceLogic.RecordLoot takes it; `guid` the creature's, when known.

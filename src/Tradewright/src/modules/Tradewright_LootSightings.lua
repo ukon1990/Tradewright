@@ -205,10 +205,48 @@ local function onLootClosed()
 	lastCast.kind, lastCast.target = nil, nil
 end
 
+-- ---------- Boss fights ----------
+
+-- The game names the creatures of a boss fight as the units boss1 to boss5 (an encounter can have
+-- several). Those met during the fight are marked as the encounter's bosses once it is won, so trash
+-- looted after a boss is never taken for it. Units with a secret guid are not read.
+local MAX_BOSS_UNITS = 5
+local bossesInFight = {}
+
+local function noteBossUnits()
+	for index = 1, MAX_BOSS_UNITS do
+		local guid = UnitGUID("boss" .. index)
+		if guid and not Tradewright:IsSecret(guid) then
+			local kind, npcID = SourceLogic.SourceOfGUID(guid)
+			if kind == "npc" then
+				bossesInFight[npcID] = true
+			end
+		end
+	end
+end
+
+local function onEncounterStart()
+	bossesInFight = {}
+	noteBossUnits()
+end
+
+-- ENCOUNTER_END: encounterID, encounterName, difficultyID, groupSize, success (1 when won).
+local function onEncounterEnd(encounterID, encounterName, _, _, success)
+	local fought = bossesInFight
+	bossesInFight = {}
+	if Tradewright:IsSecret(encounterID) or Tradewright:IsSecret(success) or success ~= 1
+		or type(encounterID) ~= "number" or not (Tradewright.db and next(fought)) then
+		return
+	end
+	local name = not Tradewright:IsSecret(encounterName) and encounterName or nil
+	Tradewright:RecordBosses(encounterID, name, fought)
+end
+
 -- LOOT_READY comes before auto-loot empties the window; LOOT_OPENED stands in where it is missing.
 local HANDLERS = {
 	LOOT_READY = onLootWindow, LOOT_OPENED = onLootWindow, LOOT_CLOSED = onLootClosed,
 	UNIT_SPELLCAST_SENT = onCastSent, UNIT_SPELLCAST_SUCCEEDED = onCastSucceeded,
+	ENCOUNTER_START = onEncounterStart, INSTANCE_ENCOUNTER_ENGAGE_UNIT = noteBossUnits, ENCOUNTER_END = onEncounterEnd,
 }
 
 local frame = CreateFrame("Frame")

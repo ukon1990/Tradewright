@@ -3,8 +3,10 @@ local _, Tradewright = ...
 --- Pure helpers for the sightings store: where things come from, as the player has seen it. No WoW API.
 ---
 --- A store holds
----   npcs    = { [npcKey] = { name, faction, places = { { mapID, x, y }, … }, wing } }
----             `wing` the sub-zone of the dungeon it was looted in (the game's text)
+---   npcs    = { [npcKey] = { name, faction, places = { { mapID, x, y }, … }, encounter, wing } }
+---             `encounter` the game's encounter id when the NPC is a dungeon boss, `wing` the
+---             sub-zone of the dungeon it was looted in (the game's text)
+---   encounters = { [encounterID] = name }                     the boss fights seen won
 ---   objects = { [objectID] = { name, places } }                herb nodes, veins, chests
 ---   sold    = { [itemID] = { [npcKey] = { price, limited, seenAt } } }
 ---   taught  = { [skillLineKey] = { [recipeName] = { skillRequired, cost, seenAt, npcs = { [npcKey] = true } } } }
@@ -40,7 +42,7 @@ SourceLogic.PLACE_GRID = 0.02
 
 local STORE_TABLES = {
 	"npcs", "objects", "sold", "taught", "ranks", "recipeItems", "tallies", "yields", "dungeons", "instances",
-	"texts", "builds", "profiles", "epochBuilds",
+	"texts", "builds", "profiles", "epochBuilds", "encounters",
 }
 SourceLogic.TAUGHT_KINDS = { "taught", "ranks" }
 local SOURCE_KIND_BY_PREFIX = { n = "kill", g = "gather", p = "pickpocket", o = "object", f = "fishing" }
@@ -276,6 +278,16 @@ function SourceLogic.RememberNpc(store, sighting)
 	end
 	SourceLogic.AddPlace(npc.places, sighting.place)
 	return key
+end
+
+--- Marks the NPCs fought as bosses of a won encounter: `bossNpcIDs` is a set of npc ids.
+function SourceLogic.RememberBosses(store, encounterID, encounterName, bossNpcIDs)
+	store.encounters[encounterID] = encounterName or store.encounters[encounterID]
+	for npcID in pairs(bossNpcIDs) do
+		local npc = store.npcs[npcID] or { places = {} }
+		store.npcs[npcID] = npc
+		npc.encounter = encounterID
+	end
 end
 
 --- Notes the dungeon wing (sub-zone text) an NPC was met in. An empty text says nothing.

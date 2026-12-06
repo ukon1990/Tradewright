@@ -356,11 +356,15 @@ do
 	check("Cleanup: creature tallies are untouched", saved.tallies[1].n7 ~= nil)
 end
 
--- Dungeon wings
+-- Bosses and dungeon wings
 do
-	local TRASH = 7341
+	local AMNENNAR, ENCOUNTER, TRASH = 7358, 422, 7341
 	local store = SL.EnsureStore({}, "me")
 	SL.RememberNpc(store, { npcID = TRASH, name = "Skeletal Summoner" })
+	SL.RememberBosses(store, ENCOUNTER, "Amnennar the Coldbringer", { [AMNENNAR] = true })
+	check("Boss: the fought NPC gets the encounter, trash does not",
+		store.npcs[AMNENNAR].encounter == ENCOUNTER and store.npcs[TRASH].encounter == nil
+		and store.encounters[ENCOUNTER] == "Amnennar the Coldbringer")
 	SL.RememberWing(store, TRASH, "The Bone Pile")
 	SL.RememberWing(store, TRASH, "")
 	SL.RememberWing(store, 1, "Nowhere")
@@ -368,9 +372,11 @@ do
 		store.npcs[TRASH].wing == "The Bone Pile" and store.npcs[1] == nil)
 
 	local shipped = SL.ShipStore(nil, store)
-	check("Ship: the wing is shipped", shipped.npcs[TRASH].wing == "The Bone Pile")
+	check("Ship: boss, wing and encounter name are shipped", shipped.npcs[AMNENNAR].encounter == ENCOUNTER
+		and shipped.npcs[TRASH].wing == "The Bone Pile" and shipped.encounters[ENCOUNTER] == "Amnennar the Coldbringer")
 	SL.Prune(store, shipped)
-	check("Prune: a shipped wing is dropped", store.npcs[TRASH] == nil)
+	check("Prune: shipped boss and wing facts are dropped", store.npcs[AMNENNAR] == nil and store.npcs[TRASH] == nil
+		and store.encounters[ENCOUNTER] == nil)
 
 	local older = SL.EnsureStore({ collectorID = "me", npcs = { [TRASH] = { places = {}, wing = "The Bone Pile" } } })
 	shipped = SL.ShipStore(nil, older)
