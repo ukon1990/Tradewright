@@ -1,32 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.4.0
 
-- Auction house: You can now turn off the price check that starts when the auction house opens (Settings > Auction house).
-- Item details: Made by and Used in now list every recipe from the website's catalogue, also ones none of your characters has learned (with the Tradewright Data addon, e.g. from the desktop app).
-- Item details: Made by shows each recipe's reagents with their prices and the craft cost; the craft cost graph follows the reagents' prices until you have your own.
 - Desktop app: A new Tradewright Data addon brings in prices, sightings of all players and a restore of your saved data from the Tradewright desktop app.
-- Market: With the desktop app, items show the server's daily prices, usual price and sales a day until your own scans have them.
+- Desktop app: /tw app, Get started and the note at the bottom of the window show where to get the desktop app and the website.
+- Desktop app: The bottom of the window shows how old your auction house's server data is and when a /reload loads newer data; hover it for details.
 - Desktop app: At login you are told when its prices for your auction house are missing or a few days old.
-- Desktop app: The bottom of the Tradewright window shows how old the server data of your auction house is; hover it to see when its prices and price history are from and when the next update comes.
-- Desktop app: When new server data is due, the bottom of the window says so and that a /reload loads it.
-- Desktop app: When the app's prices are newer than your last full scan, the auction house panel says how old they are instead of when you last scanned.
-- Prices: With the desktop app, deals compare with the server's usual price until you have a week of prices of your own, and items show the newer of your scan and the server's price, with where it comes from and how old it is.
-- Sightings: Drops, vendors, trainers, mobs, dungeons and salvage results now come from whichever of your data, the community's or the shipped data knows most, without counting the same loot twice, and say whose they are.
-- Sightings: Your own sightings keep growing where the shipped or community data already has them.
-- Routes: Zone: where you are now follows you as you travel and names the zone it shows.
-- Routes: You can now pick any zone you looted in, not only dungeons.
-- Rogues: Enemies whose pocket you picked show a bag icon above their nameplate, and mobs with pockets show it in the routes list. It can be turned off in Settings.
-- Dungeons: Mobs you loot or pick the pocket of now count as seen in the run, even where nameplates cannot be read.
-- Routes: Mobs you pull and kill elsewhere are placed where you first saw them, not where they died.
-- Routes: The map in the side pane now works on retail too.
+- Prices: With the desktop app, items show the newer of your scan and the server's price, with where it comes from and how old it is.
+- Prices: With the desktop app, deals compare with the server's usual price until you have a week of prices of your own.
+- Market: With the desktop app, items show the server's daily prices, usual price and sales a day until your own scans have them.
 - Market: The Market tab opens without the game stuttering.
-- Cart: A new Cart tab (or /tw cart) shows the cart you fill on the website, per character and group, with what you bought, what your bags hold and the AH price you last saw.
-- Cart: You can add items to the cart in game, tick lines off, remove them and set a group's budget; the desktop app brings the changes back to the website.
+- Auction house: When the app's prices are newer than your last full scan, the side panel says how old they are.
+- Auction house: You can now turn off the price check that starts when the auction house opens (Settings > Auction house).
+- Cart: A new Cart tab (or /tw cart) shows the cart you fill on the website, per character and group, with what you bought, hold and last saw it cost.
+- Cart: You can add items in game, tick lines off, remove them and set a group's budget; the desktop app brings the changes back to the website.
 - Cart: Paste from website brings in a cart you copied on the website.
-- Cart: At the auction house, the side panel's Cart buys your cart's lines up to each line's max price and stops when a group's budget is spent, also after the website ticks lines off.
-- Cart: Buy cheapest now shows the price first, and a second click (or the buy key) buys at that price.
-- Bags: At the bank, the bank opens in its own window with your bags beside it.
+- Cart: At the auction house, the side panel's Cart buys your cart up to each line's max price and within each group's budget.
+- Cart: Buy cheapest shows the price first, and a second click (or the buy key) buys at that price.
+- Item details: Made by and Used in list every recipe from the website's catalogue, also ones you have not learned.
+- Item details: Made by shows each recipe's reagents with their prices and the craft cost.
+- Professions: The leveling route no longer picks nearly grey recipes and crafts no more of a material than later steps use.
+- Professions: With Sell at auction, the leveling route counts only a week of an item's sales as sold; the rest counts at vendor price.
+- Supplies: The count you ask for is now how many the character should have in all, so you buy only the rest.
+- Sightings: Drops, vendors, trainers, mobs, dungeons and salvage results now combine your own, the community's and the shipped data, and say whose they are.
+- Routes: You can now pick any zone you looted in, and Zone: where you are now follows you as you travel.
+- Routes: Mobs you pull and kill elsewhere are placed where you first saw them.
+- Routes: The map in the side pane now works on retail too.
+- Rogues: Enemies whose pocket you picked show a bag icon above their nameplate, and the routes list marks mobs with pockets (can be turned off in Settings).
+- Dungeons: Mobs you loot or pick the pocket of now count as seen in the run.
+- Dungeons: Bosses you defeat are now recorded with their encounter.
+- Bags: At the bank, the bank opens in its own window beside your bags, which stay where you put them.
 
 ## 1.3.0
 
