@@ -204,6 +204,79 @@ do
 		wrongOrder.steps[#wrongOrder.steps].name == "Heavy Leather" and wrongOrder.steps[#wrongOrder.steps].reusedQuantity == 0)
 end
 
+-- A material recipe is credited only for what the route uses of its item
+do
+	local BOLT = 4359
+	local bolts = recipe("Bolts", 130, 160, 100)
+	bolts.outputItemID, bolts.outputQuantity, bolts.vendorGiveBack = BOLT, 1, 10
+	local other = recipe("Other", 130, 160, 60)
+	other.vendorGiveBack = 10
+	local gadget = recipe("Gadget", 150, 170, 500)
+	gadget.vendorGiveBack = 10
+	gadget.reagents = { { itemID = BOLT, quantity = 1, unitPrice = 90 } }
+
+	local built = route({ bolts, other, gadget }, { giveBackMode = "vendor" })
+	local first, last = built.steps[1], built.steps[#built.steps]
+	check("The material recipe stops once later steps have what they use",
+		stepNames(built) == "Bolts 100-150, Other 150-159, Gadget 159-170", stepNames(built))
+	check("No more than a craft or two beyond what is used", first.crafts - last.crafts <= 2 and first.reusedQuantity == last.crafts,
+		first.crafts .. " for " .. last.crafts)
+	local plain = route({ other, gadget }, { giveBackMode = "vendor" })
+	check("Crafting the material makes the route cheaper", built.totals.net < plain.totals.net)
+
+	-- Bolts would win every point when each craft counted as reused; with too little use for that,
+	-- the route must not come out dearer than one that buys the material.
+	local dearBolts = recipe("Bolts", 130, 160, 140)
+	dearBolts.outputItemID, dearBolts.outputQuantity, dearBolts.vendorGiveBack = BOLT, 1, 10
+	local withDear = route({ dearBolts, other, gadget }, { giveBackMode = "vendor" })
+	check("A route with a crafted material is never dearer than buying it", withDear.totals.net <= plain.totals.net,
+		withDear.totals.net .. " against " .. plain.totals.net)
+end
+
+-- A craft that sells for more than it costs counts as free, not as income
+do
+	local function sells(name, yellowStart, greyStart, auctionGiveBack)
+		local sold = recipe(name, yellowStart, greyStart, 1000)
+		sold.auctionGiveBack = auctionGiveBack
+		return sold
+	end
+	local nearlyGrey, orange = sells("Nearly grey", 195, 225, 1500), sells("Orange", 240, 260, 1100)
+	local built = route({ nearlyGrey, orange }, { fromSkill = 223, maxSkill = 225, giveBackMode = "auction" })
+	check("The recipe with fewer crafts wins over one that earns more by needing many",
+		stepNames(built) == "Orange 223-225" and built.steps[1].crafts == 2, stepNames(built))
+	check("The total still shows what the crafts sell for", built.totals.net == -200, built.totals.net)
+
+	local richer = sells("Richer", 240, 260, 1300)
+	check("Of two free recipes with the same crafts, the one that gives back most wins",
+		route({ orange, richer }, { fromSkill = 223, maxSkill = 225, giveBackMode = "auction" }).steps[1].name == "Richer")
+end
+
+-- Only so many crafts count as sold at auction
+do
+	local function sells(name, yellowStart, greyStart, auctionCraftLimit)
+		local sold = recipe(name, yellowStart, greyStart, 1000)
+		sold.auctionGiveBack, sold.vendorGiveBack, sold.auctionCraftLimit = 1100, 100, auctionCraftLimit
+		return sold
+	end
+	-- Orange loses 200 a craft; the nearly grey recipe earns 100 a craft for as long as it sells.
+	local orange = recipe("Orange", 240, 260, 1000)
+	orange.auctionGiveBack = 800
+	local unlimited = route({ sells("Nearly grey", 195, 225), orange }, { fromSkill = 223, maxSkill = 225, giveBackMode = "auction" })
+	check("Without a limit the recipe that sells above its cost takes every point",
+		stepNames(unlimited) == "Nearly grey 223-225", stepNames(unlimited))
+
+	local limited = route({ sells("Nearly grey", 195, 225, 5), orange }, { fromSkill = 223, maxSkill = 225, giveBackMode = "auction" })
+	check("Past what the auction house takes, the recipe with fewer crafts wins",
+		stepNames(limited) == "Nearly grey 223-224, Orange 224-225", stepNames(limited))
+	local first = limited.steps[1]
+	check("Crafts past the limit count at the vendor price",
+		first.crafts == 15 and first.giveBack == 5 * 1100 + 10 * 100, first.crafts .. " crafts, " .. first.giveBack)
+	check("The step says how many crafts count as sold at auction", first.auctionCrafts == 5 and unlimited.steps[1].auctionCrafts == 45)
+
+	check("Other give-back modes ignore the limit",
+		route({ sells("Nearly grey", 195, 225, 5) }, { fromSkill = 223, maxSkill = 225, giveBackMode = "vendor" }).totals.giveBack == 45 * 100)
+end
+
 -- Craft queue
 do
 	local built = route({ recipe("Cheap", 110, 120, 100), recipe("Dear", 130, 140, 300) })

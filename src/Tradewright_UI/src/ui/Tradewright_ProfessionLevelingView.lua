@@ -365,6 +365,17 @@ local function addGiveBackLines(pe, candidate)
 	end
 end
 
+-- Sold at auction, only a week of the item's sales counts; says so when the step crafts more.
+local function addAuctionLimitLines(pe, step)
+	if not step.auctionCrafts or step.auctionCrafts >= step.crafts then
+		return
+	end
+	local muted = pe:GetTooltipTheme().textMuted
+	addFactLine(pe, L["Counted as sold at auction"], string.format(L["%d of %d crafts"], step.auctionCrafts, step.crafts))
+	GameTooltip:AddLine(L["About what sells of this item in a week. The other crafts count at vendor price."],
+		muted.r, muted.g, muted.b, true)
+end
+
 local function showStepTooltip(pe, rowFrame, row)
 	if row and row.kind == "rankCap" then
 		return showRankTooltip(pe, rowFrame, row)
@@ -379,6 +390,7 @@ local function showStepTooltip(pe, rowFrame, row)
 	GameTooltip:AddLine(string.format(L["Skill %d to %d · %s"], step.fromSkill, step.toSkill, row.detailText), 0.6, 0.63, 0.67, true)
 	addMaterialLines(pe, candidate)
 	addGiveBackLines(pe, candidate)
+	addAuctionLimitLines(pe, step)
 	if (step.reusedQuantity or 0) > 0 then
 		addMoneyLine(pe, string.format(L["%d used as a reagent by later steps, saving"], step.reusedQuantity), step.reuseValue)
 	end

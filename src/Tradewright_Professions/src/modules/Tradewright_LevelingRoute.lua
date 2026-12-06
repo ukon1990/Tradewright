@@ -23,6 +23,12 @@ local MARKET_PRICING = { scenario = "default", costBasis = "market", saleBasis =
 -- profession the game gives only the cap of the current rank (`maxSkillLevel`, 150 for a Journeyman).
 local MAX_SKILL_WITH_RANKS = 300
 
+-- Crafted items count as sold at auction for what sells of them in this many days.
+local AUCTION_SALE_DAYS = 7
+-- Sales a day assumed for an item whose sales are not known yet: cautious, so an unknown market is
+-- not counted on to take many.
+local UNKNOWN_SALES_PER_DAY = 1
+
 -- The highest skill the profession can reach. Retail has no ranks, so the profession's own cap is it.
 local function professionMaxSkill(self, professionData)
 	if self.IS_RETAIL then
@@ -235,6 +241,18 @@ local function candidateReagents(evaluation)
 	return reagents
 end
 
+-- How many crafts of an item the auction house can be counted on to take: what sells of it in
+-- AUCTION_SALE_DAYS days. Without that limit a recipe that sells above its cost would look better
+-- the more crafts it needs.
+local function auctionCraftLimit(self, itemID, outputQuantity)
+	local perDay = UNKNOWN_SALES_PER_DAY
+	if self.GetItemPriceSignals then
+		local _, sells = self:GetItemPriceSignals(itemID)
+		perDay = sells and sells.perDay or perDay
+	end
+	return math.ceil(perDay * AUCTION_SALE_DAYS / outputQuantity)
+end
+
 -- What one craft gives back, in each give-back mode, and the item it makes for later steps to reuse.
 local function priceGiveBack(self, candidate, evaluation)
 	-- A salvage recipe (Prospecting, Milling) makes no one item: nothing to reuse or sell to a vendor,
@@ -250,6 +268,7 @@ local function priceGiveBack(self, candidate, evaluation)
 		candidate.disenchantGiveBack, candidate.disenchantBasis = disenchantPerCraft(self, evaluation)
 		candidate.outputItemID = tonumber(evaluation.outputItemID)
 		candidate.outputQuantity = math.max(1, tonumber(evaluation.outputQty) or 1)
+		candidate.auctionCraftLimit = auctionCraftLimit(self, candidate.outputItemID, candidate.outputQuantity)
 	end
 end
 

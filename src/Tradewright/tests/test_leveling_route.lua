@@ -179,6 +179,11 @@ do
 	check("Costs come from the crafts engine, per craft", known.materialCost == 100 and known.vendorGiveBack == 80 and known.auctionGiveBack == 140)
 	check("Recipe id is the crafting spell, which the profession window and the craft queue open", known.recipeID == 2000)
 	check("Vendor sale is the default give-back", route.giveBackMode == "vendor" and route.steps[1].net == route.steps[1].crafts * 20)
+	check("Unknown sales a day: a week at one sale a day, in crafts of two items", known.auctionCraftLimit == 4, known.auctionCraftLimit)
+	local selling = newAddon({ ["11"] = recipe("Known", 200, true, 100) }, 100)
+	function selling:GetItemPriceSignals() return nil, { perDay = 30 } end
+	check("Known sales a day: a week of them counts as sold at auction",
+		routeFor(selling).steps[1].candidate.auctionCraftLimit == 105)
 	check("A crafted item that cannot be disenchanted has no disenchant value", known.disenchantGiveBack == nil)
 	local unknown
 	for _, step in ipairs(route.steps) do

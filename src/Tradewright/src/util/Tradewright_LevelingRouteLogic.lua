@@ -6,13 +6,14 @@ local _, Tradewright = ...
 --- A candidate is one priced recipe:
 --- `{ recipeID, name, bounds, learned, learnSkill, learnCost, materialCost, vendorGiveBack,
 ---    auctionGiveBack, disenchantGiveBack, disenchantBasis, skillUpsPerCraft, outputItemID, outputQuantity, reagents }`, costs in copper for
---- one craft. `bounds` comes from `SkillUpLogic.DifficultyBounds`. `learnSkill` and `learnCost` only
+--- one craft. `auctionCraftLimit` is how many crafts the auction house can be counted on to take
+--- (nil for no limit); crafts beyond it sell to a vendor. `bounds` comes from `SkillUpLogic.DifficultyBounds`. `learnSkill` and `learnCost` only
 --- matter for a recipe not learned; `source` then says where it comes from once that is known:
 --- "trainer" (with `trainers`), "vendor" (with `vendors`) or "drop" (with `dropSource`). `reagents = { { itemID, quantity, unitPrice } }` per craft.
 ---
 --- A recipe that makes a material for another recipe (Heavy Leather from Medium Leather) gives skill
 --- and saves buying that material later. Its output then counts for what the material would cost,
---- see `reuseValues` and `creditReusedOutput`.
+--- for as many as the route uses: see `materialDemand` and `creditReusedOutput`.
 ---
 --- Each skill point is won on its own, so the cheapest route is the cheapest recipe at every point.
 --- The one thing that spans points is the price of learning a recipe, handled by `dropCostlyLearns`.
@@ -60,52 +61,119 @@ function LevelingRouteLogic.IsWithinReach(candidate)
 	return candidate.learned == true or candidate.source == "trainer" or candidate.source == "vendor"
 end
 
--- What the point at `skill` costs with this candidate, or nil when it cannot give that point.
-local function pointCost(search, candidate, skill)
+-- The route so far is kept as a tally: `{ crafts = { [candidate] = crafts picked }, demandLeft =
+-- { [itemID] = quantity of a crafted material the route still has to buy } }` (see `materialDemand`;
+-- nil while crafted materials are not counted).
+
+-- What one craft of a recipe saves when its item is a material the route still has to buy: the price
+-- of that material. 0 once the route has crafted all it uses.
+local function reuseWorth(search, candidate, tally)
+	local itemID = candidate.outputItemID
+	local demand = itemID and tally.demandLeft and search.materialDemand[itemID]
+	if not demand or (tally.demandLeft[itemID] or 0) <= 0 then
+		return 0
+	end
+	return demand.unitPrice * (candidate.outputQuantity or 1)
+end
+
+-- How many of `crafts` more crafts of a recipe still sell at auction after `craftedBefore` of them.
+local function auctionCrafts(candidate, craftedBefore, crafts)
+	if not candidate.auctionCraftLimit then
+		return crafts
+	end
+	return math.min(crafts, math.max(0, candidate.auctionCraftLimit - craftedBefore))
+end
+
+-- What the next craft of a recipe sells for: to a vendor once the auction house has taken all it
+-- can be counted on to take.
+local function soldWorth(search, candidate, tally)
+	if search.giveBackMode == "auction" and auctionCrafts(candidate, tally.crafts[candidate] or 0, 1) < 1 then
+		return candidate.vendorGiveBack or 0
+	end
+	return LevelingRouteLogic.GiveBack(candidate, search.giveBackMode)
+end
+
+-- What the point at `skill` costs with this candidate: `cost, crafts, netPerCraft`, or nil when it
+-- cannot give that point. A craft that gives back more than its materials cost counts as free, not
+-- as income: otherwise a nearly grey recipe would win for needing the most crafts, and nobody buys
+-- that many at the listed price.
+local function pointCost(search, candidate, skill, tally)
 	local crafts = usableAt(candidate, skill, search.excluded) and craftsPerPoint(candidate, skill)
 	if not crafts then
 		return nil
 	end
-	local sold = LevelingRouteLogic.GiveBack(candidate, search.giveBackMode)
-	local reused = search.reuseValue and search.reuseValue[candidate] or 0
-	return crafts * (candidate.materialCost - math.max(sold, reused))
+	local worth = math.max(soldWorth(search, candidate, tally), reuseWorth(search, candidate, tally))
+	local netPerCraft = candidate.materialCost - worth
+	return crafts * math.max(0, netPerCraft), crafts, netPerCraft
 end
 
-local function keepCheaper(cheapest, candidate, cost)
-	if not cheapest.cost or cost < cheapest.cost then
-		cheapest.candidate, cheapest.cost = candidate, cost
+-- Cheapest point first; among equally cheap ones (free crafts) the fewest crafts, then the craft
+-- that gives back most.
+local function isCheaper(offer, cheapest)
+	if not cheapest.cost or offer.cost ~= cheapest.cost then
+		return not cheapest.cost or offer.cost < cheapest.cost
+	elseif offer.crafts ~= cheapest.crafts then
+		return offer.crafts < cheapest.crafts
 	end
+	return offer.netPerCraft < cheapest.netPerCraft
 end
 
--- The candidate for the point at `skill`: `candidate, costForThePoint`. The cheapest one; with
--- `search.withinReachFirst`, the cheapest recipe within reach, and another only when none of those
--- can give the point.
-local function cheapestAt(search, skill)
+-- The candidate for the point at `skill`: `{ candidate, cost, crafts, netPerCraft }`, empty when no
+-- recipe gives the point. The cheapest one; with `search.withinReachFirst`, the cheapest recipe
+-- within reach, and another only when none of those can give the point.
+local function cheapestAt(search, skill, tally)
 	local withinReach, others = {}, {}
 	for _, candidate in ipairs(search.candidates) do
-		local cost = pointCost(search, candidate, skill)
+		local cost, crafts, netPerCraft = pointCost(search, candidate, skill, tally)
 		if cost then
 			local preferred = not search.withinReachFirst or LevelingRouteLogic.IsWithinReach(candidate)
-			keepCheaper(preferred and withinReach or others, candidate, cost)
+			local offer = { candidate = candidate, cost = cost, crafts = crafts, netPerCraft = netPerCraft }
+			if preferred and isCheaper(offer, withinReach) then
+				withinReach = offer
+			elseif not preferred and isCheaper(offer, others) then
+				others = offer
+			end
 		end
 	end
-	if withinReach.candidate then
-		return withinReach.candidate, withinReach.cost
+	return withinReach.candidate and withinReach or others
+end
+
+local function copyOf(source)
+	local copy = {}
+	for key, value in pairs(source) do
+		copy[key] = value
 	end
-	return others.candidate, others.cost
+	return copy
+end
+
+-- The tally after the picked crafts: a new one, since earlier picks keep the tally they saw.
+local function tallyAfter(tally, picked)
+	local candidate = picked.candidate
+	local after = { crafts = copyOf(tally.crafts), demandLeft = tally.demandLeft }
+	after.crafts[candidate] = (after.crafts[candidate] or 0) + picked.crafts
+	local itemID = candidate.outputItemID
+	if itemID and tally.demandLeft and tally.demandLeft[itemID] then
+		after.demandLeft = copyOf(tally.demandLeft)
+		after.demandLeft[itemID] = after.demandLeft[itemID] - picked.crafts * (candidate.outputQuantity or 1)
+	end
+	return after
 end
 
 -- One pick per skill point from `fromSkill` until no recipe can give the next point, or the
 -- profession's highest skill is reached. Recipes often stay orange past that skill.
 local function pickPerPoint(search, fromSkill)
 	local picks = {}
-	local skill = fromSkill
+	local skill, tally = fromSkill, { crafts = {}, demandLeft = search.materialDemand and {} or nil }
+	for itemID, demand in pairs(search.materialDemand or {}) do
+		tally.demandLeft[itemID] = demand.quantity
+	end
 	while not search.maxSkill or skill < search.maxSkill do
-		local candidate, cost = cheapestAt(search, skill)
-		if not candidate then
+		local picked = cheapestAt(search, skill, tally)
+		if not picked.candidate then
 			break
 		end
-		picks[#picks + 1] = { skill = skill, candidate = candidate, cost = cost }
+		picks[#picks + 1] = { skill = skill, candidate = picked.candidate, cost = picked.cost, tally = tally }
+		tally = tallyAfter(tally, picked)
 		skill = skill + 1
 	end
 	return picks
@@ -118,7 +186,7 @@ local function savingFrom(search, picks, candidate)
 	search.excluded[candidate] = true
 	for _, pick in ipairs(picks) do
 		if pick.candidate == candidate then
-			local _, otherCost = cheapestAt(search, pick.skill)
+			local otherCost = cheapestAt(search, pick.skill, pick.tally).cost
 			if not otherCost then
 				saving = nil
 				break
@@ -158,36 +226,34 @@ local function dropCostlyLearns(search, fromSkill)
 	return picks
 end
 
--- What one craft of a recipe is worth when its item is a material of a recipe in `picks`: the price
--- the route would pay for that material. `{ [candidate] = copper per craft }`.
-local function reuseValues(candidates, picks)
-	local materialPrice = {}
-	for _, pick in ipairs(picks) do
-		for _, reagent in ipairs(pick.candidate.reagents or {}) do
-			materialPrice[reagent.itemID] = reagent.unitPrice
+-- Adds what the crafts for one skill point use of each material in `crafted`.
+local function addDemand(demand, pick, crafted)
+	local crafts = craftsPerPoint(pick.candidate, pick.skill)
+	for _, reagent in ipairs(pick.candidate.reagents or {}) do
+		if crafted[reagent.itemID] then
+			local entry = demand[reagent.itemID] or { quantity = 0 }
+			entry.quantity = entry.quantity + crafts * (reagent.quantity or 1)
+			entry.unitPrice = reagent.unitPrice or 0
+			demand[reagent.itemID] = entry
 		end
 	end
-	local values = {}
-	for _, candidate in ipairs(candidates) do
-		local price = candidate.outputItemID and materialPrice[candidate.outputItemID]
-		if price then
-			values[candidate] = price * (candidate.outputQuantity or 1)
-		end
-	end
-	return values
 end
 
--- Picks once, then again with crafted materials counted for what they save. The second pass is what
--- lets a material recipe win a step it would lose on its vendor price alone. It values every craft
--- of such a recipe as reused; `creditReusedOutput` then counts only what later steps really use.
-local function pickWithReuse(search, fromSkill)
-	local picks = dropCostlyLearns(search, fromSkill)
-	local values = reuseValues(search.candidates, picks)
-	if not next(values) then
-		return picks
+-- What the route's recipes use of each material that one of the candidates can craft:
+-- `{ [itemID] = { quantity, unitPrice } }`, nil when there is none. Crafting more of a material
+-- than this saves nothing.
+local function materialDemand(candidates, picks)
+	local crafted = {}
+	for _, candidate in ipairs(candidates) do
+		if candidate.outputItemID then
+			crafted[candidate.outputItemID] = true
+		end
 	end
-	search.reuseValue, search.excluded = values, {}
-	return dropCostlyLearns(search, fromSkill)
+	local demand = {}
+	for _, pick in ipairs(picks) do
+		addDemand(demand, pick, crafted)
+	end
+	return next(demand) and demand or nil
 end
 
 -- What a step still needs of each material: `{ [itemID] = { quantity, unitPrice } }`.
@@ -217,9 +283,10 @@ local function reuseInStep(producer, consumer, available)
 end
 
 -- The step's give-back with its reused items counted for what they save and the rest sold as usual.
-local function settleReuse(producer, giveBackMode)
+local function settleReuse(producer)
 	local perCraft = producer.candidate.outputQuantity or 1
-	local soldPerItem = LevelingRouteLogic.GiveBack(producer.candidate, giveBackMode) / perCraft
+	-- What the step's items sell for on average: past the auction limit some go to a vendor.
+	local soldPerItem = producer.giveBack / (producer.crafts * perCraft)
 	local leftOver = producer.crafts * perCraft - producer.reusedQuantity
 	producer.giveBack = math.max(producer.giveBack, producer.reuseValue + leftOver * soldPerItem)
 	producer.net = producer.materials - producer.giveBack
@@ -227,7 +294,7 @@ end
 
 -- Items a step makes that later steps use as a material count for the price of that material.
 -- Only later steps: what is crafted after it was needed saves nothing.
-local function creditReusedOutput(steps, giveBackMode)
+local function creditReusedOutput(steps)
 	for index, producer in ipairs(steps) do
 		if producer.kind == "craft" and producer.candidate.outputItemID then
 			producer.reusedQuantity, producer.reuseValue = 0, 0
@@ -236,7 +303,7 @@ local function creditReusedOutput(steps, giveBackMode)
 				available = available - reuseInStep(producer, steps[later], available)
 			end
 			if producer.reusedQuantity > 0 then
-				settleReuse(producer, giveBackMode)
+				settleReuse(producer)
 			end
 		end
 	end
@@ -252,12 +319,29 @@ local function newCraftStep(pick)
 	}
 end
 
--- Whole crafts and costs for a step whose points have all been added.
-local function closeCraftStep(step, giveBackMode)
+-- Whole crafts and costs for a step whose points have all been added. `craftedBefore` is how many
+-- crafts of its recipe earlier steps hold: sold at auction, crafts past the recipe's limit go to a vendor.
+local function closeCraftStep(step, giveBackMode, craftedBefore)
+	local candidate = step.candidate
 	step.crafts = math.ceil(step.expectedCrafts - ROUNDING_SLACK)
-	step.materials = step.crafts * step.candidate.materialCost
-	step.giveBack = step.crafts * LevelingRouteLogic.GiveBack(step.candidate, giveBackMode)
+	step.materials = step.crafts * candidate.materialCost
+	step.giveBack = step.crafts * LevelingRouteLogic.GiveBack(candidate, giveBackMode)
+	if giveBackMode == "auction" then
+		step.auctionCrafts = auctionCrafts(candidate, craftedBefore, step.crafts)
+		step.giveBack = step.auctionCrafts * LevelingRouteLogic.GiveBack(candidate, giveBackMode)
+			+ (step.crafts - step.auctionCrafts) * (candidate.vendorGiveBack or 0)
+	end
 	step.net = step.materials - step.giveBack
+end
+
+local function closeCraftSteps(steps, giveBackMode)
+	local crafted = {}
+	for _, step in ipairs(steps) do
+		if step.kind == "craft" then
+			closeCraftStep(step, giveBackMode, crafted[step.candidate] or 0)
+			crafted[step.candidate] = (crafted[step.candidate] or 0) + step.crafts
+		end
+	end
 end
 
 -- Consecutive points on one recipe become one step; a rank-cap step goes where the route crosses the cap.
@@ -275,12 +359,8 @@ local function stepsFromPicks(picks, request)
 		current.expectedCrafts = current.expectedCrafts + craftsPerPoint(pick.candidate, pick.skill)
 		current.toSkill = pick.skill + 1
 	end
-	for _, step in ipairs(steps) do
-		if step.kind == "craft" then
-			closeCraftStep(step, request.giveBackMode)
-		end
-	end
-	creditReusedOutput(steps, request.giveBackMode)
+	closeCraftSteps(steps, request.giveBackMode)
+	creditReusedOutput(steps)
 	return steps
 end
 
@@ -328,7 +408,8 @@ end
 --- ones a trainer teaches first; others only for points none of those can give) or "known".
 --- Returns `{ steps, totals = { materials, giveBack, learnCost, net }, fromSkill, toSkill, skippedForPrice }`.
 --- A step is `{ kind = "craft", recipeID, name, fromSkill, toSkill, crafts, materials, giveBack, net,
---- learned, learnCost, estimated, candidate, reusedQuantity, reuseValue }` or `{ kind = "rankCap", skill }`.
+--- learned, learnCost, estimated, candidate, reusedQuantity, reuseValue, auctionCrafts }` or `{ kind = "rankCap", skill }`.
+--- `auctionCrafts` (give-back mode "auction" only) is how many of the step's crafts count as sold at auction.
 --- `reusedQuantity` of the step's items are a material of later steps and count for `reuseValue`. `crafts` is an
 --- expected count, since a yellow or green recipe does not give a point on every craft.
 function LevelingRouteLogic.BuildRoute(request)
@@ -337,10 +418,23 @@ function LevelingRouteLogic.BuildRoute(request)
 		candidates = usable, giveBackMode = request.giveBackMode, maxSkill = request.maxSkill, excluded = {},
 		withinReachFirst = request.recipeScope == "trainer",
 	}
-	local picks = pickWithReuse(search, request.fromSkill)
+	local picks = dropCostlyLearns(search, request.fromSkill)
 	local steps = stepsFromPicks(picks, request)
+	local totals = routeTotals(steps)
+	-- Picks again with crafted materials counted for what they save, up to what the first route uses
+	-- of them. That lets a material recipe win a step it would lose on its vendor price alone. The
+	-- recipes that use the material may move in the second route, so it is kept only when cheaper.
+	search.materialDemand, search.excluded = materialDemand(usable, picks), {}
+	if search.materialDemand then
+		local reusePicks = dropCostlyLearns(search, request.fromSkill)
+		local reuseSteps = stepsFromPicks(reusePicks, request)
+		local reuseTotals = routeTotals(reuseSteps)
+		if #reusePicks == #picks and reuseTotals.net < totals.net then
+			picks, steps, totals = reusePicks, reuseSteps, reuseTotals
+		end
+	end
 	return {
-		steps = steps, totals = routeTotals(steps), skippedForPrice = skippedForPrice,
+		steps = steps, totals = totals, skippedForPrice = skippedForPrice,
 		fromSkill = request.fromSkill, toSkill = request.fromSkill + #picks,
 	}
 end
