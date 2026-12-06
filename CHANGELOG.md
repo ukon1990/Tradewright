@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Professions: Cooking and other secondary professions now show up in the leveling guide.
+
 ## 1.4.1
 
 - Cooldowns: Recipes without a cooldown, or that you have not learned, are no longer shown as cooldown crafts.

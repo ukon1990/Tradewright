@@ -114,9 +114,11 @@ end
 
 function Tradewright:GetPlayerProfessions()
 	local professions = {}
+	-- A slot without a profession is nil, also between filled ones, so ipairs would stop too early.
 	local professionIndices = { GetProfessions() }
 
-	for _, professionIndex in ipairs(professionIndices) do
+	for slot = 1, select("#", GetProfessions()) do
+		local professionIndex = professionIndices[slot]
 		if professionIndex then
 			local professionName, icon, skillLevel, maxSkillLevel, numAbilities, spellOffset, skillLineID,
 				bonusSkill, specializationIndex, specializationOffset, currentLevelName = GetProfessionInfo(professionIndex)
