@@ -3,7 +3,7 @@
 ## Title: Tradewright Data
 ## Notes: Market, community and restored data the Tradewright desktop app writes, for the Tradewright addons
 ## Author: Ukon1990
-## Version: 1.4.2
+## Version: 1.4.3
 ## IconTexture: Interface\AddOns\Tradewright\media\logo
 ## SavedVariables: TradewrightDataDB
 
