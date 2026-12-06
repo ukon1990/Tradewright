@@ -1,6 +1,6 @@
 {
   "name": "tradewright",
-  "version": "1.4.1",
+  "version": "1.4.2",
   "interface": {
     "retail": [120105, 120107],
     "forever": [16001]

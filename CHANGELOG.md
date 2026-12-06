@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.4.2
 
 - Professions: Cooking and other secondary professions now show up in the leveling guide.
+- Farming: A mob is marked as only seen when it was never looted anywhere.
 
 ## 1.4.1
 
