@@ -7,6 +7,9 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local DETAIL_WIDTH = 288
 local PAD = 10
 local MAX_RECIPE_ROWS = 6
+-- Made by takes a line per reagent and one for the cost of each recipe: at most this many lines,
+-- so Used in stays inside the pane.
+local MAX_MADE_BY_LINES = 12
 local METRICS = { { "market", "Price" }, { "crafting", L["Craft cost"] }, { "quantity", "Quantity" } }
 
 local ItemDetailPaneMixin = {}
@@ -109,24 +112,119 @@ function ItemDetailPaneMixin:ShowFacts(itemID, detail)
 	})
 end
 
--- The graph for the chosen metric, with the craft cost overlaid when a scanned recipe makes the item.
+-- The made-by recipe the graph prices: the cheapest one whose reagents all have a price, else the first
+-- with reagents (entries come the player's recipes first).
+local function graphRecipe(producedBy)
+	local chosen
+	for _, entry in ipairs(producedBy) do
+		if entry.perItemCost and (not (chosen and chosen.perItemCost) or entry.perItemCost < chosen.perItemCost) then
+			chosen = entry
+		end
+		chosen = chosen or (#(entry.reagents or {}) > 0 and entry or nil)
+	end
+	return chosen
+end
+
+-- The recipe the graph prices and the current craft cost per item: the characters' own estimate when
+-- one of them learned a recipe for the item, else that recipe's cost from its reagents.
+function ItemDetailPaneMixin:CraftCost(itemID, producedBy)
+	local canCraft = false
+	for _, entry in ipairs(producedBy) do
+		canCraft = canCraft or entry.learned ~= false
+	end
+	local recipe = graphRecipe(producedBy)
+	local own = canCraft and self.pe:EstimateBestMatCostPerUnitAmongSelection(self.pe.db, itemID, self.context.selectedCharacters, nil)
+	return recipe, own or (recipe and recipe.perItemCost) or nil
+end
+
+-- The graph for the chosen metric, with the craft cost overlaid when a recipe makes the item: the
+-- characters' own craft cost history, else the made-by recipe's cost from its reagents' prices.
 function ItemDetailPaneMixin:ShowGraph(itemID, detail)
 	local pe, settingKey = self.pe, self.opts.metricSettingKey
 	local metric = pe:GetSetting(settingKey, "market")
 	for _, button in ipairs(self.metricButtons) do
 		pe:StyleShellButton(button, button.metric == metric)
 	end
-	local produced = (detail.crafting or {}).producedBy or {}
-	local canCraft = #produced > 0
-	local materialCost = canCraft and pe:EstimateBestMatCostPerUnitAmongSelection(pe.db, itemID, self.context.selectedCharacters, nil) or nil
+	local recipe, materialCost = self:CraftCost(itemID, (detail.crafting or {}).producedBy or {})
 	pe:ApplyItemDetailTimeSeriesGraph(itemID, self.graph, {
 		metricSettingKey = settingKey,
 		rangeKey = detail.rangeKey or pe:GetInventoryMetricRange(),
 		quantityCharacterFilter = self.context.selectedCharacters,
-		secondaryCraftingOverlay = canCraft and materialCost ~= nil,
+		secondaryCraftingOverlay = materialCost ~= nil or recipe ~= nil,
 		currentCraftCostCopper = materialCost,
+		craftReagents = recipe and recipe.reagents,
+		craftOutputQuantity = recipe and recipe.outputQuantity,
 		quantityOverlay = pe:GetSetting("inventory.detailsGraphShowQuantity", true) ~= false,
 	})
+end
+
+-- "<character> · <profession>", or "Not learned · <profession>" for a catalogue recipe; a recipe
+-- of no profession leaves the profession out.
+local function crafterText(entry)
+	local crafter = tostring(entry.characterLabel or L["Not learned"])
+	return entry.professionName and (crafter .. " · " .. tostring(entry.professionName)) or crafter
+end
+
+-- A reagent's unit price as the crafts tab finds it (auction, ledger), else the market estimate.
+local function reagentUnitPrice(pe, itemID)
+	if pe.ResolveReagentUnitPrice then
+		return (pe:ResolveReagentUnitPrice(itemID))
+	end
+	return pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(itemID)) or nil
+end
+
+-- Prices every made-by recipe from its reagents (MaterialLogic.RecipeCost): `costLines`, `perItemCost`.
+local function priceRecipes(pe, producedBy)
+	local unitPrice = function(itemID) return reagentUnitPrice(pe, itemID) end
+	for _, entry in ipairs(producedBy) do
+		entry.costLines, entry.perItemCost = pe.MaterialLogic.RecipeCost(entry.reagents, unitPrice, entry.outputQuantity)
+	end
+end
+
+-- The recipe and who knows it, a line per reagent with its cost ("#<id>" for an item the client has
+-- not loaded yet) and the craft cost per item; costs read "-" where an item has no price.
+local function madeByRows(pe, entry)
+	local rows = { { tostring(entry.recipeName), crafterText(entry), entry.learned == false and "textMuted" or nil } }
+	for _, line in ipairs(entry.costLines or {}) do
+		local name = pe:GameItemName(line.itemId) or ("#" .. tostring(line.itemId))
+		rows[#rows + 1] = { string.format("   %d × %s", line.quantity, name), pe:FormatCopperFull(line.cost) }
+	end
+	if #rows > 1 then
+		local quantity = tonumber(entry.outputQuantity) or 1
+		local label = quantity > 1 and string.format(L["Cost per item (makes %d)"], quantity) or L["Craft cost"]
+		rows[#rows + 1] = { "   " .. label, pe:FormatCopperFull(entry.perItemCost) }
+	end
+	return rows
+end
+
+local function usedInRows(_, entry)
+	return { {
+		string.format("%s × %d", tostring(entry.recipeName), tonumber(entry.quantityRequired) or 0),
+		entry.learned == false and crafterText(entry) or tostring(entry.characterLabel),
+		entry.learned == false and "textMuted" or nil,
+	} }
+end
+
+-- At most `maxRecipes` recipes and `maxLines` lines (a recipe that would pass it is left out with
+-- the rest; the first always shows), entries the player's recipes first, then a line with how many
+-- more there are (FilterLogic.CappedRows). Recipes no character has learned read muted.
+local function recipeRows(pe, entries, toRows, maxRecipes, maxLines)
+	local shown, more = pe.FilterLogic.CappedRows(#entries, maxRecipes)
+	local rows = {}
+	for index = 1, shown do
+		local entryRows = toRows(pe, entries[index])
+		if index > 1 and maxLines and #rows + #entryRows > maxLines then
+			more = more + shown - index + 1
+			break
+		end
+		for _, row in ipairs(entryRows) do
+			rows[#rows + 1] = row
+		end
+	end
+	if more > 0 then
+		rows[#rows + 1] = { string.format(L["+ %d more recipes"], more), "" }
+	end
+	return rows
 end
 
 local function showRecipeRows(list, empty, rows, emptyText)
@@ -137,21 +235,15 @@ local function showRecipeRows(list, empty, rows, emptyText)
 end
 
 function ItemDetailPaneMixin:ShowRecipes(crafting)
-	local produced, used = crafting.producedBy or {}, crafting.usedBy or {}
-	local madeRows, usedRows = {}, {}
-	for index = 1, math.min(MAX_RECIPE_ROWS, #produced) do
-		local entry = produced[index]
-		madeRows[index] = { tostring(entry.recipeName), tostring(entry.characterLabel) .. " · " .. tostring(entry.professionName) }
+	local madeRows = recipeRows(self.pe, crafting.producedBy or {}, madeByRows, MAX_RECIPE_ROWS, MAX_MADE_BY_LINES)
+	local usedRows = recipeRows(self.pe, crafting.usedBy or {}, usedInRows, MAX_RECIPE_ROWS)
+	if crafting.hasCatalogue then
+		showRecipeRows(self.madeList, self.madeEmpty, madeRows, L["No recipe makes this item."])
+		showRecipeRows(self.usedList, self.usedEmpty, usedRows, L["No recipe uses this item."])
+	else
+		showRecipeRows(self.madeList, self.madeEmpty, madeRows, L["No scanned recipe makes this item."])
+		showRecipeRows(self.usedList, self.usedEmpty, usedRows, L["No scanned recipe uses this item."])
 	end
-	for index = 1, math.min(MAX_RECIPE_ROWS, #used) do
-		local entry = used[index]
-		usedRows[index] = {
-			string.format("%s × %d", tostring(entry.recipeName), tonumber(entry.quantityRequired) or 0),
-			tostring(entry.characterLabel),
-		}
-	end
-	showRecipeRows(self.madeList, self.madeEmpty, madeRows, L["No scanned recipe makes this item."])
-	showRecipeRows(self.usedList, self.usedEmpty, usedRows, L["No scanned recipe uses this item."])
 end
 
 function ItemDetailPaneMixin:ShowItem(itemID, context)
@@ -160,6 +252,7 @@ function ItemDetailPaneMixin:ShowItem(itemID, context)
 		return
 	end
 	local detail = self.pe:BuildItemDetailSnapshot(itemID, self.context)
+	priceRecipes(self.pe, (detail.crafting or {}).producedBy or {})
 	self:ShowFacts(itemID, detail)
 	self:ShowGraph(itemID, detail)
 	self:ShowRecipes(detail.crafting or {})

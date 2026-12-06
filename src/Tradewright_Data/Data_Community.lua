@@ -1,2 +1,3 @@
 -- Sightings of all Tradewright players (vendors, trainers, loot). The Tradewright desktop app
--- replaces this file with a TradewrightData.Load("community", ...) call; it stays empty without the app.
+-- replaces this file with a TradewrightData.Load("community", ...) call and the website's recipe
+-- catalogue, TradewrightData.Load("recipes", ...); it stays empty without the app.

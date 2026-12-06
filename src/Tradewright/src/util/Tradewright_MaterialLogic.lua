@@ -299,4 +299,70 @@ function MaterialLogic.OrderProfit(order, crafterReagents, priceOf)
 	return profit + orderRewardValue(order.npcOrderRewards, priceOf)
 end
 
+local function reagentLine(reagent, unitPrice)
+	local unit = tonumber(unitPrice(reagent.itemId))
+	return { itemId = reagent.itemId, quantity = reagent.quantity, cost = unit and unit > 0 and unit * reagent.quantity or nil }
+end
+
+--- One craft priced from its reagents (`{ itemId, quantity }`) at `unitPrice(itemId)`: the lines
+--- (`{ itemId, quantity, cost }`, cost nil for an item without a price) and the cost per crafted item
+--- (total ÷ outputQuantity), nil unless every reagent has a price.
+function MaterialLogic.RecipeCost(reagents, unitPrice, outputQuantity)
+	local lines, total = {}, 0
+	for _, reagent in ipairs(reagents or {}) do
+		lines[#lines + 1] = reagentLine(reagent, unitPrice)
+		total = total and lines[#lines].cost and total + lines[#lines].cost
+	end
+	if not total or #lines == 0 then
+		return lines, nil
+	end
+	return lines, total / math.max(1, tonumber(outputQuantity) or 1)
+end
+
+-- Every time any part has a point at, sorted.
+local function seriesTimes(parts)
+	local times, seen = {}, {}
+	for _, part in ipairs(parts) do
+		for _, point in ipairs(part.points) do
+			if not seen[point.at] then
+				seen[point.at] = true
+				times[#times + 1] = point.at
+			end
+		end
+	end
+	table.sort(times)
+	return times
+end
+
+-- Moves `state` (`{ index, value }`) to the part's latest point at or before `at`; returns its value.
+local function valueAt(points, state, at)
+	while points[state.index] and points[state.index].at <= at do
+		state.value = points[state.index].value
+		state.index = state.index + 1
+	end
+	return state.value
+end
+
+--- Craft cost over time from its reagents' price series: `parts = { { quantity, points } }`, points
+--- `{ at, value }` by time. One point at every time a reagent has one, from each reagent's latest
+--- price then, once every reagent has one; per crafted item (÷ outputQuantity).
+function MaterialLogic.CostSeries(parts, outputQuantity)
+	local states, out = {}, {}
+	for index = 1, #parts do
+		states[index] = { index = 1 }
+	end
+	local divisor = math.max(1, tonumber(outputQuantity) or 1)
+	for _, at in ipairs(#parts > 0 and seriesTimes(parts) or {}) do
+		local total = 0
+		for index, part in ipairs(parts) do
+			local value = valueAt(part.points, states[index], at)
+			total = total and value and total + value * part.quantity
+		end
+		if total then
+			out[#out + 1] = { at = at, value = total / divisor, meta = { reagents = true } }
+		end
+	end
+	return out
+end
+
 return MaterialLogic

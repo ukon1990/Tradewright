@@ -141,3 +141,74 @@ function ServerDataLogic.SellsFromRow(row)
 	local perDay = row and tonumber(row.soldPerDay)
 	return perDay and perDay >= 0 and { perDay = perDay, confidence = "server" } or nil
 end
+
+local function byProfessionThenRecipe(left, right)
+	if left.professionName ~= right.professionName then
+		return tostring(left.professionName or "") < tostring(right.professionName or "")
+	end
+	return tostring(left.recipeName) < tostring(right.recipeName)
+end
+
+-- What the scanned rows already cover: their recipe ids, and the output items of rows whose id is
+-- none of the catalogue's. A client without skillLineAbilityID keys a scanned recipe by its spell id,
+-- so such a row can only be matched by what it crafts.
+local function scannedCoverage(rows, entries)
+	local catalogueIDs = {}
+	for _, entry in ipairs(entries) do
+		catalogueIDs[(entry.recipe or entry).id] = true
+	end
+	local ids, outputs = {}, {}
+	for _, row in ipairs(rows) do
+		local id = tonumber(row.recipeID) or row.recipeID
+		ids[id] = true
+		if not catalogueIDs[id] and row.outputItemID then
+			outputs[row.outputItemID] = true
+		end
+	end
+	return ids, outputs
+end
+
+-- Appends one row per catalogue recipe the scanned rows do not cover, sorted among themselves after
+-- the scanned rows (which keep their order); `quantityOf(entry)` gives a row's quantity.
+local function addMissing(rows, entries, describe, quantityOf)
+	entries = entries or {}
+	local scannedIDs, scannedOutputs = scannedCoverage(rows, entries)
+	local added = {}
+	for _, entry in ipairs(entries) do
+		local recipe = entry.recipe or entry
+		if not (scannedIDs[recipe.id] or (recipe.outputItemId and scannedOutputs[recipe.outputItemId])) then
+			scannedIDs[recipe.id] = true
+			local professionName, recipeName = describe(recipe)
+			added[#added + 1] = {
+				learned = false,
+				professionName = professionName,
+				recipeID = recipe.id,
+				recipeName = recipeName,
+				outputItemID = recipe.outputItemId,
+				reagents = recipe.reagents,
+				outputQuantity = recipe.outputQty,
+				quantityRequired = quantityOf and quantityOf(entry) or nil,
+			}
+		end
+	end
+	table.sort(added, byProfessionThenRecipe)
+	for _, row in ipairs(added) do
+		rows[#rows + 1] = row
+	end
+end
+
+--- Adds the website's recipe catalogue (TradewrightData.GetRecipes) to an item's scanned recipe rows
+--- (`{ producedBy, usedBy }` as GetItemRecipeRelationships builds them): every catalogue recipe that
+--- makes or uses the item and that no scanned row has, as a row without a character and with
+--- `learned = false`. `describe(recipe)` returns the profession name and the recipe name the player
+--- sees. The scanned rows come first as they were, the added ones after them by profession and
+--- recipe. Returns `relationships`.
+function ServerDataLogic.AddCatalogueRecipes(relationships, catalogue, itemID, describe)
+	itemID = tonumber(itemID)
+	if not (catalogue and itemID) then
+		return relationships
+	end
+	addMissing(relationships.producedBy, catalogue.byOutput[itemID], describe)
+	addMissing(relationships.usedBy, catalogue.byReagent[itemID], describe, function(use) return use.quantity end)
+	return relationships
+end

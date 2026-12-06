@@ -10,6 +10,20 @@ local function graphTimestampForSeries(at)
 	return date("%Y-%m-%d %H:%M", at)
 end
 
+-- The item's own craft cost history; without one, the cost from its reagents' price history when
+-- the config names a recipe (`craftReagents`, `craftOutputQuantity`, e.g. one no character learned).
+local function craftingSeries(self, itemID, rangeKey, config)
+	local own = self:ItemHistoryBucketsToGraphSeries(itemID, "crafting", rangeKey)
+	if #own > 0 or not config.craftReagents then
+		return own
+	end
+	local parts = {}
+	for _, reagent in ipairs(config.craftReagents) do
+		parts[#parts + 1] = { quantity = reagent.quantity, points = self:ItemHistoryBucketsToGraphSeries(reagent.itemId, "market", rangeKey) }
+	end
+	return self.MaterialLogic.CostSeries(parts, config.craftOutputQuantity)
+end
+
 function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 	config = config or {}
 	if not graphWidget or not graphWidget.SetSeries then
@@ -72,8 +86,8 @@ function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 		tip:AddLine(graphTimestampForSeries(pt.at), 1, 1, 1)
 		tip:AddLine(string.format(L["|cffffcc00Crafting cost|r  %s"], Tradewright:FormatCopperFull(pt.value)), 0.85, 0.92, 1)
 		local m = pt.meta or {}
-		if m.flat then
-			tip:AddLine(L["Estimate, no history yet"], 0.72, 0.8, 0.88)
+		if m.flat or m.reagents then
+			tip:AddLine(m.flat and L["Estimate, no history yet"] or L["From reagent prices"], 0.72, 0.8, 0.88)
 		end
 		if m.count and m.count > 0 then
 			tip:AddLine(string.format(L["Prices seen this hour: %d"], m.count), 0.72, 0.8, 0.88)
@@ -126,7 +140,7 @@ function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 			qtyTooltip(tip, pt)
 		end
 	elseif metric == "crafting" then
-		series = self:ItemHistoryBucketsToGraphSeries(graphItemID, "crafting", rangeKey)
+		series = craftingSeries(self, graphItemID, rangeKey, config)
 		yFormatter = function(v)
 			return Tradewright:FormatCopperShort(tonumber(v) or 0)
 		end
@@ -149,7 +163,7 @@ function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 			return Tradewright:FormatCopperShort(tonumber(v) or 0)
 		end
 		if config.secondaryCraftingOverlay then
-			secondarySeries = self:ItemHistoryBucketsToGraphSeries(graphItemID, "crafting", rangeKey)
+			secondarySeries = craftingSeries(self, graphItemID, rangeKey, config)
 			local flatCost = tonumber(config.currentCraftCostCopper)
 			if (#secondarySeries == 0) and flatCost and flatCost > 0 and #series >= 1 then
 				local t0, t1 = series[1].at, series[#series].at

@@ -940,16 +940,6 @@
     ]
    }
   },
-  "src/Tradewright_Inventory/src/modules/Tradewright_ItemDetail.lua": {
-   "Tradewright:GetItemRecipeRelationships": {
-    "lines": [
-     61
-    ],
-    "ccn": [
-     26
-    ]
-   }
-  },
   "src/Tradewright_Inventory/src/modules/Tradewright_Ledger.lua": {
    "Tradewright:InitLedger": {
     "ccn": [

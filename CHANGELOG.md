@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Item details: Made by and Used in now list every recipe from the website's catalogue, also ones none of your characters has learned (with the Tradewright Data addon, e.g. from the desktop app).
+- Item details: Made by shows each recipe's reagents with their prices and the craft cost; the craft cost graph follows the reagents' prices until you have your own.
 - Desktop app: A new Tradewright Data addon brings in prices, sightings of all players and a restore of your saved data from the Tradewright desktop app.
 - Market: With the desktop app, items show the server's daily prices, usual price and sales a day until your own scans have them.
 - Desktop app: At login you are told when its prices for your auction house are missing or a few days old.

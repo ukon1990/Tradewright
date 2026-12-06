@@ -94,6 +94,13 @@ function Tradewright:GetCommunitySightings()
 	return type(community) == "table" and community or nil
 end
 
+--- The website's recipe catalogue for this game client (see TradewrightData.GetRecipes), or nil.
+function Tradewright:GetServerRecipes()
+	local data = serverData()
+	local catalogue = data and data.GetRecipes and data.GetRecipes(self:GetServerGameVersion())
+	return type(catalogue) == "table" and catalogue or nil
+end
+
 -- When the server last updated a file of the current auction house, realm listings or commodities,
 -- whichever is newer, as `read(marketKey)` gives it; nil when the data addon has none for it.
 local function currentHouseUpdatedAt(self, read)

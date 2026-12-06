@@ -24,6 +24,14 @@ function Tradewright:ParseProfessionQualityTierFromItemLink(link)
 	return tier
 end
 
+--- The game's name of an item, or nil while the client has not loaded it (asking loads it).
+function Tradewright:GameItemName(itemID)
+	local byID = C_Item and C_Item.GetItemNameByID
+	local getItemInfo = C_Item and C_Item.GetItemInfo or GetItemInfo
+	local name = (byID and byID(itemID)) or (getItemInfo and getItemInfo(itemID))
+	return name ~= "" and name or nil
+end
+
 function Tradewright:ItemDescriptorFromID(itemID)
 	if not itemID then
 		return nil

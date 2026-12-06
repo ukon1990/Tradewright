@@ -5,6 +5,7 @@
 --   Data_Market.lua     Load("market", marketKey, updatedAt, rows, nextUpdate)  one call per auction house
 --   Data_History.lua    Load("history", marketKey, updatedAt, rows)       daily prices, one or more calls per house
 --   Data_Community.lua  Load("community", gameVersion, updatedAt, store)  sightings of all players
+--                       Load("recipes", gameVersion, updatedAt, { p = professions, r = recipes })  recipe catalogue
 --   Data_Personal.lua   Load("personal", gameVersion, exportedAt, data)   a restore of the player's own data
 --   Data_Cart.lua       Load("cart", gameVersion, updatedAt, { carts = { … } })  the player's carts on the website
 -- The files are written by the app, so anything in them may be missing or malformed: a call this file
@@ -23,12 +24,19 @@
 -- day counts days since 1970-01-01 UTC; a house comes in several calls (its recent days, then the
 -- days of the server's nightly rollup; a big house's split further), which add up per item and day.
 
+-- The recipe catalogue arrives packed too, rows split by "\n", fields by tabs, unpacked on first read:
+--   p: <professionID>\t<English name>            (base profession skill line, e.g. 164)
+--   r: <recipeID>\t<professionID>\t<outputItemID>\t<outputQuantity>\t<reagents>\t<English name>
+-- recipeID is the skillLineAbilityID the addon keys scanned recipes by; outputItemID 0 crafts no item;
+-- reagents are "<itemID>:<quantity>" joined by ",", maybe none.
+
 local markets = {} -- [marketKey] = { updatedAt, packed = rows text } until unpacked, then { updatedAt, rows }
 local aliases = {} -- [marketKey] = the market key it reads
 local histories = {} -- [marketKey] = { packed = { rows texts } } until unpacked, then { rows = { [itemKey] = days text or days } }
 local communities = {} -- [gameVersion] = store
 local personals = {} -- [gameVersion] = { data, exportedAt }
 local carts = {} -- [gameVersion] = { data, updatedAt }
+local recipeCatalogues = {} -- [gameVersion] = { updatedAt, packed = { p, r } } until unpacked, then { updatedAt, catalogue }
 local anyLoaded = false
 
 local function numberOrNil(text)
@@ -109,6 +117,64 @@ local function unpackHistory(history)
 	return rows
 end
 
+local function unpackReagents(reagentsText)
+	local reagents = {}
+	for itemID, quantity in reagentsText:gmatch("(%d+):(%d+)") do
+		reagents[#reagents + 1] = { itemId = tonumber(itemID), quantity = tonumber(quantity) }
+	end
+	return reagents
+end
+
+-- One recipe row, or nil when it is malformed.
+local function unpackRecipe(rowText)
+	local id, professionID, outputItemID, outputQuantity, reagentsText, name =
+		rowText:match("^(%d+)\t(%d+)\t(%d+)\t(%d*)\t([^\t]*)\t([^\t\r]*)")
+	if not id then
+		return nil
+	end
+	return {
+		id = tonumber(id),
+		professionId = tonumber(professionID),
+		outputItemId = outputItemID ~= "0" and tonumber(outputItemID) or nil,
+		outputQty = tonumber(outputQuantity) or 1,
+		reagents = unpackReagents(reagentsText),
+		name = name,
+	}
+end
+
+-- Lists the recipe under each item it uses; an item in two of its slots counts once, quantities added.
+local function indexReagents(byReagent, recipe)
+	for _, reagent in ipairs(recipe.reagents) do
+		local uses = byReagent[reagent.itemId] or {}
+		local last = uses[#uses]
+		if last and last.recipe == recipe then
+			last.quantity = last.quantity + reagent.quantity
+		else
+			uses[#uses + 1] = { recipe = recipe, quantity = reagent.quantity }
+		end
+		byReagent[reagent.itemId] = uses
+	end
+end
+
+local function unpackCatalogue(packed)
+	local catalogue = { professions = {}, byOutput = {}, byReagent = {} }
+	for id, name in (type(packed.p) == "string" and packed.p or ""):gmatch("(%d+)\t([^\n\r]*)") do
+		catalogue.professions[tonumber(id)] = name
+	end
+	for rowText in packed.r:gmatch("[^\n]+") do
+		local recipe = unpackRecipe(rowText)
+		if recipe then
+			if recipe.outputItemId then
+				local makers = catalogue.byOutput[recipe.outputItemId] or {}
+				makers[#makers + 1] = recipe
+				catalogue.byOutput[recipe.outputItemId] = makers
+			end
+			indexReagents(catalogue.byReagent, recipe)
+		end
+	end
+	return catalogue
+end
+
 local loaders = {}
 
 function loaders.history(key, updatedAt, payload)
@@ -154,6 +220,14 @@ function loaders.cart(key, updatedAt, payload)
 		return false
 	end
 	carts[key] = { data = payload, updatedAt = tonumber(updatedAt) }
+	return true
+end
+
+function loaders.recipes(key, updatedAt, payload)
+	if type(payload) ~= "table" or type(payload.r) ~= "string" then
+		return false
+	end
+	recipeCatalogues[key] = { updatedAt = updatedAt, packed = payload }
 	return true
 end
 
@@ -278,4 +352,20 @@ function TradewrightData.GetCart(gameVersion)
 		return nil
 	end
 	return cart.data, cart.updatedAt
+end
+
+--- The server's recipe catalogue for a game version, or nil: `{ professions = { [professionID] =
+--- English name }, byOutput = { [itemID] = { recipe, … } }, byReagent = { [itemID] = { { recipe,
+--- quantity }, … } } }`, a recipe `{ id, professionId, outputItemId (nil when it crafts no item),
+--- outputQty, reagents = { { itemId, quantity }, … }, name }`. Unpacked on the first call; the
+--- tables are shared: read them, do not change them.
+function TradewrightData.GetRecipes(gameVersion)
+	local entry = recipeCatalogues[gameVersion]
+	if not entry then
+		return nil
+	end
+	if entry.packed then
+		entry.catalogue, entry.packed = unpackCatalogue(entry.packed), nil
+	end
+	return entry.catalogue
 end

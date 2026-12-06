@@ -196,6 +196,14 @@ do
 	check("Any text: nothing typed matches all", FL.AnyTextContains({}, FL.SearchText("")))
 end
 
+-- Item details' recipe lists: six rows and a "+ N more" line, or seven rows when only one is left.
+do
+	local function capped(count) return table.concat({ pe.FilterLogic.CappedRows(count, 6) }, ",") end
+	check("Capped rows: fits", capped(0) == "0,0" and capped(6) == "6,0")
+	check("Capped rows: one more shows itself", capped(7) == "7,0")
+	check("Capped rows: more", capped(8) == "6,2" and capped(40) == "6,34")
+end
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

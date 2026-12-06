@@ -34,7 +34,8 @@ do
 	end
 	check("Stubs: no data", data.IsAvailable() == false)
 	check("Stubs: every read is nil", data.GetMarket("3:1084", "2589") == nil and data.GetMarketUpdatedAt("3:1084") == nil
-		and data.GetCommunity("retail") == nil and data.GetPersonal("retail") == nil and data.GetCart("retail") == nil)
+		and data.GetCommunity("retail") == nil and data.GetPersonal("retail") == nil and data.GetCart("retail") == nil
+		and data.GetRecipes("retail") == nil)
 end
 
 -- Market rows: prices in copper, the sale rate in thousandths, the sales a day in hundredths.
@@ -157,6 +158,37 @@ do
 	local row = data.GetMarket("3:1003", "140000:" .. (400 + 40000 % 90) .. ":0:0")
 	check("Large market file: last row of the last house", row and row.minBuyout == 40000 * 37 + 3, row and row.minBuyout)
 	check("Large market file: first house", (data.GetMarket("3:1001", "100001") or {}).usualPrice == 41)
+end
+
+-- The recipe catalogue: rows split by newlines, fields by tabs, unpacked once on the first read.
+do
+	local data = loadAddon()
+	data.Load("recipes", "retail", 1700000000, {
+		p = "164\tBlacksmithing\n197\tTailoring",
+		r = table.concat({
+			"1001\t197\t2580\t1\t2589:3,2592:1\tBolt of Linen Cloth",
+			"1002\t197\t0\t1\t2589:2,2589:1\tCloth Enchant",
+			"1003\t164\t2850\t5\t\tSomething From Nothing",
+			"broken row",
+			"1004\t164\t2851\t\t2770:4\tBronze Bar",
+		}, "\n"),
+	})
+	data.Load("recipes", "forever", 1700000000, { p = "", r = 7 })
+	local catalogue = data.GetRecipes("retail")
+	check("Recipes: professions", catalogue and catalogue.professions[164] == "Blacksmithing" and catalogue.professions[197] == "Tailoring")
+	local bolt = catalogue and catalogue.byOutput[2580] and catalogue.byOutput[2580][1]
+	check("Recipes: a recipe by its output", bolt and bolt.id == 1001 and bolt.professionId == 197 and bolt.outputItemId == 2580
+		and bolt.outputQty == 1 and bolt.name == "Bolt of Linen Cloth" and #bolt.reagents == 2
+		and bolt.reagents[1].itemId == 2589 and bolt.reagents[1].quantity == 3)
+	local linenUses = catalogue and catalogue.byReagent[2589] or {}
+	check("Recipes: uses of a reagent with their quantity, one per recipe", #linenUses == 2 and linenUses[1].recipe == bolt
+		and linenUses[1].quantity == 3 and linenUses[2].recipe.id == 1002 and linenUses[2].quantity == 3)
+	check("Recipes: output 0 crafts no item", linenUses[2] and linenUses[2].recipe.outputItemId == nil and catalogue.byOutput[0] == nil)
+	local empty = catalogue and catalogue.byOutput[2850] and catalogue.byOutput[2850][1]
+	check("Recipes: no reagents", empty and #empty.reagents == 0 and empty.outputQty == 5)
+	check("Recipes: a missing quantity is one", catalogue and catalogue.byOutput[2851][1].outputQty == 1)
+	check("Recipes: unpacked once", data.GetRecipes("retail") == catalogue)
+	check("Recipes: unknown game version, malformed payload", data.GetRecipes("classic") == nil and data.GetRecipes("forever") == nil)
 end
 
 if failed > 0 then

@@ -5,65 +5,113 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 
 local isCharacterSelected = Tradewright.ItemHistory.isCharacterSelected
 
-function Tradewright:GetItemRecipeRelationships(itemID, selectedCharacters)
-	self:InitDB()
-	itemID = tonumber(itemID)
-	local relationships = {
-		producedBy = {},
-		usedBy = {},
+-- One row of a character's scanned recipe; `quantityRequired` only for "Used in".
+local function recipeRow(base, quantityRequired)
+	return {
+		characterKey = base.characterKey,
+		characterLabel = base.characterLabel,
+		professionName = base.professionName,
+		recipeID = base.recipeID,
+		recipeName = base.recipeName,
+		outputItemID = base.outputItemID,
+		quantityRequired = quantityRequired,
 	}
-	if not itemID then
-		return relationships
-	end
+end
 
-	for characterKey, characterData in pairs(self.db.characters or {}) do
-		if isCharacterSelected(selectedCharacters, characterKey) then
-			local meta = characterData.meta or {}
-			local characterLabel = (meta.name and meta.realm) and (tostring(meta.name) .. " - " .. tostring(meta.realm)) or characterKey
-			for _, professionData in pairs(characterData.professions or {}) do
-				for recipeID, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
-					local info = self:RecipeDataInfo(recipeData) or {}
-					local outputs = recipeData.outputs or {}
-					local primaryItemID = self:RecipeOutputsPrimaryItemId(outputs)
-					local recipeName = info.name or (L["Recipe #"] .. tostring(recipeID))
-					if tonumber(primaryItemID) == itemID then
-						relationships.producedBy[#relationships.producedBy + 1] = {
-							characterKey = characterKey,
-							characterLabel = characterLabel,
-							professionName = professionData.professionName or "?",
-							recipeID = tonumber(recipeID) or recipeID,
-							recipeName = recipeName,
-						}
-					end
-					for _, slot in ipairs(self:RecipeDataSlots(recipeData) or {}) do
-						for _, reagent in ipairs(slot.reagents or {}) do
-							if tonumber(reagent.itemID) == itemID then
-								relationships.usedBy[#relationships.usedBy + 1] = {
-									characterKey = characterKey,
-									characterLabel = characterLabel,
-									professionName = professionData.professionName or "?",
-									recipeID = tonumber(recipeID) or recipeID,
-									recipeName = recipeName,
-									quantityRequired = tonumber(slot.quantityRequired) or 0,
-								}
-								break
-							end
-						end
-					end
-				end
+-- The reagent a slot is priced by: its highest quality, as EstimateRecipeMatCostCopper picks it.
+local function pricedReagent(slot)
+	local best, bestQuality = nil, -1
+	for _, reagent in ipairs(slot.reagents or {}) do
+		local quality = tonumber(reagent.quality) or 0
+		if tonumber(reagent.itemID) and quality >= bestQuality then
+			best, bestQuality = tonumber(reagent.itemID), quality
+		end
+	end
+	return best
+end
+
+-- `{ itemId, quantity }` per slot of a scanned recipe that every craft takes (not optional).
+local function scannedReagents(self, recipeData)
+	local reagents = {}
+	for _, slot in ipairs(self:RecipeDataSlots(recipeData) or {}) do
+		local itemID, quantity = pricedReagent(slot), tonumber(slot.quantityRequired) or 0
+		if itemID and quantity > 0 and slot.required ~= false and slot.optional ~= true then
+			reagents[#reagents + 1] = { itemId = itemID, quantity = quantity }
+		end
+	end
+	return reagents
+end
+
+-- Adds the rows one scanned recipe gives `itemID`: made by it, and used in it per slot that takes it.
+local function addScannedRecipe(self, relationships, itemID, base, recipeData)
+	if base.outputItemID == itemID then
+		local row = recipeRow(base)
+		row.reagents = scannedReagents(self, recipeData)
+		row.outputQuantity = self.GetRecipeOutputQuantityForCost and self:GetRecipeOutputQuantityForCost(recipeData) or 1
+		relationships.producedBy[#relationships.producedBy + 1] = row
+	end
+	for _, slot in ipairs(self:RecipeDataSlots(recipeData) or {}) do
+		for _, reagent in ipairs(slot.reagents or {}) do
+			if tonumber(reagent.itemID) == itemID then
+				relationships.usedBy[#relationships.usedBy + 1] = recipeRow(base, tonumber(slot.quantityRequired) or 0)
+				break
 			end
 		end
 	end
+end
 
-	local function byProfessionThenRecipe(left, right)
-		if left.professionName == right.professionName then
-			return tostring(left.recipeName) < tostring(right.recipeName)
+local function characterLabelOf(characterKey, meta)
+	if meta and meta.name and meta.realm then
+		return tostring(meta.name) .. " - " .. tostring(meta.realm)
+	end
+	return characterKey
+end
+
+-- The fields every row of one scanned recipe shares.
+local function scannedRecipeBase(self, recipeID, recipeData, professionName)
+	local info = self:RecipeDataInfo(recipeData) or {}
+	return {
+		professionName = professionName or "?",
+		recipeID = tonumber(recipeID) or recipeID,
+		recipeName = info.name or (L["Recipe #"] .. tostring(recipeID)),
+		outputItemID = tonumber(self:RecipeOutputsPrimaryItemId(recipeData.outputs or {})),
+	}
+end
+
+local function addCharacterRecipes(self, relationships, itemID, characterKey, characterData)
+	local characterLabel = characterLabelOf(characterKey, characterData.meta)
+	for _, professionData in pairs(characterData.professions or {}) do
+		for recipeID, recipeData in pairs(self:GetProfessionRecipes(professionData)) do
+			local base = scannedRecipeBase(self, recipeID, recipeData, professionData.professionName)
+			base.characterKey, base.characterLabel = characterKey, characterLabel
+			addScannedRecipe(self, relationships, itemID, base, recipeData)
 		end
-		return tostring(left.professionName) < tostring(right.professionName)
+	end
+end
+
+local function byProfessionThenRecipe(left, right)
+	if left.professionName == right.professionName then
+		return tostring(left.recipeName) < tostring(right.recipeName)
+	end
+	return tostring(left.professionName) < tostring(right.professionName)
+end
+
+--- The scanned recipes of the selected characters that make (`producedBy`) or use (`usedBy`) an
+--- item, one row per character and recipe, sorted by profession and recipe. Tooltips read this.
+function Tradewright:GetItemRecipeRelationships(itemID, selectedCharacters)
+	self:InitDB()
+	itemID = tonumber(itemID)
+	local relationships = { producedBy = {}, usedBy = {} }
+	if not itemID then
+		return relationships
+	end
+	for characterKey, characterData in pairs(self.db.characters or {}) do
+		if isCharacterSelected(selectedCharacters, characterKey) then
+			addCharacterRecipes(self, relationships, itemID, characterKey, characterData)
+		end
 	end
 	table.sort(relationships.producedBy, byProfessionThenRecipe)
 	table.sort(relationships.usedBy, byProfessionThenRecipe)
-
 	return relationships
 end
 
@@ -109,9 +157,41 @@ function Tradewright:BuildInventoryItemTotals(itemID, selectedCharacters)
 	return totals
 end
 
+-- The game's name of a profession (base skill line), or nil when it has none to give.
+local function gameProfessionName(professionID)
+	if not (C_TradeSkillUI and C_TradeSkillUI.GetProfessionInfoBySkillLineID) then
+		return nil
+	end
+	local ok, info = pcall(C_TradeSkillUI.GetProfessionInfoBySkillLineID, professionID)
+	local name = ok and type(info) == "table" and info.professionName or nil
+	return name ~= "" and name or nil
+end
+
+-- Profession and recipe name of a catalogue recipe in the player's language where the game has them;
+-- the catalogue's names are English. Profession 0 is a recipe of no profession: no name.
+local function describeCatalogueRecipe(self, catalogue, recipe)
+	local professionID = recipe.professionId ~= 0 and recipe.professionId or nil
+	local professionName = professionID and (gameProfessionName(professionID) or catalogue.professions[professionID])
+	local recipeName = recipe.outputItemId and self:GameItemName(recipe.outputItemId) or recipe.name
+	return professionName, recipeName
+end
+
+-- Recipes of the scanned professions, plus the website's catalogue (the desktop app's data addon) for
+-- recipes none of the characters has learned. Tooltips read GetItemRecipeRelationships only.
+function Tradewright:GetItemRecipesWithCatalogue(itemID, selectedCharacters)
+	local relationships = self:GetItemRecipeRelationships(itemID, selectedCharacters)
+	local catalogue = self.GetServerRecipes and self:GetServerRecipes()
+	if catalogue then
+		self.ServerDataLogic.AddCatalogueRecipes(relationships, catalogue, itemID, function(recipe)
+			return describeCatalogueRecipe(self, catalogue, recipe)
+		end)
+	end
+	return relationships, catalogue ~= nil
+end
+
 function Tradewright:BuildItemCraftingSnapshot(itemID, selectedCharacters, rangeKey)
 	local stats = self:GetItemHistoryStats(itemID, "crafting", rangeKey)
-	local relationships = self:GetItemRecipeRelationships(itemID, selectedCharacters)
+	local relationships, hasCatalogue = self:GetItemRecipesWithCatalogue(itemID, selectedCharacters)
 	return {
 		lastCraftCost = stats.latest,
 		avgCraftCost = stats.average,
@@ -119,6 +199,7 @@ function Tradewright:BuildItemCraftingSnapshot(itemID, selectedCharacters, range
 		change = stats.change,
 		producedBy = relationships.producedBy,
 		usedBy = relationships.usedBy,
+		hasCatalogue = hasCatalogue,
 		series = self:GetItemHistorySeries(itemID, "crafting", rangeKey),
 	}
 end

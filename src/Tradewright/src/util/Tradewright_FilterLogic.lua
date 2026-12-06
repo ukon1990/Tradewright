@@ -203,3 +203,12 @@ function FilterLogic.PageBounds(count, pageSize, page)
 	return page, pageCount, first, math.min(count, first + pageSize - 1)
 end
 
+
+--- A list cut to `maxRows` lines: how many of `count` rows to show and how many are left for a
+--- "+ N more" line. One row more than fits takes that line's place itself, so it is never "+ 1 more".
+function FilterLogic.CappedRows(count, maxRows)
+	if count <= maxRows + 1 then
+		return count, 0
+	end
+	return maxRows, count - maxRows
+end
