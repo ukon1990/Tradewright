@@ -54,7 +54,15 @@ Every scanned recipe with its sale after the auction cut, reagent cost, profit a
 QUEUE AND CART
 • The queue is the list of crafts to make. To craft shows them; the profession window has the same list.
 • The cart is what the queue still needs on this character. Buy it from the Cart tab of the auction house panel.
-• Reagents held by another character are mailed by your bank character. See the Mail topic.]=],
+• Reagents held by another character are mailed by your bank character. See the Mail topic.
+
+LEVELING ROUTE
+The Leveling tab beside the profession window shows the cheapest recipes to craft for each stretch of skill.
+• Choose what the crafted items are worth: sold to a vendor, sold at auction, disenchanted, or nothing.
+• Sold at auction counts about a week of an item's sales; the other crafts count at vendor price.
+• An item whose sales a day are not known yet counts for 7 sold. Hover a step to see how many of its crafts count.
+• A craft that sells for more than its reagents cost counts as free when the route is chosen, so a recipe is not picked for needing many crafts.
+• A recipe that makes a reagent for a later step counts for what that reagent would cost, for as many as later steps use.]=],
 	},
 	{
 		id = "auction_panel",
