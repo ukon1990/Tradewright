@@ -88,5 +88,6 @@ src\ui\Tradewright_ActionKey.lua
 src\ui\Tradewright_UIShell.lua
 src\ui\Tradewright_ServerDataChip.lua
 src\ui\Tradewright_GetStarted.lua
+src\ui\Tradewright_AppInfo.lua
 src\ui\Tradewright_MinimapButton.lua
 src\ui\Tradewright_BlizzardSettings.lua

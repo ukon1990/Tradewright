@@ -54,6 +54,16 @@ local function warnLostSavedFiles(self)
 	end
 end
 
+-- Without a full scan every price is missing, so the first step matters more than the commands.
+local function printLoginLines(self)
+	if self.GetLastFullAuctionScanAt and not self:GetLastFullAuctionScanAt() then
+		self:PrintMessage(L["No prices yet. Open the auction house and press Full scan."])
+	else
+		self:PrintMessage(L["Loaded. /tw opens the window, /tw help lists the commands."])
+	end
+	callOptional(self, "PrintAppHintOnce")
+end
+
 local function onPlayerLogin(self)
 	if self.storageCompactionDue then
 		self.storageCompactionDue = nil
@@ -87,12 +97,7 @@ local function onPlayerLogin(self)
 	callOptional(self, "InitMailPanelHooks")
 	-- Turns the finished days of hourly scans into daily prices, which usual prices and price days read.
 	callOptional(self, "RollupDailyAuctionHistory")
-	-- Without a full scan every price is missing, so the first step matters more than the commands.
-	if self.GetLastFullAuctionScanAt and not self:GetLastFullAuctionScanAt() then
-		self:PrintMessage(L["No prices yet. Open the auction house and press Full scan."])
-	else
-		self:PrintMessage(L["Loaded. /tw opens the window, /tw help lists the commands."])
-	end
+	printLoginLines(self)
 end
 
 local PROFESSION_PANEL_REFRESH_DELAY = 0.05

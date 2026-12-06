@@ -93,6 +93,35 @@ local function createThemeRow(pe, parent)
 	return row
 end
 
+-- The desktop app, optional like the theme: no number, never counted, so Get started ends after
+-- the three steps whether the app is there or not. Done once the app's data addon is loaded.
+local function createAppRow(pe, parent)
+	local row = pe:CreateInset(parent)
+	row:SetHeight(STEP_HEIGHT)
+	row.button = pe:CreateButton(row, L["Where to get it"], function()
+		pe:ShowAppInfo()
+	end, { small = true })
+	row.button:SetPoint("RIGHT", -10, 0)
+	row.state = pe:CreateText(row, "GameFontHighlightSmall", "success", "RIGHT")
+	row.state:SetPoint("RIGHT", -10, 0)
+	row.state:SetText(L["Done"])
+	local title = pe:CreateText(row, "GameFontHighlight")
+	title:SetPoint("TOPLEFT", TEXT_LEFT, -7)
+	title:SetPoint("RIGHT", row.button, "LEFT", -GAP, 0)
+	title:SetText(L["Get the desktop app (optional)"])
+	local detail = pe:CreateText(row, "GameFontHighlightSmall", "textMuted")
+	detail:SetPoint("BOTTOMLEFT", TEXT_LEFT, 7)
+	detail:SetPoint("RIGHT", row.button, "LEFT", -GAP, 0)
+	detail:SetText(L["Keeps your prices up to date on days you don't scan."])
+	return row
+end
+
+local function refreshAppRow(pe, row)
+	local hasApp = pe:HasAppData()
+	row.button:SetShown(not hasApp)
+	row.state:SetShown(hasApp)
+end
+
 -- Right-hand note of a step: done, how far the scan days are, or that it is the one to do next.
 local function stepStateText(pe, step, isNext, scanDays)
 	if step.done then
@@ -140,7 +169,7 @@ local function createTitleBar(pe, window)
 	return headerHeight
 end
 
--- Intro line, the three step rows, the theme row and the Got it button, stacked under the title bar.
+-- Intro line, the three step rows, the app and theme rows and the Got it button, stacked under the title bar.
 local function createWindowBody(pe, window, top)
 	local intro = pe:CreateText(window, "GameFontHighlightSmall", "textMuted")
 	intro:SetPoint("TOPLEFT", PAD, -top)
@@ -155,10 +184,12 @@ local function createWindowBody(pe, window, top)
 		window.stepRows[number] = row
 		y = y + STEP_HEIGHT + GAP
 	end
-	window.themeRow = createThemeRow(pe, window)
-	window.themeRow:SetPoint("TOPLEFT", PAD, -y)
-	window.themeRow:SetPoint("TOPRIGHT", -PAD, -y)
-	y = y + STEP_HEIGHT + GAP
+	window.appRow, window.themeRow = createAppRow(pe, window), createThemeRow(pe, window)
+	for _, row in ipairs({ window.appRow, window.themeRow }) do
+		row:SetPoint("TOPLEFT", PAD, -y)
+		row:SetPoint("TOPRIGHT", -PAD, -y)
+		y = y + STEP_HEIGHT + GAP
+	end
 	local gotIt = pe:CreateButton(window, L["Got it"], function()
 		closeWindow(pe)
 	end, { solid = true })
@@ -198,6 +229,7 @@ function Tradewright:OpenGetStarted()
 	local progress, scanDays = startProgress(self)
 	local window = ensureWindow(self)
 	refreshStepRows(self, window, progress, scanDays)
+	refreshAppRow(self, window.appRow)
 	-- The theme may have been changed in Settings since the window was last open.
 	window.themeRow.select:RefreshText()
 	self.ui.getStartedCover:Show()

@@ -226,7 +226,7 @@ local SLASH_HELP_LINES = {
 		.. " | /tw buy: buy one auction of the listed item (for a macro) | /tw storage: how full the saved data is"
 		.. " | /tw destroy: the Disenchant window, one press per item"
 		.. " | /tw supplies: the supply list | /tw supplies add <item> [count] [character]: put an item on it"
-		.. " | /tw cart: your cart, shared with the website",
+		.. " | /tw cart: your cart, shared with the website | /tw app: where to get the desktop app",
 	"Advanced: /tw debug [on|off|toggle] | /tw settings spectree on|off | recipeoutput on|off | invbatch <n>"
 		.. " | /tw auction status|enable|disable|refresh [crafts]|dump [visible|full] | /tw sources [seal] | /tw npc [id] | /tw intro reset",
 }
@@ -390,6 +390,7 @@ local SLASH_COMMANDS = {
 	[""] = function(self) self:ToggleDashboard() end,
 	docs = openDocumentation, documentation = openDocumentation,
 	intro = function(self, rest) self:HandleGetStartedSlash(rest) end,
+	app = function(self) if self.ShowAppInfo then self:ShowAppInfo() end end,
 	help = printSlashHelp,
 	settings = function(self, rest) self:HandleSettingsSlash(rest) end,
 	auction = handleAuctionSlash, ah = handleAuctionSlash,

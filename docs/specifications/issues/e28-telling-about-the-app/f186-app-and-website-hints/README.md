@@ -30,11 +30,19 @@ A small window says in one line what the desktop app does and shows the website 
 
 - [ ] Without `Tradewright_Data`: clicking the footer chip opens the window with the address selected; Ctrl+C copies it
 - [ ] With `Tradewright_Data`: the window shows the data's age instead of the pitch, and the Get started app step is done
-- [ ] The Get started button still shows "N/3" and disappears after the three needed steps, whether the app step is done or not (test)
-- [ ] The chat line shows once, only after a first full scan, and never with `Tradewright_Data` loaded (test)
+- [x] The Get started button still shows "N/3" and disappears after the three needed steps, whether the app step is done or not (test)
+- [x] The chat line shows once, only after a first full scan, and never with `Tradewright_Data` loaded (test)
 - [ ] `/tw app` opens the window; the Docs tab has the topic
-- [ ] No popup or reminder opens by itself
-- [ ] `npm test` passes, new code within lint limits
+- [x] No popup or reminder opens by itself
+- [x] `npm test` passes, new code within lint limits
+
+## Done differently
+
+- The app is an optional row in Get started, like the theme row, not a fourth step: `StartLogic.Progress` is untouched, so the N/3 count cannot change.
+- With the app's data loaded the window says the data is loaded and points to the footer chip for its age, instead of repeating the chip's tooltip.
+- The footer chip now always shows: without `Tradewright_Data` it reads "Desktop app" in grey.
+- `WEBSITE_URL` lives in `Tradewright_Docs.lua`, which loads before every place that uses it.
+- The CurseForge and GitHub descriptions are not in this repository and are still to be done.
 
 ## Verification
 

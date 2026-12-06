@@ -31,6 +31,14 @@ check("One scan day short: the last step stays open", waiting.doneCount == 2 and
 local done = StartLogic.Progress({ hasFullScan = true, hasProfessionScan = true, scanDays = StartLogic.SCAN_DAYS_NEEDED })
 check("Enough scan days: every step is done", done.doneCount == 3 and done.nextIndex == nil)
 
+local function hint(hasFullScan, hasAppData, shown)
+	return StartLogic.ShouldHintApp({ hasFullScan = hasFullScan, hasAppData = hasAppData, shown = shown })
+end
+check("App hint: not before the first full scan", not hint(false, false, false))
+check("App hint: after the first full scan, without the app", hint(true, false, false))
+check("App hint: never with the app's data loaded", not hint(true, true, false))
+check("App hint: only once", not hint(true, false, true))
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

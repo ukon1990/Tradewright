@@ -133,6 +133,25 @@ function Tradewright:WarnStaleServerData()
 		self:PrintMessage(string.format(L["Server prices are %d days old. Sync in the Tradewright app, then /reload."], days))
 	end
 end
+local APP_HINT_SETTING = "general.appHintShown"
+
+--- Whether the desktop app's data addon (Tradewright_Data) is loaded.
+function Tradewright:HasAppData()
+	return type(TradewrightData) == "table"
+end
+
+--- Prints, once ever, where the desktop app comes from (StartLogic.ShouldHintApp says when).
+function Tradewright:PrintAppHintOnce()
+	local show = self.StartLogic.ShouldHintApp({
+		hasFullScan = self.GetLastFullAuctionScanAt ~= nil and self:GetLastFullAuctionScanAt() ~= nil,
+		hasAppData = self:HasAppData(),
+		shown = self:GetSetting(APP_HINT_SETTING, false),
+	})
+	if show then
+		self:SetSetting(APP_HINT_SETTING, true)
+		self:PrintMessage(L["The desktop app keeps your prices up to date between scans. /tw app shows where to get it."])
+	end
+end
 
 --- The current auction house's server data for the window footer: `{ marketAt, historyAt, nextAt, state,
 --- days }` (`nextAt` when the server expects the house's next snapshot)

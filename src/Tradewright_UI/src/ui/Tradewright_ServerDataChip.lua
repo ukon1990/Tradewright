@@ -5,7 +5,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- The window footer's chip: how old the server data of the current auction house is (Tradewright_Data,
 -- written by the desktop app), green when fresh, gold once the server's next snapshot is due (the app
 -- fetches it, a /reload loads it), orange when old, grey when missing; its tooltip says when the
--- prices and the price history are from and when the next update comes. Hidden without the data addon.
+-- prices and the price history are from and when the next update comes. Without the data addon it
+-- only names the desktop app. A click opens the desktop app window (Tradewright_AppInfo.lua).
 
 local DOT_SIZE = 7
 local PADDING = 6
@@ -34,12 +35,15 @@ end
 
 local function showTooltip(chip)
 	local status = chip.status
-	if not status then
-		return
-	end
 	local pe = Tradewright
 	local theme = pe:GetTheme()
 	GameTooltip:SetOwner(chip, "ANCHOR_TOP")
+	if not status then
+		GameTooltip:AddLine(L["Tradewright desktop app"], theme.gold.r, theme.gold.g, theme.gold.b)
+		GameTooltip:AddLine(L["Keeps your prices up to date between scans. Click to see where to get it."], 1, 1, 1, true)
+		GameTooltip:Show()
+		return
+	end
 	GameTooltip:AddLine(string.format(L["Server data · %s"], GetRealmName and GetRealmName() or ""), theme.gold.r, theme.gold.g, theme.gold.b)
 	GameTooltip:AddLine(string.format(L["Prices: %s"], pe:FormatScanTimestamp(status.marketAt)), 1, 1, 1)
 	GameTooltip:AddLine(string.format(L["Price history: %s"], pe:FormatScanTimestamp(status.historyAt)), 1, 1, 1)
@@ -65,6 +69,7 @@ local function createChip(frame)
 	chip.label:SetWordWrap(false)
 	chip:SetScript("OnEnter", showTooltip)
 	chip:SetScript("OnLeave", GameTooltip_Hide)
+	chip:SetScript("OnClick", function() Tradewright:ShowAppInfo() end)
 	frame.serverDataChip = chip
 	-- Ages move on while the window stays open: redraw once a minute while it is shown.
 	if C_Timer and C_Timer.NewTicker then
@@ -80,6 +85,9 @@ end
 -- The chip's colour and text for a status.
 local function look(pe, status)
 	local theme = pe:GetTheme()
+	if not status then
+		return theme.textDisabled, theme.textDisabled, L["Desktop app"]
+	end
 	if status.state == "missing" then
 		return theme.textDisabled, theme.textDisabled, L["No server data · open the desktop app"]
 	end
@@ -92,8 +100,8 @@ local function look(pe, status)
 	return theme.success, theme.textMuted, string.format(L["Server data %s"], pe.TooltipLogic.AgeText(time() - status.marketAt))
 end
 
---- Shows the chip for the current auction house in the main window's footer, or hides it without
---- the data addon.
+--- Shows the chip for the current auction house in the main window's footer; without the data
+--- addon it names the desktop app.
 function Tradewright:RefreshServerDataChip()
 	local frame = self.ui and self.ui.mainFrame
 	if not (frame and frame.statusBar and frame.statusRight) then
@@ -102,11 +110,8 @@ function Tradewright:RefreshServerDataChip()
 	local chip = frame.serverDataChip or createChip(frame)
 	local status = self.GetServerDataStatus and self:GetServerDataStatus()
 	chip.status = status
-	chip:SetShown(status ~= nil)
-	frame.statusText:SetPoint("RIGHT", status and chip or frame.statusRight, "LEFT", -12, 0)
-	if not status then
-		return
-	end
+	chip:Show()
+	frame.statusText:SetPoint("RIGHT", chip, "LEFT", -12, 0)
 	local dotColor, textColor, text = look(self, status)
 	self:ColorTexture(chip.dot, dotColor, 1)
 	chip.label:SetText(text)

@@ -27,4 +27,11 @@ function StartLogic.Progress(status)
 	return progress
 end
 
+--- Whether to print the one chat line about the desktop app, from `status = { hasFullScan,
+--- hasAppData, shown }`. Only after a first full scan, so the player already knows what prices are
+--- for; never with the app's data loaded, and never twice.
+function StartLogic.ShouldHintApp(status)
+	return status.hasFullScan == true and status.hasAppData ~= true and status.shown ~= true
+end
+
 return StartLogic

@@ -1,5 +1,8 @@
 local _, Tradewright = ...
 
+-- The website, where the desktop app comes from. The game cannot open links: it is shown to copy.
+Tradewright.WEBSITE_URL = "https://tw.jonaskf.net"
+
 --- Plain-text sections for the in-game Documentation tab.
 Tradewright.DOCUMENTATION_SECTIONS = {
 	{
@@ -157,6 +160,19 @@ BUYING
 • Buy cheapest first asks the game for the price; the button then shows what you pay. Click it again (or press the buy key)
   within a minute to buy, or press Escape to cancel. When the price went up since the search, the purchase is cancelled.
 • The buy key uses a line's max price too. What you buy counts on the line, and a line is done once all of it is bought.]=],
+	},
+	{
+		id = "app",
+		title = "Website and desktop app",
+		body = [=[WHAT THEY GIVE
+• The website shows the prices and price history of your auction house, and keeps your cart.
+• The desktop app brings them into the game: prices stay up to date on days you don't scan, and your cart arrives at each login.
+• Everything in Tradewright works without them.
+
+WHERE TO GET THEM
+• ]=] .. Tradewright.WEBSITE_URL .. [=[
+
+• /tw app, or a click on the server data note at the bottom of the window, shows the address to copy.]=],
 	},
 	{
 		id = "destroying",
