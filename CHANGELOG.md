@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.4.1
 
 - Cooldowns: Recipes without a cooldown, or that you have not learned, are no longer shown as cooldown crafts.
 - Cooldowns: The login message about ready cooldowns is now off by default, gives one line per character, and can leave out recipes you do not care about.
