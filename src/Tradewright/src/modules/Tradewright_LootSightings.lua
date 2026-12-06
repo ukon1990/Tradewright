@@ -117,8 +117,8 @@ local function countOnce(kind, guid)
 	return true
 end
 
--- "kill" for a corpse's own loot; "gather" when it follows a gathering cast or the corpse was
--- already looted once; "pickpocket" when it follows Pick Pocket (the creature is still alive);
+-- "kill" for a corpse's own loot; "gather" when it follows a gathering cast. A corpse seen before is
+-- no sign of gathering: the game reports each window more than once. "pickpocket" when it follows Pick Pocket (the creature is still alive);
 -- "object" for a node or chest. nil for anything else (an item being opened).
 local function lootKind(guid, recentCast)
 	local sourceKind = SourceLogic.SourceOfGUID(guid)
@@ -129,7 +129,7 @@ local function lootKind(guid, recentCast)
 	elseif recentCast == "pickpocket" then
 		return "pickpocket"
 	end
-	return (recentCast == "gather" or countedSources["kill" .. guid]) and "gather" or "kill"
+	return recentCast == "gather" and "gather" or "kill"
 end
 
 local function recordFishing(pe, bySource)

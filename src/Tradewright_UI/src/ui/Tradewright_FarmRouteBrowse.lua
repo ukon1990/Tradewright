@@ -134,7 +134,7 @@ local function itemColumns(pe)
 			sortValue = function(row) return row.best.name or "~" end,
 			getText = function(row) return string.format(L["%s  |cff99a1ab%d loots|r"], row.best.name or L["an unknown creature"], row.loots) end,
 		},
-		pe:PercentColumn({ id = "share", label = L["Share"], width = 50 }),
+		pe:DropChanceColumn({ id = "share", label = L["Share"], width = 50 }, function(row) return row.shareLoots end),
 		pe:MoneyColumn({ id = "worth", label = L["Worth a loot"], field = "perLoot", width = 74 }),
 		ratingColumn(pe),
 	}
@@ -196,10 +196,10 @@ local function targetColumns(pe)
 end
 
 -- Side pane facts for an item: what the best place gives of it.
-local function itemFacts(_, item)
+local function itemFacts(pe, item)
 	return {
 		{ L["At the best place, a loot"], string.format("%.1f", item.wantedPerLoot) },
-		{ L["Loots there that held it"], string.format("%d%%", math.floor(item.share * 100 + 0.5)) },
+		{ L["Loots there that held it"], pe:DescribeDropChance(item.share, item.shareLoots) },
 	}
 end
 
@@ -262,7 +262,7 @@ function Tradewright:RouteDropColumns(withRun)
 	local pe = self
 	local columns = {
 		pe:ItemColumn({ label = L["Drop"], width = 130, minWidth = 80, flex = 1, sortable = false }),
-		pe:PercentColumn({ id = "share", label = L["Chance"], width = 52, sortable = false }),
+		pe:DropChanceColumn({ id = "share", label = L["Chance"], width = 52, sortable = false }, function(row) return row.loots end),
 	}
 	if withRun then
 		columns[#columns + 1] = pe:NumberColumn({ id = "perRun", label = L["A run"], width = 50, sortable = false,
@@ -502,7 +502,7 @@ local function showItemRowTooltip(pe, owner, item)
 	local best = item.best
 	pe:ShowItemRowTooltip(owner, item.itemID, {
 		{ L["Best from"], string.format("%s · %s", best.name or L["an unknown creature"], best.zone or "") },
-		{ L["Chance there"], string.format("%d%%, %d loots", math.floor(item.share * 100 + 0.5), item.loots) },
+		{ L["Chance there"], pe:DescribeDropChance(item.share, item.shareLoots) },
 		{ L["There, a loot"], string.format("%.1f", item.wantedPerLoot) },
 		{ L["Worth a loot there"], pe:FormatCopperShort(item.perLoot) },
 		{ L["Given by"], string.format(L["%d mobs and nodes"], #item.entries) },
@@ -523,8 +523,8 @@ local function showTargetRowTooltip(pe, owner, entry)
 	end
 	for index = 1, math.min(MAX_TOOLTIP_DROPS, #entry.drops) do
 		local drop = entry.drops[index]
-		GameTooltip:AddDoubleLine(pe:GetItemDisplayName(drop.itemID, true), string.format(L["%d%% · %s"], math.floor(drop.share * 100 + 0.5),
-			pe:FormatCopperShort(drop.value)), 1, 1, 1, 1, 1, 1)
+		GameTooltip:AddDoubleLine(pe:GetItemDisplayName(drop.itemID, true), string.format("%s · %s",
+			pe:DescribeDropChance(drop.share, drop.loots), pe:FormatCopperShort(drop.value)), 1, 1, 1, 1, 1, 1)
 	end
 	GameTooltip:AddLine(L["Click: what one loot gives and where it was."], muted.r, muted.g, muted.b, true)
 	GameTooltip:Show()

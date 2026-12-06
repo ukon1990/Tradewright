@@ -173,6 +173,12 @@ do
 		and #byID[LEATHER].entries == 3 and byID[LEATHER].perLoot == byID[LEATHER].best.perLoot)
 	check("Browse items: how the best one gives it", byID[LEATHER].way == "skinning" and byID[FANG].way == "kill"
 		and byID[ORE].way == "mining")
+	local joined = RL.TargetDrops({ parts = {
+		{ worth = { coinPerLoot = 1, items = { { itemID = 7, amountPerLoot = 1, share = 0.2, loots = 30, value = 5 } } } },
+		{ worth = { coinPerLoot = 2, items = { { itemID = 7, amountPerLoot = 2, share = 0.5, loots = 12, value = 10 } } } },
+	} })
+	check("Drops: an item from kill and pocket is one drop", #joined == 1 and joined[1].amountPerLoot == 3
+		and joined[1].value == 15 and joined[1].share == 0.5 and joined[1].loots == 12)
 	check("Browse items: amount and share at the best one", byID[LEATHER].wantedPerLoot == 2 and byID[LEATHER].share == 1)
 	check("Browse items: best worth a loot first", items[1].perLoot >= items[#items].perLoot)
 end

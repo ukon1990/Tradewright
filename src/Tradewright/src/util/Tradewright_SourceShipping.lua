@@ -290,6 +290,60 @@ function SourceLogic.DropEmptyObjects(store)
 	end)
 end
 
+-- Whether `tally` holds at least all that `part` does.
+local function holdsAllOf(tally, part)
+	if tally.opened < part.opened or (tally.coin or 0) < (part.coin or 0) then
+		return false
+	end
+	for itemID, count in pairs(part.items or {}) do
+		local held, amount = SourceLogic.ItemCount(count)
+		local ofHeld, ofAmount = SourceLogic.ItemCount((tally.items or {})[itemID])
+		if ofHeld < held or ofAmount < amount then
+			return false
+		end
+	end
+	return true
+end
+
+-- Takes what `part` counted out of `tally`, which holds all of it.
+local function subtractTally(tally, part)
+	tally.opened, tally.coin = tally.opened - part.opened, (tally.coin or 0) - (part.coin or 0)
+	for itemID, count in pairs(part.items or {}) do
+		local held, amount = SourceLogic.ItemCount(count)
+		local ofHeld, ofAmount = SourceLogic.ItemCount(tally.items[itemID])
+		tally.items[itemID] = ofAmount > amount and SourceLogic.SavedItemCount(ofHeld - held, ofAmount - amount) or nil
+	end
+	if tally.coin == 0 then
+		tally.coin = nil
+	end
+end
+
+-- Takes the mob's `kill` tally (nil when it has none) out of its gathering `tally` and returns
+-- whether real gathering is left.
+local function isGatheringLeft(tally, kill)
+	if kill and holdsAllOf(tally, kill) then
+		subtractTally(tally, kill)
+	end
+	return tally.opened > 0 and (tally.coin or 0) == 0
+end
+
+--- Kill loot used to be counted a second time as gathered from the corpse: takes it out again, which
+--- leaves the real skinning. Coin is never gathered, so a tally still holding some cannot be told
+--- apart and is deleted. Runs once per store (`gatheringSeparated`).
+function SourceLogic.SeparateGathering(store)
+	if store.gatheringSeparated then
+		return
+	end
+	for _, bucket in pairs(store.tallies or {}) do
+		for sourceKey, tally in pairs(bucket) do
+			if sourceKey:sub(1, 1) == "g" and not isGatheringLeft(tally, bucket["n" .. sourceKey:sub(2)]) then
+				bucket[sourceKey] = nil
+			end
+		end
+	end
+	store.gatheringSeparated = true
+end
+
 --- Deletes from a saved `store` everything the `shipped` data already states. Sightings that differ
 --- from or add to the shipped data stay. Only the collector whose store the shipped data was built
 --- from is pruned (`shipped.collected` names it): any other player's sightings are their own data,

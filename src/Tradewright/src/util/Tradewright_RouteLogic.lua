@@ -74,7 +74,7 @@ function RouteLogic.SourceCounts(kind, gathering, character)
 end
 
 --- What one loot of a source gives on average: `{ perLoot, coinPerLoot, items = { { itemID,
---- amountPerLoot, share, value }, … } }`, the items worth most first. `valueOf(itemID)` is what one
+--- amountPerLoot, share, loots, value }, … } }` (`share` of `loots`), the items worth most first. `valueOf(itemID)` is what one
 --- item counts for (FarmLogic.ItemValue). Copper is rounded to whole copper.
 function RouteLogic.SourceWorth(tally, valueOf)
 	local opened = math.max(1, tally.opened)
@@ -83,7 +83,9 @@ function RouteLogic.SourceWorth(tally, valueOf)
 	for itemID, item in pairs(tally.items) do
 		local amountPerLoot = item.amount / opened
 		local value = round(amountPerLoot * (tonumber(valueOf(itemID)) or 0))
-		worth.items[#worth.items + 1] = { itemID = itemID, amountPerLoot = amountPerLoot, share = item.held / opened, value = value }
+		worth.items[#worth.items + 1] = {
+			itemID = itemID, amountPerLoot = amountPerLoot, share = item.held / opened, loots = opened, value = value,
+		}
 		total = total + value
 	end
 	table.sort(worth.items, function(a, b)
@@ -128,17 +130,19 @@ function RouteLogic.Targets(input)
 end
 
 --- How much of `itemID` one loot of the target gives, and the largest share of loots of any of its
---- sources that held it. 0, 0 when it never did.
+--- sources that held it, with that source's loots. 0, 0, 0 when it never did.
 function RouteLogic.WantedPerLoot(target, itemID)
-	local amount, share = 0, 0
+	local amount, share, loots = 0, 0, 0
 	for _, part in ipairs(target.parts) do
 		local item = part.tally.items[itemID]
 		if item then
 			amount = amount + item.amount / part.opened
-			share = math.max(share, item.held / part.opened)
+			if item.held / part.opened > share then
+				share, loots = item.held / part.opened, part.opened
+			end
 		end
 	end
-	return amount, share
+	return amount, share, loots
 end
 
 -- ---------- Routes for an item ----------

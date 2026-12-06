@@ -347,13 +347,46 @@ do
 		[2] = { o1 = { opened = 1, items = {} }, o2 = { opened = 1, coin = 40, items = {} }, ["o3@1"] = { opened = 1, items = { [2770] = 1 } } },
 	}
 	local steps = pe.SavedFormatLogic.STEPS.TradewrightSourcesDB
-	steps[#steps](saved)
-	steps[#steps](saved)
+	steps[2](saved)
+	steps[2](saved)
 	check("Cleanup: a quest object and its tallies are gone", saved.objects[1] == nil
 		and saved.tallies[1].o1 == nil and saved.tallies[2].o1 == nil)
 	check("Cleanup: objects that gave coin or items stay, with every tally", saved.objects[2] and saved.objects[3]
 		and saved.tallies[1].o2 and saved.tallies[2].o2 and saved.tallies[2]["o3@1"])
 	check("Cleanup: creature tallies are untouched", saved.tallies[1].n7 ~= nil)
+end
+
+do
+	-- Kill loot counted again as gathered: alone, together with real skinning, and no longer separable.
+	local saved = { formatVersion = 2, tallies = { [1] = {
+		n1 = { opened = 2, coin = 72, items = { [10] = 1 } }, g1 = { opened = 2, coin = 72, items = { [10] = 1 } },
+		["n2@1"] = { opened = 1, items = { [770] = 1 } },
+		["g2@1"] = { opened = 8, items = { [770] = 1, [4234] = 5, [4304] = { held = 2, amount = 3 } } },
+		n3 = { opened = 4, coin = 90, items = {} }, g3 = { opened = 4, coin = 50, items = {} },
+		g4 = { opened = 1, items = { [2318] = 1 } },
+		n5 = { opened = 1, items = {} }, g5 = { opened = 3, items = { [2318] = 2 } },
+	} } }
+	local steps = pe.SavedFormatLogic.STEPS.TradewrightSourcesDB
+	pe.SavedFormatLogic.Migrate(saved, steps)
+	steps[3](saved)
+	local bucket = saved.tallies[1]
+	check("Gathering: a copy of the kill loot goes, the kill loot stays", bucket.g1 == nil and bucket.n1.opened == 2)
+	local skinned = bucket["g2@1"]
+	check("Gathering: real skinning is kept without the copy", skinned.opened == 7 and skinned.items[770] == nil
+		and skinned.items[4234] == 5 and skinned.items[4304].amount == 3)
+	check("Gathering: a tally left with coin goes", bucket.g3 == nil)
+	check("Gathering: skinning without kill loot is untouched", bucket.g4.opened == 1)
+	check("Gathering: a second run takes out nothing more", bucket.g5.opened == 2)
+end
+
+-- Drop chances need enough loots
+check("Chance: none under 10 loots, rough under 100", SL.ChanceConfidence(1) == "none" and SL.ChanceConfidence(9) == "none"
+	and SL.ChanceConfidence(10) == "rough" and SL.ChanceConfidence(99) == "rough" and SL.ChanceConfidence(100) == "sure")
+do
+	local store = SL.EnsureStore({ tallies = { [1] = {
+		n1 = { opened = 1, items = { [77] = 1 } }, n2 = { opened = 20, items = { [77] = 5 } },
+	} } })
+	check("Chance: one lucky loot does not come first", SL.DropSources({ store }, 77)[1].id == 2)
 end
 
 -- Bosses and dungeon wings

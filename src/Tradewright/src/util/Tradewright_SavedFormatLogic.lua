@@ -68,7 +68,12 @@ local function dropQuestObjects(saved)
 	Tradewright.SourceLogic.DropEmptyObjects(saved)
 end
 
-SavedFormatLogic.STEPS.TradewrightSourcesDB = { noChange, dropQuestObjects }
+-- Kill loot was also counted as gathered from the corpse.
+local function separateGathering(saved)
+	Tradewright.SourceLogic.SeparateGathering(saved)
+end
+
+SavedFormatLogic.STEPS.TradewrightSourcesDB = { noChange, dropQuestObjects, separateGathering }
 
 --- The version a saved table is at: 0 for data from before versions were kept.
 function SavedFormatLogic.VersionOf(saved)

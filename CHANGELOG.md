@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.4.3
+
+- Farming: With the desktop app, dungeon mobs no longer show each drop twice.
+- Farming: Drop chances are shown once a mob has been looted at least 10 times, and marked with ~ until 100.
+- Farming: Kill loot is no longer also counted as skinning or gathering.
+
 ## 1.4.2
 
 - Professions: Cooking and other secondary professions now show up in the leveling guide.

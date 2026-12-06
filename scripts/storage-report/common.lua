@@ -21,6 +21,7 @@ return function(repo)
 	local LOGIC_FILES = {
 		"Tradewright_ForeverLogic.lua", "Tradewright_SavedFormatLogic.lua", "Tradewright_DailyPackLogic.lua", "Tradewright_MarketSignals.lua",
 		"Tradewright_MarketLogic.lua", "Tradewright_AuctionFormatLogic.lua", "Tradewright_InventoryFormatLogic.lua",
+		"Tradewright_SourceLogic.lua", "Tradewright_NpcInfoLogic.lua", "Tradewright_DensityLogic.lua", "Tradewright_SourceShipping.lua",
 	}
 	local addon = {}
 	for _, file in ipairs(LOGIC_FILES) do

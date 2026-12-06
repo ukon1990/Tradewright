@@ -174,7 +174,8 @@ do
 		_G.TradewrightSourcesDB = ownPrice and { sold = { [ITEM] = { [SHIPPED_NPC] = { price = ownPrice } } } } or nil
 		for _, file in ipairs({
 			"/src/util/Tradewright_SourceLogic.lua", "/src/util/Tradewright_SalvageLogic.lua",
-			"/src/util/Tradewright_DensityLogic.lua", "/src/modules/Tradewright_Sources.lua",
+			"/src/util/Tradewright_NpcInfoLogic.lua", "/src/util/Tradewright_DensityLogic.lua",
+			"/src/util/Tradewright_SourceShipping.lua", "/src/modules/Tradewright_Sources.lua",
 		}) do
 			load(pe, file)
 		end
@@ -229,6 +230,10 @@ do
 		and merged.n3.items[5469].held == 10 and merged.n3.dataset == "community")
 	merged = SL.Tallies({ store(10, "community"), store(10, "own") })
 	check("Community tallies: a tie goes to the own data", merged.n3.opened == 10 and merged.n3.dataset == "own")
+	local dungeonOwn = SL.EnsureStore({ tallies = { [1] = { ["n3@1"] = { opened = 2, coin = 72, items = { [287013] = 1 } } } } })
+	local dungeonCommunity = SL.EnsureStore({ tallies = { [0] = { n3 = { opened = 2, coin = 72, items = { [287013] = 1 } } } } })
+	merged = SL.Tallies({ dungeonCommunity, dungeonOwn })
+	check("Community tallies: a dungeon mob both know is one source", merged.n3.opened == 2 and merged["n3@1"] == nil)
 	check("Community tallies: a source only the community knows", SL.Tallies({ SL.EnsureStore({}), store(7) }).n3.opened == 7)
 
 	-- The same for prospect and mill outcomes, per input.

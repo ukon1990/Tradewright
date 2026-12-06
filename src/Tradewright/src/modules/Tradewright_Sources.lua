@@ -39,6 +39,10 @@ local communityStore
 local function community()
 	if communityStore == nil then
 		local sightings = Tradewright.GetCommunitySightings and Tradewright:GetCommunitySightings()
+		if sightings then
+			-- Players on earlier versions uploaded kill loot as gathered too.
+			SourceLogic.SeparateGathering(sightings)
+		end
 		communityStore = sightings and SourceLogic.SetDataset(SourceLogic.EnsureStore(sightings), "community") or false
 	end
 	return communityStore or nil

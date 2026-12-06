@@ -13,14 +13,28 @@ function RouteLogic.TargetKind(target)
 	return KIND_OF_TYPE[target.type] or (target.gathering and "node" or "chest")
 end
 
+-- Adds one source's item to `drops`, joining the drop already there for it (`byItem`).
+local function addDrop(drops, byItem, item)
+	local drop = byItem[item.itemID]
+	if not drop then
+		drop = { itemID = item.itemID, amountPerLoot = 0, share = -1, value = 0 }
+		byItem[item.itemID], drops[#drops + 1] = drop, drop
+	end
+	drop.amountPerLoot, drop.value = drop.amountPerLoot + item.amountPerLoot, drop.value + item.value
+	if item.share > drop.share then
+		drop.share, drop.loots = item.share, item.loots
+	end
+end
+
 --- Everything one loot of a target gives, over all its counting sources, the drops worth most first:
---- `drops = { { itemID, amountPerLoot, share, value }, … }` and `coinPerLoot`.
+--- `drops = { { itemID, amountPerLoot, share, loots, value }, … }` and `coinPerLoot`. An item several
+--- sources give (kill loot and pocket) is one drop, with the chance of the likeliest of them.
 function RouteLogic.TargetDrops(target)
-	local drops, coin = {}, 0
+	local drops, byItem, coin = {}, {}, 0
 	for _, part in ipairs(target.parts) do
 		coin = coin + part.worth.coinPerLoot
 		for _, item in ipairs(part.worth.items) do
-			drops[#drops + 1] = item
+			addDrop(drops, byItem, item)
 		end
 	end
 	table.sort(drops, function(a, b)
@@ -123,7 +137,7 @@ local function itemRow(item)
 	table.sort(item.entries, byWorthThenName)
 	local best = item.entries[1]
 	item.best, item.perLoot, item.rating, item.loots = best, best.perLoot, best.rating, best.loots
-	item.wantedPerLoot, item.share = RouteLogic.WantedPerLoot(best.target, item.itemID)
+	item.wantedPerLoot, item.share, item.shareLoots = RouteLogic.WantedPerLoot(best.target, item.itemID)
 	item.way = wayOfGetting(best.target, item.itemID)
 	return item
 end

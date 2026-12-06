@@ -1,5 +1,6 @@
 local _, Tradewright = ...
 
+local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- Column definitions shared by the tables (the column fields are described in Tradewright_Table.lua),
 -- and the percent texts they show.
 
@@ -9,6 +10,23 @@ function Tradewright:FormatPercent(fraction)
 		return "-"
 	end
 	return string.format("%d%%", math.floor(fraction * 100 + 0.5))
+end
+
+--- A drop chance from `loots` loots: "12%", "~12%" while there are few, "-" when too few to say.
+function Tradewright:FormatDropChance(share, loots)
+	local confidence = self.SourceLogic.ChanceConfidence(loots)
+	if confidence == "none" then
+		return "-"
+	end
+	return (confidence == "rough" and "~" or "") .. self:FormatPercent(share)
+end
+
+--- FormatDropChance for a line with room to say why there is none: "Too few loots (4)".
+function Tradewright:DescribeDropChance(share, loots)
+	if self.SourceLogic.ChanceConfidence(loots) == "none" then
+		return string.format(L["Too few loots (%d)"], loots)
+	end
+	return self:FormatDropChance(share, loots)
 end
 
 --- "+12%" or "-12%" for a change of 0.12 or -0.12, "-" when there is no value.
@@ -64,6 +82,16 @@ end
 function Tradewright:MoneyColumn(spec)
 	spec.format = function(copper) return self:FormatCopperShort(copper) end
 	return self:NumberColumn(spec)
+end
+
+--- Column for a drop chance: `row.share` of `lootsOf(row)` loots. Rows with too few loots sort last.
+function Tradewright:DropChanceColumn(spec, lootsOf)
+	spec.value = function(row)
+		return self.SourceLogic.ChanceConfidence(lootsOf(row)) ~= "none" and row.share or nil
+	end
+	local column = self:NumberColumn(spec)
+	column.getText = function(row) return self:FormatDropChance(row.share, lootsOf(row)) end
+	return column
 end
 
 --- NumberColumn for a fraction, shown as a percent.

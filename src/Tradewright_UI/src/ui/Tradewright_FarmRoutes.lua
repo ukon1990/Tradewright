@@ -86,7 +86,7 @@ end
 local function routeFacts(pe, view, route)
 	local rows = {
 		{ string.format(L["%s a loot"], pe:GetItemDisplayName(view.itemID)), string.format("%.1f", route.wantedPerLoot) },
-		{ L["Loots that held it"], string.format("%d%%", math.floor(route.share * 100 + 0.5)) },
+		{ L["Loots that held it"], pe:DescribeDropChance(route.share, route.loots) },
 		{ L["Gold an hour"], route.farm and pe:FormatCopperShort(route.farmPerHour) or L["No farm here yet"] },
 	}
 	if route.farm then

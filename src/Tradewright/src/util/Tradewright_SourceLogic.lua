@@ -39,6 +39,10 @@ Tradewright.SourceLogic = SourceLogic
 -- same one (a share of the map's width). Together they bound what a much-farmed mob can cost.
 SourceLogic.PLACES_PER_MAP = 12
 SourceLogic.PLACE_GRID = 0.02
+-- Under this many loots a drop chance says nothing and is not shown; under the next it is marked
+-- as rough. The website uses the same numbers.
+local MIN_LOOTS_FOR_CHANCE = 10
+local SURE_LOOTS_FOR_CHANCE = 100
 
 local STORE_TABLES = {
 	"npcs", "objects", "sold", "taught", "ranks", "recipeItems", "tallies", "yields", "dungeons", "instances",
@@ -526,11 +530,14 @@ local function addTally(total, tally)
 	end
 end
 
--- One store's loot of every source, its epochs added up: `{ [sourceKey] = { opened, coin, items } }`.
+-- One store's loot of every source, its epochs and difficulties added up:
+-- `{ [sourceKey] = { opened, coin, items } }`. The community's keys carry no difficulty, so with it
+-- left in, the same dungeon mob would be one source there and another in the player's own data.
 local function storeTallies(store)
 	local bySource = {}
 	for _, bucket in pairs(store.tallies) do
-		for sourceKey, tally in pairs(bucket) do
+		for savedKey, tally in pairs(bucket) do
+			local sourceKey = savedKey:match("^[^@]+")
 			bySource[sourceKey] = bySource[sourceKey] or { opened = 0, coin = 0, items = {} }
 			addTally(bySource[sourceKey], tally)
 		end
@@ -540,7 +547,7 @@ end
 
 --- Every source's loot: `{ [sourceKey] = { opened, coin, items = { [itemID] = { held, amount } },
 --- dataset } }`. Per source, the one store that opened it most (a tie goes to the later store, as
---- Strongest), its epochs added up; `dataset` names that store (SetDataset).
+--- Strongest), its epochs and difficulties added up; `dataset` names that store (SetDataset).
 function SourceLogic.Tallies(stores)
 	local bySource = {}
 	for _, store in ipairs(stores) do
@@ -588,7 +595,27 @@ function SourceLogic.DescribeSource(stores, sourceKey)
 	return source
 end
 
---- Where `itemID` has been looted, the likeliest source first: DescribeSource's fields plus
+--- How far a drop chance from this many loots can be trusted: "none" (not shown), "rough" or "sure".
+function SourceLogic.ChanceConfidence(loots)
+	if loots < MIN_LOOTS_FOR_CHANCE then
+		return "none"
+	end
+	return loots < SURE_LOOTS_FOR_CHANCE and "rough" or "sure"
+end
+
+-- Sources with too few loots for a chance come last.
+local function byChance(a, b)
+	local aKnown = SourceLogic.ChanceConfidence(a.opened) ~= "none"
+	local bKnown = SourceLogic.ChanceConfidence(b.opened) ~= "none"
+	if aKnown ~= bKnown then
+		return aKnown
+	elseif a.share ~= b.share then
+		return a.share > b.share
+	end
+	return a.opened > b.opened
+end
+
+--- Where `itemID` has been looted, the likeliest source first (those with too few loots last): DescribeSource's fields plus
 --- `opened, held, amount, share, dataset`. `share` is the part of the loots opened that held the item, over
 --- every loot of that source. Only loots the player opened count: a kill that left an empty corpse,
 --- or was looted by someone else, is not known. `tallies` is Tallies(stores) when the caller has it.
@@ -603,12 +630,7 @@ function SourceLogic.DropSources(stores, itemID, tallies)
 			sources[#sources + 1] = source
 		end
 	end
-	table.sort(sources, function(a, b)
-		if a.share ~= b.share then
-			return a.share > b.share
-		end
-		return a.opened > b.opened
-	end)
+	table.sort(sources, byChance)
 	return sources
 end
 
