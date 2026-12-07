@@ -465,8 +465,8 @@ function Tradewright:GetShellActivityText()
 	if not self.GetLastFullAuctionScanAt then
 		return ""
 	end
-	local lastScanAt = self:GetLastFullAuctionScanAt()
-	return lastScanAt and (string.format(L["Prices from full AH scan %s"], self:FormatScanTimestamp(lastScanAt)))
+	local pricesAt, fromApp = self:GetLatestPricesAt()
+	return pricesAt and string.format(fromApp and L["Prices from the app %s"] or L["Prices from full AH scan %s"], self:FormatScanTimestamp(pricesAt))
 		or L["No full AH scan yet · open the auction house to get prices"]
 end
 

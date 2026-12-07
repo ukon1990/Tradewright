@@ -124,6 +124,40 @@ function ServerDataLogic.NewerThanScan(status, lastScanAt)
 	return nil
 end
 
+--- The fresher of two saved listings of one key (compact snapshot entries, `t` when they were seen);
+--- a tie goes to the player's own.
+function ServerDataLogic.FresherListing(own, server)
+	if server and (not own or (tonumber(server.t) or 0) > (tonumber(own.t) or 0)) then
+		return server
+	end
+	return own
+end
+
+--- Adds a market's server rows (`{ [itemKey] = row }`) to `listings` as compact snapshot entries under
+--- `buildKey(itemKey)`, skipping keys already there and items nobody sells right now.
+function ServerDataLogic.AddServerListings(listings, rows, buildKey)
+	for itemKey, row in pairs(rows or {}) do
+		local price = tonumber(row.minBuyout)
+		local storageKey = price and price > 0 and buildKey(itemKey)
+		if storageKey and not listings[storageKey] then
+			listings[storageKey] = { p = price, q = tonumber(row.quantity), t = tonumber(row.updatedAt), s = "server" }
+		end
+	end
+	return listings
+end
+
+--- The player's own listings with the server's fresher and missing ones in their place, as a new table.
+function ServerDataLogic.MergeListings(own, server)
+	local merged = {}
+	for storageKey, entry in pairs(own or {}) do
+		merged[storageKey] = entry
+	end
+	for storageKey, entry in pairs(server) do
+		merged[storageKey] = ServerDataLogic.FresherListing(merged[storageKey], entry)
+	end
+	return merged
+end
+
 --- Adds the server's daily prices (`{ [dayStart] = copper }`) from `fromTs` on to an item's days
 --- (`{ [dayStart] = entry }`, see MarketSignals.ItemDays) where it has none of its own, as entries
 --- `{ p = copper, server = true }`. The player's own days always win. Returns `byDay`.
@@ -134,6 +168,28 @@ function ServerDataLogic.AddServerDays(byDay, serverDays, fromTs)
 		end
 	end
 	return byDay
+end
+
+-- The server's hours are shown this far back.
+ServerDataLogic.SERVER_HOURS_SECONDS = 48 * 3600
+
+--- The player's hours of one listing (`auction.history.hourly[storageKey]`) with the server's
+--- (`{ [hourTs] = { price, quantity } }`) of the 48 hours before `now` where the player has none, marked
+--- `server`. A new table when the server adds any, else `own`.
+function ServerDataLogic.MergeHours(own, serverHours, now)
+	if not serverHours then
+		return own
+	end
+	local merged = {}
+	for at, hour in pairs(serverHours) do
+		if at > now - ServerDataLogic.SERVER_HOURS_SECONDS then
+			merged[at] = { l = hour.price, m = hour.price, x = hour.price, a = hour.price, q = hour.quantity, n = 1, server = true }
+		end
+	end
+	for at, hour in pairs(own or {}) do
+		merged[tonumber(at) or at] = hour
+	end
+	return merged
 end
 
 --- The server's sales a day as a sells estimate (`{ perDay, confidence = "server" }`), or nil.

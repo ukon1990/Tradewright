@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Prices: With the desktop app, all tabs show its prices right away, without a full scan first.
+- Market: With the desktop app, the 48 hours view also shows hours you did not scan.
+
 ## 1.4.3
 
 - Farming: With the desktop app, dungeon mobs no longer show each drop twice.

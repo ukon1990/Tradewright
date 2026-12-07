@@ -44,7 +44,7 @@ local function searchableItemIDs(pe, extraIDs)
 	end
 	addHeldItems(pe, add)
 	local snapshot = pe:InitAuctionDB().snapshot
-	for _, root in ipairs({ snapshot.commodities, snapshot.items }) do
+	for _, root in ipairs({ snapshot.commodities, snapshot.items, pe:GetServerListings() }) do
 		for storageKey in pairs(root) do add(pe.ForeverLogic.ParseItemIDFromStorageKey(storageKey)) end
 	end
 	for _, itemID in ipairs(extraIDs and extraIDs() or {}) do

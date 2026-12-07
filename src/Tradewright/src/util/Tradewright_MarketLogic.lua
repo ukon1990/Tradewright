@@ -71,6 +71,7 @@ function MarketLogic.BuildMarketHistorySeries(hourlyByHour)
 				qty = tonumber(bucket.q) or 0,
 				count = tonumber(bucket.n) or 0,
 				seenAt = tonumber(bucket.t),
+				server = bucket.server,
 			}
 		end
 	end

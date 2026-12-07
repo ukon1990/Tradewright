@@ -7,14 +7,16 @@ Tradewright.StartLogic = StartLogic
 -- A usual price needs scans on this many different days; deals and Opportunities build on it.
 StartLogic.SCAN_DAYS_NEEDED = 5
 
---- Where the player stands, from `status = { hasFullScan, hasProfessionScan, scanDays }`:
+--- Where the player stands, from `status = { hasFullScan, hasAppPrices, hasProfessionScan, scanDays }`:
+--- The app's prices stand in for the player's own scans.
 --- `{ steps = { { id, done } }, doneCount, nextIndex }`. Steps are in the order they are shown;
 --- `nextIndex` is the first open one, nil when every step is done.
 function StartLogic.Progress(status)
 	local steps = {
-		{ id = "fullScan", done = status.hasFullScan == true },
+		{ id = "fullScan", done = status.hasFullScan == true or status.hasAppPrices == true },
 		{ id = "professionScan", done = status.hasProfessionScan == true },
-		{ id = "scanDays", done = (tonumber(status.scanDays) or 0) >= StartLogic.SCAN_DAYS_NEEDED },
+		{ id = "scanDays", done = status.hasAppPrices == true
+			or (tonumber(status.scanDays) or 0) >= StartLogic.SCAN_DAYS_NEEDED },
 	}
 	local progress = { steps = steps, doneCount = 0 }
 	for index, step in ipairs(steps) do

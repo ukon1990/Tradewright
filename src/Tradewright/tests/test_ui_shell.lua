@@ -12,6 +12,7 @@ local function check(name, cond, detail)
 end
 
 local state, professions, lastScanAt, messages = {}, {}, nil, {}
+local pricesFromApp = false
 local createdModules = 0
 local pe = {
 	ui = {},
@@ -25,6 +26,7 @@ function pe:GetState() return state end
 function pe:GetCharacterKey() return "Me" end
 function pe:GetPlayerProfessions() return professions end
 function pe:GetLastFullAuctionScanAt() return lastScanAt end
+function pe:GetLatestPricesAt() return lastScanAt, pricesFromApp end
 function pe:FormatScanTimestamp(at) return "t" .. tostring(at) end
 function pe:TableCount(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 function pe:Plural(n, word) return n == 1 and word or word .. "s" end
@@ -37,6 +39,8 @@ chunk("Tradewright_UI", pe)
 check("activity: no scan yet", pe:GetShellActivityText() == "No full AH scan yet · open the auction house to get prices")
 lastScanAt = 50
 check("activity: price freshness", pe:GetShellActivityText() == "Prices from full AH scan t50")
+pricesFromApp = true
+check("activity: prices from the app", pe:GetShellActivityText() == "Prices from the app t50")
 state.scanInProgress = true
 check("activity: scanning without profession", pe:GetShellActivityText() == "Scanning professions…")
 state.currentProfession = { professionName = "Alchemy" }

@@ -136,7 +136,7 @@ do
 		pe.GetSetting = function(_, _, default) return default end
 		pe.GetAuctionCut = function() return 0.05 end
 		pe.InitAuctionDB = function() return auction end
-		pe.IsCurrentMarketListing = function() return true end
+		pe.GetMarketListings = function() return auction.snapshot.commodities, auction.snapshot.items end
 		pe.Now = function() return 1000 end
 		pe.GetUsualPrice = function() return ownUsual end
 		pe.GetServerMarketRow = serverRow and function() return serverRow end or nil
@@ -506,6 +506,70 @@ do
 	pe = newPe(true)
 	pe:WarnStaleServerData()
 	check("Stale: fresh Forever house is silent", #pe.messages == 0)
+end
+
+-- ---------- Listings for the views that list every item ----------
+do
+	local now = 2000000000
+	_G.time = function() return now end
+	loadDataAddon({
+		{ "market", REALM, now - 600, "2589,1200,5,,,;2590,300,1,,,;2591,,0,800,,;82800:0:0:39,900,1,,,", now },
+		{ "market", "3", now - 600, "4000,50,10,,,;2589,1,1,,,", now },
+	})
+	local pe, own, scanAt = newPe(false), { [REALM .. ":2590"] = { p = 250, t = now - 60 } }, nil
+	function pe:BuildAuctionStorageKey(itemID, scope, itemKey) -- luacheck: ignore 212
+		return scope == "commodity" and "3:" .. itemID or REALM .. ":" .. (itemKey or itemID)
+	end
+	function pe:InitAuctionDB() return { snapshot = { items = own, commodities = {} } } end -- luacheck: ignore 212
+	function pe:GetCurrentMarketRows(rows) return rows end -- luacheck: ignore 212
+	function pe:GetLastFullAuctionScanAt() return scanAt end -- luacheck: ignore 212
+	local _, items = pe:GetMarketListings()
+	check("Listings: an item never scanned", (items[REALM .. ":2589"] or {}).p == 1200)
+	check("Listings: a commodity under its item key", (items[REALM .. ":4000"] or {}).p == 50)
+	check("Listings: a battle pet", (items[REALM .. ":82800:0:0:39"] or {}).p == 900)
+	check("Listings: none for an item nobody sells", items[REALM .. ":2591"] == nil)
+	check("Listings: the player's newer price stays", items[REALM .. ":2590"].p == 250)
+	own[REALM .. ":2590"].t = now - 900
+	_, items = pe:GetMarketListings()
+	check("Listings: the server's newer price wins", items[REALM .. ":2590"].p == 300)
+	check("Listings: nothing goes into the saved data", own[REALM .. ":2589"] == nil and own[REALM .. ":2590"].p == 250)
+
+	local at, fromApp = pe:GetLatestPricesAt()
+	check("Prices: from the app without a full scan", at == now - 600 and fromApp)
+	scanAt = now - 60
+	at, fromApp = pe:GetLatestPricesAt()
+	check("Prices: a newer full scan", at == now - 60 and not fromApp)
+	_G.TradewrightData, scanAt = nil, nil
+	check("Prices: neither", pe:GetLatestPricesAt() == nil)
+end
+
+-- ---------- Hourly prices ----------
+do
+	local HOUR = 3600
+	local base = 555000
+	local now = base * HOUR + 1800
+	loadDataAddon({
+		{ "hours", REALM, now, "12589," .. base .. ":9:9;2589," .. (base - 48) .. ":70:1|" .. (base - 3) .. "-" .. (base - 2) .. ":80:4|" .. base .. "::5" },
+		{ "hours", REALM, now, "82800:0:0:39," .. base .. ":900:1" },
+		{ "hours", "3", now, "4000," .. base .. ":50:10" },
+	})
+	local pe = newPe(false)
+	function pe:Now() return now end -- luacheck: ignore 212
+	local hours = TradewrightData.GetHours(REALM, "2589")
+	check("Hours: not a longer id's row", hours[base * HOUR].price == 80 and hours[base * HOUR].quantity == 5)
+	check("Hours: a run covers its hours only", hours[(base - 3) * HOUR].price == 80 and hours[(base - 2) * HOUR].quantity == 4
+		and hours[(base - 1) * HOUR] == nil)
+	check("Hours: a battle pet, a full item key, none", TradewrightData.GetHours(REALM, "82800:0:0:39") and TradewrightData.GetHours(REALM, "2589:71:0:0")
+		and TradewrightData.GetHours(REALM, "9") == nil)
+	local own = { [base * HOUR] = { l = 60, q = 2 } }
+	local merged = pe:MergeServerHours(own, REALM .. ":2589")
+	check("Hours: own scan wins", merged[base * HOUR].l == 60)
+	check("Hours: the server fills the rest, marked", merged[(base - 2) * HOUR].l == 80 and merged[(base - 2) * HOUR].server)
+	check("Hours: nothing older than 48 hours", merged[(base - 48) * HOUR] == nil)
+	check("Hours: own data unchanged", own[(base - 2) * HOUR] == nil)
+	check("Hours: a commodity's realm key", pe:MergeServerHours(nil, REALM .. ":4000")[base * HOUR].l == 50)
+	_G.TradewrightData = nil
+	check("Hours: own only without the data addon", pe:MergeServerHours(own, REALM .. ":2589") == own)
 end
 
 -- ---------- The window footer's status ----------

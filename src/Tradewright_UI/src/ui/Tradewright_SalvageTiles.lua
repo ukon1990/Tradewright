@@ -29,7 +29,7 @@ function Tradewright:SalvageCheckReasonText(reason)
 	elseif reason.code == "no_yields" then
 		return L["No yields are known for these items yet."]
 	elseif reason.code == "old_scan" then
-		return string.format(L["The last full scan is %d hours old: run a new one."], reason.hours)
+		return string.format(L["Prices are %d hours old: run a full scan."], reason.hours)
 	elseif reason.code == "no_price" then
 		return string.format(L["%s has no price: it was not listed in the last full scan."], item)
 	elseif reason.code == "few_price_days" then
@@ -101,12 +101,12 @@ local function ageText(hours)
 end
 
 local function scanTile(pe, check)
-	local explain = { L["Prices come from full scans at the auction house. Values drift as a scan gets older than a day."] }
+	local explain = { L["Prices come from full scans at the auction house or the desktop app. Values drift once they are older than a day."] }
 	if not check.scanHours then
-		return { L["Last full scan"], L["None yet"], L["Open the AH, press Full scan"], "danger", explain }
+		return { L["Prices updated"], L["None yet"], L["Open the AH, press Full scan"], "danger", explain }
 	end
 	local stale = check.scanHours * 3600 > pe.SalvageCheckLogic.STALE_SCAN_SEC
-	return { L["Last full scan"], ageText(check.scanHours), stale and L["Run a full scan at the AH"] or L["Scan again after a day"],
+	return { L["Prices updated"], ageText(check.scanHours), stale and L["Run a full scan at the AH"] or L["Scan again after a day"],
 		stale and "warning" or "textPrimary", explain }
 end
 

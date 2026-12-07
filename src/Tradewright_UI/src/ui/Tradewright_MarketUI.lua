@@ -76,7 +76,7 @@ local COLUMN_HELP = {
 	sampleSize = { L["Quantity"], L["Units listed in your last scan, all sellers together."] },
 	listingCount = { L["Listings"], L["How many auctions those units are spread over."] },
 	seenAt = { L["Seen"], L["When a scan last saw this item listed."] },
-	at = { L["Hour"], L["Each full scan saves one hour of prices."] },
+	at = { L["Hour"], L["Each full scan saves one hour of prices. The desktop app fills hours you did not scan."] },
 	last = { L["Price"], L["The lowest price for one at the last scan in that hour."] },
 	qty = { L["Quantity"], L["Units listed in that hour."] },
 }
@@ -238,12 +238,12 @@ function Tradewright:BuildMarketChartSeries(points)
 	return { primary = primary, secondary = secondary, quantity = quantity }, recent
 end
 
--- The hourly history points saved for one auction storage key, oldest first.
+-- The hourly history points of one auction storage key, own scans and the app's hours, oldest first.
 function Tradewright:GetMarketHistoryPoints(storageKey)
 	local auction = self:InitAuctionDB()
 	local hourly = auction and auction.history and auction.history.hourly and auction.history.hourly[storageKey]
 	local MarketLogic = self.MarketLogic
-	return MarketLogic and MarketLogic.BuildMarketHistorySeries and MarketLogic.BuildMarketHistorySeries(hourly) or {}
+	return MarketLogic and MarketLogic.BuildMarketHistorySeries and MarketLogic.BuildMarketHistorySeries(self:MergeServerHours(hourly, storageKey)) or {}
 end
 
 local function createHistoryTable(pe, view)
@@ -255,7 +255,7 @@ local function createHistoryTable(pe, view)
 	view.historyTable.frame:SetPoint("TOPLEFT", view.graph, "BOTTOMLEFT", 0, -8)
 	view.historyTable.frame:SetPoint("BOTTOMRIGHT", view, "BOTTOMRIGHT", 0, 0)
 	view.historyTable:SetColumns(addColumnHelp({
-		{ id = "at", label = L["Hour"], width = 80, flex = 1, minWidth = 60, getText = function(p) return pe:FormatScanTimestamp(p.at) end },
+		{ id = "at", label = L["Hour"], width = 80, flex = 1, minWidth = 60, getText = function(p) return pe:FormatHistoryHour(p) end },
 		{ id = "last", label = L["Price"], width = 78, justifyH = "RIGHT", fitContent = true,
 			getText = function(p) return pe:FormatCopperShort(p.last or p.avg or p.min) end },
 		{ id = "qty", label = L["Qty"], width = 52, justifyH = "RIGHT", getText = function(p) return pe:FormatNumberGrouped(p.qty or 0) end },
@@ -323,7 +323,7 @@ function Tradewright:GetMarketRowForStorageKey(storageKey)
 		return nil
 	end
 	local commodity = auction.snapshot.commodities[storageKey]
-	local item = auction.snapshot.items[storageKey]
+	local item = self.ServerDataLogic.FresherListing(auction.snapshot.items[storageKey], self:GetServerListings()[storageKey])
 	if not (commodity or item) then
 		return nil
 	end
@@ -566,8 +566,8 @@ function Tradewright:CollectMarketBrowserRows()
 	end
 	local query = self:Trim(ui.marketSearchBox and ui.marketSearchBox:GetText() or "")
 	local sortKey, sortAsc = self:GetMarketSort()
-	local snapshot = auction.snapshot
-	return MarketLogic.BuildMarketBrowserRows(self:GetCurrentMarketRows(snapshot.commodities), self:GetCurrentMarketRows(snapshot.items), {
+	local commodities, items = self:GetMarketListings()
+	return MarketLogic.BuildMarketBrowserRows(commodities, items, {
 		query = query,
 		sortKey = sortKey,
 		sortAsc = sortAsc,
@@ -642,9 +642,9 @@ function Tradewright:FilterMarketBrowserRows(allRows, filters)
 end
 
 function Tradewright:RefreshMarketScanBadge(panel)
-	local lastScanAt = self.GetLastFullAuctionScanAt and self:GetLastFullAuctionScanAt()
-	if lastScanAt then
-		panel.scanBadge:SetBadge(string.format(L["Full scan %s"], self:FormatScanTimestamp(lastScanAt)), "accent")
+	local pricesAt, fromApp = self:GetLatestPricesAt()
+	if pricesAt then
+		panel.scanBadge:SetBadge(string.format(fromApp and L["App prices %s"] or L["Full scan %s"], self:FormatScanTimestamp(pricesAt)), "accent")
 	else
 		panel.scanBadge:SetBadge(L["No full scan yet"], "warning")
 	end

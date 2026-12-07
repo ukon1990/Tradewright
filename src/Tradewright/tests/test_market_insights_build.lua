@@ -31,6 +31,7 @@ local pe = {
 	GetSetting = function(_, _, default) return default end,
 	GetAuctionCut = function() return 0.05 end,
 	InitAuctionDB = function() return { snapshot = {} } end,
+	GetMarketListings = function() return {}, {} end,
 	Now = function() return 1000 end,
 }
 local chunk, err = loadfile(root .. "/../Tradewright_AuctionData/src/modules/Tradewright_MarketInsights.lua")

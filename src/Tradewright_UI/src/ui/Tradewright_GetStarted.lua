@@ -9,9 +9,14 @@ local TEXT_LEFT, STATE_WIDTH = 36, 60
 local THEME_SELECT_WIDTH = 120
 local SEEN_SETTING, DONE_SETTING = "general.getStartedSeen", "general.getStartedDone"
 
+local function hasAppPrices(pe)
+	local status = pe:GetServerDataStatus()
+	return status ~= nil and status.marketAt ~= nil
+end
+
 local function stepTexts(pe)
 	local StartLogic = pe.StartLogic
-	return {
+	local texts = {
 		fullScan = {
 			title = L["Go to an auction house and press Full scan"],
 			detail = string.format(L["Prices every item at once. Can be run every %d minutes."],
@@ -26,6 +31,11 @@ local function stepTexts(pe)
 			detail = string.format(L["Deals and usual prices need %d scan days."], StartLogic.SCAN_DAYS_NEEDED),
 		},
 	}
+	if hasAppPrices(pe) then
+		texts.fullScan = { title = L["Get prices"], detail = L["The desktop app brings them. A full scan gives the latest."] }
+		texts.scanDays = { title = L["Get usual prices"], detail = L["The desktop app brings them."] }
+	end
+	return texts
 end
 
 local function hasProfessionScan(pe)
@@ -42,6 +52,7 @@ local function startProgress(pe)
 	local scanDays = pe:GetScanDayCount(pe.StartLogic.SCAN_DAYS_NEEDED)
 	return pe.StartLogic.Progress({
 		hasFullScan = pe:GetLastFullAuctionScanAt() ~= nil,
+		hasAppPrices = hasAppPrices(pe),
 		hasProfessionScan = hasProfessionScan(pe),
 		scanDays = scanDays,
 	}), scanDays
@@ -174,7 +185,7 @@ local function createWindowBody(pe, window, top)
 	local intro = pe:CreateText(window, "GameFontHighlightSmall", "textMuted")
 	intro:SetPoint("TOPLEFT", PAD, -top)
 	intro:SetPoint("TOPRIGHT", -PAD, -top)
-	intro:SetText(L["Tradewright shows prices you scan yourself. Three steps:"])
+	intro:SetText(L["Tradewright shows prices from your scans or the desktop app. Three steps:"])
 	local y = top + 16 + GAP
 	window.stepRows = {}
 	for number = 1, 3 do

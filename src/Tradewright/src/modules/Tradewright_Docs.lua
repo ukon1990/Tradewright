@@ -10,7 +10,7 @@ Tradewright.DOCUMENTATION_SECTIONS = {
 		title = "Getting started",
 		body = [=[FIRST STEPS
 • Open the window with /tw or /tradewright, or the minimap button.
-• Open the auction house and run a full scan. Prices on every tab come from your scans.
+• Open the auction house and run a full scan. Prices on every tab come from your scans or the desktop app.
 • Open each of your professions once. Tradewright saves the recipes, so Crafts and Inventory know them.
 • Scan the auction house again on later days. Usual prices, sales estimates and Opportunities need several days of scans.
 

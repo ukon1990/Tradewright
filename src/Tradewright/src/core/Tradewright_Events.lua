@@ -54,9 +54,9 @@ local function warnLostSavedFiles(self)
 	end
 end
 
--- Without a full scan every price is missing, so the first step matters more than the commands.
+-- Without a full scan or the app's data every price is missing, so the first step matters more than the commands.
 local function printLoginLines(self)
-	if self.GetLastFullAuctionScanAt and not self:GetLastFullAuctionScanAt() then
+	if self.GetLastFullAuctionScanAt and not self:GetLatestPricesAt() then
 		self:PrintMessage(L["No prices yet. Open the auction house and press Full scan."])
 	else
 		self:PrintMessage(L["Loaded. /tw opens the window, /tw help lists the commands."])

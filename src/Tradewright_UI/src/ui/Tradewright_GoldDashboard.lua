@@ -438,12 +438,12 @@ function GoldDashboardMixin:RefreshMarketStats(insights)
 	self:RefreshMarketDataStat(insights)
 end
 
--- When the last full scan ran, in warning colour once it is a day old.
+-- When the newest prices are from (full scan or app), in warning colour once it is a day old.
 function GoldDashboardMixin:RefreshMarketDataStat(insights)
 	local pe = self.pe
-	local lastScanAt = pe.GetLastFullAuctionScanAt and pe:GetLastFullAuctionScanAt()
-	local stale = not lastScanAt or time() - lastScanAt > STALE_SCAN_SEC
-	self.stats.marketData:SetValues(L["Market data"], lastScanAt and pe:FormatScanTimestamp(lastScanAt) or L["No full scan"],
+	local pricesAt = pe:GetLatestPricesAt()
+	local stale = not pricesAt or time() - pricesAt > STALE_SCAN_SEC
+	self.stats.marketData:SetValues(L["Market data"], pricesAt and pe:FormatScanTimestamp(pricesAt) or L["No full scan"],
 		string.format(L["%s items"], pe:FormatNumberGrouped(insights.itemCount)), stale and "warning" or nil)
 end
 

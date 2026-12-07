@@ -312,9 +312,9 @@ end
 
 local FIRST_SCAN_HINT_HEIGHT = 40
 
--- Until the first full scan the panel has no prices at all, so it says what to press.
+-- Until the first full scan, and without the app's prices, the panel has no prices at all, so it says what to press.
 function Tradewright:IsFirstFullScanHintDue()
-	return self:GetLastFullAuctionScanAt() == nil and not self:IsFullAuctionDumpRunning()
+	return self:GetLatestPricesAt() == nil and not self:IsFullAuctionDumpRunning()
 end
 
 local function createFirstScanHint(pe, panel)

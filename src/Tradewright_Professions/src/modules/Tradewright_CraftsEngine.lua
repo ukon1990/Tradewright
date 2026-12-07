@@ -72,7 +72,8 @@ function Tradewright:CheckSalvageValues(action, inputs)
 	end
 	return self.SalvageCheckLogic.Check({
 		now = self:Now(), yields = yields,
-		lastFullScanAt = self.GetLastFullAuctionScanAt and self:GetLastFullAuctionScanAt() or nil,
+		-- The app's prices stand in for a full scan.
+		lastFullScanAt = (self:GetLatestPricesAt()),
 		priceOf = function(itemID)
 			return salvagedItemPriceFacts(self, itemID)
 		end,

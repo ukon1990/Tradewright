@@ -66,6 +66,14 @@ function Tradewright:AddServerPriceDays(byDay, storageKey, fromTs)
 	return ServerDataLogic.AddServerDays(byDay, self:GetServerPriceDays(storageKey), fromTs)
 end
 
+--- A listing's hours for the 48 hours chart and table: `own` from the player's scans, with the
+--- server's hours where there are none (see ServerDataLogic.MergeHours).
+function Tradewright:MergeServerHours(own, storageKey)
+	local data = serverData()
+	local hours = data and data.GetHours and lookUp(self, storageKey, data.GetHours)
+	return ServerDataLogic.MergeHours(own, hours, self:Now())
+end
+
 --- The server's sales a day of a listing key, `{ perDay, confidence = "server" }`, or nil.
 function Tradewright:GetServerSellsPerDay(storageKey)
 	return ServerDataLogic.SellsFromRow(self:GetServerMarketRow(storageKey))
@@ -101,17 +109,71 @@ function Tradewright:GetServerRecipes()
 	return type(catalogue) == "table" and catalogue or nil
 end
 
+-- The server's market keys of the current auction house: realm (or house) listings, then commodities.
+local function currentMarketKeys(self)
+	local foreverMarketKey = self.IS_FOREVER and self.GetAuctionMarketKey and self:GetAuctionMarketKey() or nil
+	local keys = {}
+	for _, scope in ipairs({ "item", "commodity" }) do
+		keys[#keys + 1] = ServerDataLogic.MarketOfListing(self:BuildAuctionStorageKey(1, scope), foreverMarketKey)
+	end
+	return keys
+end
+
+local NO_LISTINGS = {}
+local serverListings -- { house, listings } of the last house asked for; the data only changes on /reload
+
+--- Everything the server saw listed on the current auction house, `{ [listing key] = entry }` in the
+--- shape of the player's saved listings; empty without data. Commodities get item keys too, as a full
+--- scan saves them. Shared table: read it, do not change it.
+function Tradewright:GetServerListings()
+	local data = serverData()
+	if not (data and data.GetMarketRows and self.BuildAuctionStorageKey) then
+		return NO_LISTINGS
+	end
+	local house = self:BuildAuctionStorageKey(1, "item")
+	if not serverListings or serverListings.house ~= house then
+		serverListings = { house = house, listings = {} }
+		for _, marketKey in ipairs(currentMarketKeys(self)) do
+			ServerDataLogic.AddServerListings(serverListings.listings, data.GetMarketRows(marketKey), function(itemKey)
+				return self:BuildAuctionStorageKey(itemKey:match("^%d+"), "item", itemKey)
+			end)
+		end
+	end
+	return serverListings.listings
+end
+
+--- Every listing of the current auction house, the fresher of the player's own and the server's:
+--- commodities and items, each `{ [listing key] = entry }`. Read them, do not change them.
+function Tradewright:GetMarketListings()
+	local snapshot = self:InitAuctionDB().snapshot
+	local items, fromServer = self:GetCurrentMarketRows(snapshot.items), self:GetServerListings()
+	if next(fromServer) then
+		items = ServerDataLogic.MergeListings(items, fromServer)
+	end
+	return self:GetCurrentMarketRows(snapshot.commodities), items
+end
+
+--- When the newest prices of the current auction house are from, and whether the app brought them:
+--- the player's last full scan or the server's prices. nil when there are neither.
+function Tradewright:GetLatestPricesAt()
+	local scanAt = self.GetLastFullAuctionScanAt and self:GetLastFullAuctionScanAt() or nil
+	local status = self:GetServerDataStatus()
+	local appAt = status and status.marketAt
+	if appAt and appAt > (scanAt or 0) then
+		return appAt, true
+	end
+	return scanAt, false
+end
+
 -- When the server last updated a file of the current auction house, realm listings or commodities,
 -- whichever is newer, as `read(marketKey)` gives it; nil when the data addon has none for it.
 local function currentHouseUpdatedAt(self, read)
 	if not self.BuildAuctionStorageKey then
 		return nil
 	end
-	local foreverMarketKey = self.IS_FOREVER and self.GetAuctionMarketKey and self:GetAuctionMarketKey() or nil
 	local newest
-	for _, scope in ipairs({ "item", "commodity" }) do
-		local marketKey = ServerDataLogic.MarketOfListing(self:BuildAuctionStorageKey(1, scope), foreverMarketKey)
-		local updatedAt = marketKey and tonumber(read(marketKey))
+	for _, marketKey in ipairs(currentMarketKeys(self)) do
+		local updatedAt = tonumber(read(marketKey))
 		if updatedAt and (not newest or updatedAt > newest) then
 			newest = updatedAt
 		end

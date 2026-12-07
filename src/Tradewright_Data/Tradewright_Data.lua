@@ -24,6 +24,11 @@
 -- day counts days since 1970-01-01 UTC; a house comes in several calls (its recent days, then the
 -- days of the server's nightly rollup; a big house's split further), which add up per item and day.
 
+-- A house's hourly prices of the last 48 hours are in Data_History.lua as well, Load("hours", …), rows
+-- "<itemKey>,<hour>:<price>:<quantity>|…", oldest first, where hour counts hours since 1970-01-01 UTC.
+-- "<first>-<last>" is a run of hours with the same figures; an empty price is the entry before's.
+-- A row is only looked for when someone asks for its item, since unpacking a house would cost much memory.
+
 -- The recipe catalogue arrives packed too, rows split by "\n", fields by tabs, unpacked on first read:
 --   p: <professionID>\t<English name>            (base profession skill line, e.g. 164)
 --   r: <recipeID>\t<professionID>\t<outputItemID>\t<outputQuantity>\t<reagents>\t<English name>
@@ -33,6 +38,7 @@
 local markets = {} -- [marketKey] = { updatedAt, packed = rows text } until unpacked, then { updatedAt, rows }
 local aliases = {} -- [marketKey] = the market key it reads
 local histories = {} -- [marketKey] = { packed = { rows texts } } until unpacked, then { rows = { [itemKey] = days text or days } }
+local hourly = {} -- [marketKey] = { texts = { rows text with ";" around it }, rows = { [itemKey] = hours, false when none } }
 local communities = {} -- [gameVersion] = store
 local personals = {} -- [gameVersion] = { data, exportedAt }
 local carts = {} -- [gameVersion] = { data, updatedAt }
@@ -117,6 +123,31 @@ local function unpackHistory(history)
 	return rows
 end
 
+-- One item's hours text as `{ [hourStartEpochSeconds] = { price, quantity } }`.
+local function unpackHours(hoursText)
+	local hours, price = {}, nil
+	for first, last, priceText, quantity in hoursText:gmatch("(%d+)%-?(%d*):(%d*):(%d+)") do
+		price = numberOrNil(priceText) or price
+		first = tonumber(first)
+		-- The server sends 48 hours; the cap keeps a malformed run from filling memory.
+		for hour = first, math.min(tonumber(last) or first, first + 47) do
+			hours[hour * 3600] = price and { price = price, quantity = tonumber(quantity) } or nil
+		end
+	end
+	return hours
+end
+
+-- An item's hours in a house's packed rows, or false.
+local function findHours(house, itemKey)
+	for _, text in ipairs(house.texts) do
+		local _, rowStart = text:find(";" .. itemKey .. ",", 1, true)
+		if rowStart then
+			return unpackHours(text:sub(rowStart + 1, text:find(";", rowStart, true) - 1))
+		end
+	end
+	return false
+end
+
 local function unpackReagents(reagentsText)
 	local reagents = {}
 	for itemID, quantity in reagentsText:gmatch("(%d+):(%d+)") do
@@ -188,6 +219,16 @@ function loaders.history(key, updatedAt, payload)
 	history.packed[#history.packed + 1] = payload
 	history.updatedAt = math.max(history.updatedAt or 0, tonumber(updatedAt) or 0)
 	histories[key] = history
+	return true
+end
+
+function loaders.hours(key, _, payload)
+	if type(payload) ~= "string" then
+		return false
+	end
+	local house = hourly[key] or { texts = {}, rows = {} }
+	house.texts[#house.texts + 1] = ";" .. payload .. ";"
+	hourly[key] = house
 	return true
 end
 
@@ -285,6 +326,13 @@ function TradewrightData.GetMarket(marketKey, itemKey)
 	return rows[itemKey] or rows[serverItemKey(itemKey) or ""]
 end
 
+--- Every item of one market, `{ [itemKey] = row }` with rows as GetMarket gives them, or nil. The
+--- table is shared: read it, do not change it.
+function TradewrightData.GetMarketRows(marketKey)
+	local house = houseOf(marketKey)
+	return house and (house.rows or unpackHouse(house))
+end
+
 --- When the server last updated a market's prices (epoch seconds), or nil.
 function TradewrightData.GetMarketUpdatedAt(marketKey)
 	local house = houseOf(marketKey)
@@ -319,6 +367,21 @@ function TradewrightData.GetHistory(marketKey, itemKey)
 		rows[found] = days
 	end
 	return days
+end
+
+--- One item's hourly prices on one market, `{ [hourStartEpochSeconds] = { price, quantity } }` over the
+--- 48 hours before the app's data, or nil. Same aliases and item-id fallback as GetMarket. The table is
+--- shared: do not change it.
+function TradewrightData.GetHours(marketKey, itemKey)
+	local house = hourly[marketKey] or hourly[aliases[marketKey]]
+	local key = house and itemKey ~= nil and serverItemKey(tostring(itemKey))
+	if not key then
+		return nil
+	end
+	if house.rows[key] == nil then
+		house.rows[key] = findHours(house, key)
+	end
+	return house.rows[key] or nil
 end
 
 --- Sightings of all players for a game version, in the shape of the addon's sightings store, or nil.

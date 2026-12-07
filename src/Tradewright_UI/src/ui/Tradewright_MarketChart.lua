@@ -110,6 +110,12 @@ local function dailySeries(pe, storageKey, days)
 	return series
 end
 
+--- The hour of an hourly history point, saying so when the desktop app brought it.
+function Tradewright:FormatHistoryHour(point)
+	local hour = self:FormatScanTimestamp(point.at)
+	return point.server and string.format(L["%s · app"], hour) or hour
+end
+
 --- Heading above the Market item chart with its range buttons. Replaces the plain "Hourly price" heading.
 function Tradewright:CreateMarketChartHeading(view)
 	local pe = self

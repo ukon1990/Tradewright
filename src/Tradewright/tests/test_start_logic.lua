@@ -31,6 +31,9 @@ check("One scan day short: the last step stays open", waiting.doneCount == 2 and
 local done = StartLogic.Progress({ hasFullScan = true, hasProfessionScan = true, scanDays = StartLogic.SCAN_DAYS_NEEDED })
 check("Enough scan days: every step is done", done.doneCount == 3 and done.nextIndex == nil)
 
+local app = StartLogic.Progress({ hasFullScan = false, hasAppPrices = true, hasProfessionScan = false, scanDays = 0 })
+check("App prices: no scans needed, the profession scan is next", app.doneCount == 2 and app.nextIndex == 2)
+
 local function hint(hasFullScan, hasAppData, shown)
 	return StartLogic.ShouldHintApp({ hasFullScan = hasFullScan, hasAppData = hasAppData, shown = shown })
 end
