@@ -182,6 +182,14 @@ local function targetKeys(place, state)
 	return table.concat(keys, ",")
 end
 check("Move: nowhere while the bank is closed", targetKeys("bags", { hasWarband = true }) == "")
+local bankSlots = BL.BankSlots({ { ID = 6 }, { ID = 7 } }, 4, true, { { bag = 6, slots = 24, free = 4 }, { bag = 7, slots = 0, free = 0 } })
+check("Bank slots: bought and unbought are listed", #bankSlots == 4 and bankSlots[2].bag == 7 and bankSlots[3].bag == nil)
+check("Bank slots: only bought slots after the first hold a bag",
+	not bankSlots[1].holdsBag and bankSlots[2].holdsBag and not bankSlots[3].holdsBag)
+check("Bank slots: how full", bankSlots[1].slots == 24 and bankSlots[1].free == 4)
+local bankTabs = BL.BankSlots({ { ID = 6 }, { ID = 7 } }, 6, false, {})
+check("Bank slots: retail tabs hold no bags", #bankTabs == 2 and not bankTabs[2].holdsBag)
+
 check("Move: bags to bank only without a warband bank", targetKeys("bags", { bankOpen = true }) == "bank")
 check("Move: bags to bank or warband", targetKeys("bags", { bankOpen = true, hasWarband = true }) == "bank,warband")
 check("Move: warband to bags or bank", targetKeys("warband", { bankOpen = true, hasWarband = true }) == "bags,bank")

@@ -75,9 +75,8 @@ local function buildHeader(pe, f)
 	f.close = pe:CreateIconButton(header, "close", function() f:Hide() end)
 	f.close:SetPoint("RIGHT", header, "RIGHT", -6, 0)
 	f.rowButton = pe:CreateButton(header, L["Equipped bags"], function()
-		pe:SetSetting("bags.showBagRow", not pe:GetSetting("bags.showBagRow", false))
-		pe:RefreshBagWindow()
-	end, { small = true, tooltip = L["Show your equipped bags, to swap or replace them."] })
+		pe:ToggleBagRow(f)
+	end, { small = true, tooltip = L["Show the bags in use, to swap or replace them."] })
 	f.rowButton:SetPoint("RIGHT", f.close, "LEFT", -6, 0)
 	f.stashButton = pe:CreateBagStashButton(header, f.rowButton)
 	f.title = pe:CreateText(header, "GameFontNormalLarge", "gold")
@@ -156,9 +155,11 @@ local function buildBody(pe, f)
 	f.headings = {}
 	f.placed = {}
 	f.selectBar = pe:CreateBagSelectBar(f)
-	f.bagRow = pe:CreateBagRow(f)
-	f.bagRow:SetPoint("BOTTOMLEFT", PAD, theme.size.footer + PAD)
-	f.bagRow:SetPoint("BOTTOMRIGHT", -PAD, theme.size.footer + PAD)
+	f.bagRow, f.bankRow = pe:CreateBagRow(f), pe:CreateBankRow(f)
+	for _, row in ipairs({ f.bagRow, f.bankRow }) do
+		row:SetPoint("BOTTOMLEFT", PAD, theme.size.footer + PAD)
+		row:SetPoint("BOTTOMRIGHT", -PAD, theme.size.footer + PAD)
+	end
 end
 
 -- Tooltip of the gold in the footer: every character's gold, richest first, and the total.
@@ -240,7 +241,6 @@ function Tradewright:EnsureBankWindow()
 	if not pe.ui.bankWindow then
 		local f = buildWindow(pe, BANK_FRAME_NAME, "bank")
 		f.title:SetText(L["Bank"])
-		f.rowButton:Hide()
 		f:SetScript("OnHide", function(self)
 			-- Not when the setting switched the bank back into the bag window: the session goes on.
 			if not self:IsShown() and not self.keepSession then

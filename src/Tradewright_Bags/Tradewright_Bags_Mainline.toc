@@ -17,6 +17,7 @@ src\Tradewright_BagButtons.lua
 src\Tradewright_BagDrop.lua
 src\Tradewright_BagLootSwap.lua
 src\Tradewright_BagRow.lua
+src\Tradewright_BankRow.lua
 src\Tradewright_BagBank.lua
 src\Tradewright_BagActions.lua
 src\Tradewright_BagSelect.lua

@@ -4,6 +4,7 @@
 
 - Prices: With the desktop app, all tabs show its prices right away, without a full scan first.
 - Market: With the desktop app, the 48 hours view also shows hours you did not scan.
+- Bags: The bank now shows its bags, and you can swap them and buy new bag slots.
 
 ## 1.4.3
 

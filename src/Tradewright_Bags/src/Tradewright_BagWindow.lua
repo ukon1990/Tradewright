@@ -348,6 +348,48 @@ local function refreshTexts(pe, f, view, totals, itemCount)
 	f.footRight:SetText(savedFootText(pe, view, record))
 end
 
+-- The row of bags the view can show: its setting and the setting's default; nil for a saved list.
+local function rowSetting(pe, view)
+	if view.place == "bags" then
+		return "bags.showBagRow", false
+	elseif view.place and pe:HasBankRow() then
+		return "bags.showBankRow", true
+	end
+end
+
+local function isRowShown(pe, view)
+	local path, default = rowSetting(pe, view)
+	return path ~= nil and pe:GetSetting(path, default) == true
+end
+
+--- The header's bags button: show or hide the row of bags of what the window shows.
+function Tradewright:ToggleBagRow(f)
+	local path, default = rowSetting(self, f.view)
+	if path then
+		self:SetSetting(path, not self:GetSetting(path, default))
+		self:RefreshBagWindow()
+	end
+end
+
+local function refreshRowButton(pe, f, view, showRow)
+	local atBank = view.place == "bank" or view.place == "warband"
+	pe:SetButtonLabel(f.rowButton, atBank and L["Bank bags"] or L["Equipped bags"], true)
+	f.rowButton:SetEnabled(rowSetting(pe, view) ~= nil)
+	pe:SetButtonPrimary(f.rowButton, showRow)
+end
+
+-- The carried bags have one row, the bank and the warband bank another, in the same spot.
+local function refreshRows(pe, f, view, showRow, bags)
+	local carried = view.place == "bags"
+	f.bagRow:SetShown(showRow and carried)
+	f.bankRow:SetShown(showRow and not carried)
+	if showRow and carried then
+		pe:RefreshBagRow(f.bagRow, bags, view.innerWidth)
+	elseif showRow then
+		pe:RefreshBankRow(f.bankRow, view.place, bags, view.innerWidth)
+	end
+end
+
 -- Sizes the window around the content: `parts` = { hasTabs, hasBar, showRow, contentHeight, bags }.
 local function applyLayout(pe, f, view, parts)
 	local size = pe:GetTheme().size
@@ -373,10 +415,7 @@ local function applyLayout(pe, f, view, parts)
 	if f.scroll:GetVerticalScroll() > maxScroll then
 		f.scroll:SetVerticalScroll(maxScroll)
 	end
-	f.bagRow:SetShown(parts.showRow)
-	if parts.showRow then
-		pe:RefreshBagRow(f.bagRow, parts.bags, view.innerWidth)
-	end
+	refreshRows(pe, f, view, parts.showRow, parts.bags)
 	f:SetHeight(top + bodyHeight + bottom)
 	Tradewright.UpdateBagWindowThumb(f)
 end
@@ -409,15 +448,14 @@ local function refreshWindow(self, f)
 	local scan = scanView(self, view)
 	self:SyncBagSelection(view, scan.items)
 	local totals = self.BagLogic.BagTotals(scan.bags)
-	local showRow = view.place == "bags" and self:GetSetting("bags.showBagRow", false) == true
+	local showRow = isRowShown(self, view)
 	f:SetWidth(view.innerWidth + 2 * PAD)
 	local hasTabs = refreshTabs(self, f, view)
 	refreshModes(self, f, view)
 	local draw = view.mode == "log" and drawLog or drawItems
 	local contentHeight, itemCount = draw(self, f, view, scan, totals)
 	refreshTexts(self, f, view, totals, itemCount)
-	f.rowButton:SetEnabled(view.place == "bags")
-	self:SetButtonPrimary(f.rowButton, showRow)
+	refreshRowButton(self, f, view, showRow)
 	if f.kind == "bags" then
 		self:RefreshBagStashButton(f)
 	end
@@ -498,10 +536,9 @@ function Tradewright:LeaveBagBank()
 	self:RequestBagWindowRefresh()
 end
 
---- Light the items of one bag (the bag row is hovered), or none with nil.
-function Tradewright:SetBagHover(bag)
-	local f = self.ui.bagWindow
-	if f and f.view.hoverBag ~= bag then
+--- Light the items of one bag in window `f` (its bag or bank row is hovered), or none with nil.
+function Tradewright:SetBagHover(f, bag)
+	if f.view.hoverBag ~= bag then
 		f.view.hoverBag = bag
 		self:RequestBagWindowRefresh()
 	end

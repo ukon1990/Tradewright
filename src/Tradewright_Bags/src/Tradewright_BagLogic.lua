@@ -448,6 +448,34 @@ function BagLogic.ReplacementBags(items, forReagentSlot)
 	return bags
 end
 
+local NO_SLOTS = { slots = 0, free = 0 }
+
+--- The slots of a bank, bought or not: { index, bag, holdsBag, slots, free }. `bag` (the container ID)
+--- is nil for a slot not bought yet. `tabs`: the bought ones ({ ID }), in order; `bags`: how full each
+--- container is ({ bag, slots, free }). With `usesPlayerBags` every slot but the first, which is the
+--- bank itself, holds a bag of the player's.
+function BagLogic.BankSlots(tabs, maxSlots, usesPlayerBags, bags)
+	local fill = {}
+	for _, entry in ipairs(bags) do
+		fill[entry.bag] = entry
+	end
+	local slots = {}
+	-- Tabs not bought yet have nothing to show; empty bag slots do.
+	local count = usesPlayerBags and maxSlots or #tabs
+	for index = 1, count do
+		local tab = tabs[index]
+		local entry = tab and fill[tab.ID] or NO_SLOTS
+		slots[index] = {
+			index = index,
+			bag = tab and tab.ID,
+			holdsBag = tab ~= nil and usesPlayerBags and index > 1,
+			slots = entry.slots,
+			free = entry.free,
+		}
+	end
+	return slots
+end
+
 --- Keys for the tabs: the logged-in character first, then `pinnedKey` when it is saved (the
 --- warband bank), then the most recently seen, at most `limit` in all.
 function BagLogic.TabOrder(characters, currentKey, limit, pinnedKey)

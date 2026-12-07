@@ -70,7 +70,7 @@ local function bankBagIDs(pe)
 	if index.Bank then
 		ids[#ids + 1] = index.Bank
 	end
-	for tab = 1, 8 do
+	for tab = 1, 9 do
 		local id = index["CharacterBankTab_" .. tab]
 		if id then
 			ids[#ids + 1] = id
