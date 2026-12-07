@@ -345,7 +345,7 @@ end
 do
 	local replaceRestore = {
 		mode = "replace",
-		characters = { ["Ann-Realm"] = { meta = { level = 80 }, professions = { [164] = {} } } },
+		characters = { ["Ann-Realm"] = { meta = { level = 80 }, professions = { [164] = {}, [171] = {} } } },
 		holdings = { ["Ann-Realm"] = { bags = { ["2770"] = 7 } } },
 		warbandBank = { bank = { ["774"] = 9 } },
 		ledger = { events = {
@@ -357,13 +357,20 @@ do
 	local pe = newPe(false)
 	local files = savedFiles()
 	files.professions.characters["Dan-Realm"] = { meta = { level = 10 } }
+	files.professions.characters["Ann-Realm"] = {
+		meta = { level = 70, build = { interfaceVersion = 120005 } }, recipeCooldowns = { [5] = 9 },
+		professions = { ["164"] = { skillLineID = 164, recipes = { ["2001"] = { learned = true } } } },
+	}
 	files.inventory.warbandBank = { bank = { [774] = 1 } }
 	pe.professionsDb, pe.inventoryDb = files.professions, files.inventory
 	function pe:InitLedger() return self.inventoryDb.ledger end
 	pe:ApplyPersonalRestore()
 	local characters, inventory = files.professions.characters, files.inventory
-	check("Replace: the character's professions entry is the restore's", characters["Ann-Realm"].meta.level == 80
-		and characters["Ann-Realm"].professions["164"] ~= nil)
+	local ann = characters["Ann-Realm"]
+	check("Replace: the character's details are the restore's", ann.meta.level == 80)
+	check("Replace: a profession saved here keeps its recipes", ann.professions["164"].recipes["2001"].learned == true)
+	check("Replace: a profession only the restore has is added", ann.professions["171"] ~= nil)
+	check("Replace: what only this computer saved stays", ann.meta.build.interfaceVersion == 120005 and ann.recipeCooldowns[5] == 9)
 	check("Replace: the character's holdings are the restore's", inventory.holdings["Ann-Realm"].bags[2770] == 7
 		and inventory.holdings["Ann-Realm"].bags[2589] == nil)
 	check("Replace: the warband bank is the restore's", inventory.warbandBank.bank[774] == 9)

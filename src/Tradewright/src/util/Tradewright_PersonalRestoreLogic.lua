@@ -14,9 +14,10 @@ local _, Tradewright = ...
 --- Times count to the millisecond: mail events have fractional seconds, the website keeps milliseconds.
 ---
 --- A restore with `mode = "replace"` (the website's data was chosen as the newer one, when syncing
---- between computers) replaces the professions entry and holdings of every character it holds, and
---- the warband bank when it has one; characters it lacks stay as they are. Ledger, income and salvage
---- log are added to as above in both modes.
+--- between computers) replaces the holdings of every character it holds, and the warband bank when it
+--- has one; characters it lacks stay as they are. A character's professions saved here stay, as the
+--- website only knows which ones it has, not their recipes; its other details become the restore's.
+--- Ledger, income and salvage log are added to as above in both modes.
 ---
 --- The restore comes through JSON, which only has text keys, and the desktop app turns keys that are
 --- whole numbers into numbers. Tables keyed by item ID or day get number keys here; profession and
@@ -69,6 +70,28 @@ local function characterWithTextKeys(character)
 	return out
 end
 
+-- A copy of `base` with every entry of `over` on top; either may be missing.
+local function overlay(base, over)
+	local out = copy(type(base) == "table" and base or {})
+	for key, value in pairs(type(over) == "table" and over or {}) do
+		out[key] = value
+	end
+	return out
+end
+
+-- The restored character, keeping what only the one saved here (if any) has: its professions with
+-- their recipes, and details such as the game build.
+local function characterOverSaved(character, saved)
+	local restored = characterWithTextKeys(character)
+	if type(saved) ~= "table" then
+		return restored
+	end
+	local out = overlay(saved, restored)
+	out.meta = overlay(saved.meta, restored.meta)
+	out.professions = overlay(restored.professions, saved.professions)
+	return out
+end
+
 local ITEM_COUNT_FIELDS = { "bags", "bank", "boundInBank" }
 
 local function holdingWithNumberKeys(holding)
@@ -84,7 +107,7 @@ local function addMissing(saved, restored, convert, replace)
 	local added = 0
 	for key, value in pairs(type(restored) == "table" and restored or {}) do
 		if (replace or saved[key] == nil) and type(value) == "table" then
-			saved[key] = convert and convert(value) or value
+			saved[key] = convert and convert(value, saved[key]) or value
 			added = added + 1
 		end
 	end
@@ -161,7 +184,7 @@ function PersonalRestoreLogic.Merge(saved, restore)
 	inventory.salvageLog = inventory.salvageLog or {}
 	ledger.events, ledger.income = ledger.events or {}, ledger.income or {}
 	local added = {
-		characters = addMissing(saved.characters, restore.characters, characterWithTextKeys, replace),
+		characters = addMissing(saved.characters, restore.characters, characterOverSaved, replace),
 		holdings = addMissing(inventory.holdings, restore.holdings, holdingWithNumberKeys, replace),
 		events = addMissingEntries(ledger.events, restoredLedger.events, eventIdentity, "ts"),
 		incomeDays = addIncomeDays(ledger.income, restoredLedger.income),
