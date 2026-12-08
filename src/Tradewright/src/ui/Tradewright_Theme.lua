@@ -661,13 +661,6 @@ function Tradewright:GetRankMarkup(rankIndex)
 	return string.format(" |A:Professions-Icon-Quality-Tier%d-Small:14:14|a", rankIndex)
 end
 
-function Tradewright:ApplyWindowScale()
-	local ui = self.ui
-	if ui and ui.mainFrame then
-		ui.mainFrame:SetScale(self:GetSetting("appearance.windowScale", 1))
-	end
-end
-
 -- Moves `frame` with the cursor, keeping the exact point grabbed on mouse-down under the cursor.
 -- StartMoving() from OnDragStart only begins after the drag threshold (often a frame late), so the
 -- grab point slipped and the window popped to a new offset; manual moves avoid that and any scale skew.

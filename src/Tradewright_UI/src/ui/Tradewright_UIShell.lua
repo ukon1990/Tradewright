@@ -83,17 +83,6 @@ local function showPanel(frame, shown)
 	end
 end
 
-local function clamp(value, minValue, maxValue)
-	value = tonumber(value) or minValue
-	if value < minValue then
-		return minValue
-	end
-	if value > maxValue then
-		return maxValue
-	end
-	return value
-end
-
 local function registerEscClosableFrame(frame)
 	if not frame or not frame.GetName then
 		return
@@ -227,25 +216,15 @@ function Tradewright:InitDynamicLayeringHooks()
 	self:UpdateDynamicPanelLayering("init_dynamic_hooks")
 end
 
-local MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT = 860, 580, 1400, 980
-
 local function createWindow()
 	local pe = Tradewright
 	local frame = CreateFrame("Frame", addonName .. "Dashboard", UIParent, "BackdropTemplate")
 	registerEscClosableFrame(frame)
-	frame:SetSize(clamp(pe:GetSetting("appearance.windowWidth", 940), MIN_WIDTH, MAX_WIDTH),
-		clamp(pe:GetSetting("appearance.windowHeight", 640), MIN_HEIGHT, MAX_HEIGHT))
 	frame:SetPoint("CENTER")
 	frame:SetFrameStrata(ADDON_BACKGROUND_STRATA)
 	frame:SetFrameLevel(ADDON_BACKGROUND_LEVEL)
 	frame:SetMovable(true)
 	frame:SetResizable(true)
-	if frame.SetResizeBounds then
-		frame:SetResizeBounds(MIN_WIDTH, MIN_HEIGHT, MAX_WIDTH, MAX_HEIGHT)
-	elseif frame.SetMinResize and frame.SetMaxResize then
-		frame:SetMinResize(MIN_WIDTH, MIN_HEIGHT)
-		frame:SetMaxResize(MAX_WIDTH, MAX_HEIGHT)
-	end
 	frame:SetUserPlaced(true)
 	frame:SetClampedToScreen(true)
 	pe:MakeWindowDraggable(frame, frame)
@@ -421,6 +400,8 @@ function Tradewright:CreateDashboardFrame()
 	end
 	local frame = createWindow()
 	ui.mainFrame = frame
+	self:ApplyWindowScale()
+	self:KeepWindowOnScreen(frame)
 	local theme = self:GetTheme()
 	local inset = theme.spacing.md
 	self:CreateDashboardTitleBar(frame)
@@ -440,7 +421,6 @@ function Tradewright:CreateDashboardFrame()
 	end
 	self:CreateDashboardTabs(frame)
 	self:ApplyDashboardTabVisibility()
-	self:ApplyWindowScale()
 	self:ApplyThemeToUI()
 	self:UpdateDynamicPanelLayering("dashboard_created")
 	frame:Hide()
@@ -586,7 +566,6 @@ function Tradewright:OpenCraftsTabWithQueueFocus()
 	self.ui.craftsFocusQueue = true
 	self.ui.mainFrame:Show()
 	self:RecordExternalFrameInteraction("addon", "open_crafts_tab")
-	self:ApplyWindowScale()
 	self:ShowDashboardTab("crafts")
 end
 
@@ -653,7 +632,6 @@ function Tradewright:ToggleDashboard()
 	end
 	frame:Show()
 	self:RecordExternalFrameInteraction("addon", "toggle_dashboard_show")
-	self:ApplyWindowScale()
 	self:ShowDashboardTab(self:GetActiveMainTab())
 	self:ShowGetStartedOnce()
 end

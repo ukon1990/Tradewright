@@ -13,6 +13,7 @@ Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
 Libs\LibDataBroker-1.1\LibDataBroker-1.1.lua
 Libs\LibDBIcon-1.0\LibDBIcon-1.0.lua
 Bootstrap.lua
+src\ui\Tradewright_TextFit.lua
 src\ui\Tradewright_Widgets.lua
 src\ui\Tradewright_Dropdowns.lua
 src\ui\Tradewright_ColorSwatch.lua
@@ -85,6 +86,7 @@ src\ui\Tradewright_SalvageHistory.lua
 src\ui\Tradewright_SalvageTab.lua
 src\ui\Tradewright_SalvageWindow.lua
 src\ui\Tradewright_ActionKey.lua
+src\ui\Tradewright_WindowFit.lua
 src\ui\Tradewright_UIShell.lua
 src\ui\Tradewright_ServerDataChip.lua
 src\ui\Tradewright_GetStarted.lua

@@ -529,6 +529,16 @@ local OPTION_FIELDS = {
 	"onRowEnter", "onRowLeave", "onRowClick", "emptyTitle", "emptyHint",
 }
 
+-- Rows and header, tall enough for their text: two lines in a tall row, else one. A header of 0 is no header.
+function TableMixin:InitHeights(options, sizes)
+	local font = "GameFontHighlightSmall"
+	local rowHeight = math.max(options.rowHeight or sizes.row, sizes.row)
+	local lines = rowHeight >= sizes.rowTall and { font, font } or { font }
+	self.rowHeight = Tradewright:StackedTextHeight(lines, 4, rowHeight)
+	local headerHeight = options.headerHeight or sizes.tableHead
+	self.headerHeight = headerHeight > 0 and Tradewright:StackedTextHeight({ font }, 4, headerHeight) or 0
+end
+
 function TableMixin:InitTableState(options)
 	local sizes = Tradewright:GetTheme().size
 	self.columns, self.columnsById = {}, {}
@@ -539,8 +549,7 @@ function TableMixin:InitTableState(options)
 		self[field] = options[field]
 	end
 	self.paddingX = options.paddingX or 4
-	self.rowHeight = math.max(options.rowHeight or sizes.row, sizes.row)
-	self.headerHeight = options.headerHeight or sizes.tableHead
+	self:InitHeights(options, sizes)
 	self.sortAsc = options.sortAsc ~= false
 	self.contentWidth = 0
 	self.autoFitToScroll = options.autoFitToScroll == true

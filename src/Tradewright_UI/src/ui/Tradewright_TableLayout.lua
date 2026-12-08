@@ -11,7 +11,7 @@ local function fixedWidth(column)
 	return tonumber(column.width) or DEFAULT_WIDTH
 end
 
--- A `fitContent` column wants at least the width of its widest text (measured on SetRows).
+-- A column wants at least the width of its label, a `fitContent` one also of its widest text (measured on SetRows).
 local function wantedWidth(column, fitWidths)
 	return math.max(fixedWidth(column), fitWidths and fitWidths[column.id] or 0)
 end
@@ -181,7 +181,18 @@ function TableMixin:MeasureCellText(column, text)
 	return math.ceil(self.measureText:GetStringWidth()) + self.CELL_PAD * 2 + 2
 end
 
--- Width of every `fitContent` column's widest text over the current rows. A column with `fitWidthOf`
+local LABEL_FONT = { fontObject = "GameFontHighlightSmall" }
+local SORT_ARROW_WIDTH = 11
+
+-- Width of the column's whole header label, with its sort arrow.
+function TableMixin:LabelWidth(column)
+	if not column.label or column.label == "" then
+		return 0
+	end
+	return self:MeasureCellText(LABEL_FONT, column.label) + (column.sortable and SORT_ARROW_WIDTH or 0)
+end
+
+-- Width of every column's label and every `fitContent` column's widest text over the current rows. A column with `fitWidthOf`
 -- takes the width measured for that column: measuring reads every row's text, too slow when the
 -- text is worked out per row.
 function TableMixin:FitWidths()
@@ -192,6 +203,9 @@ function TableMixin:FitWidths()
 	end
 	for _, column in ipairs(self.columns or {}) do
 		widths[column.id] = widths[column.id] or (column.fitWidthOf and widths[column.fitWidthOf])
+	end
+	for _, column in ipairs(self.columns or {}) do
+		widths[column.id] = math.max(widths[column.id] or 0, self:LabelWidth(column))
 	end
 	return widths
 end

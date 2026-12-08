@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Window: The Tradewright window now always fits on the screen, also on handhelds.
+- Window: Text no longer overlaps when the text size is larger.
+- Tables: Columns now make room for their full heading.
+
 ## 1.5.0
 
 - Prices: With the desktop app, all tabs show its prices right away, without a full scan first.

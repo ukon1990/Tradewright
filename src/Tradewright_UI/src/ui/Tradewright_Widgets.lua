@@ -106,11 +106,11 @@ function Tradewright:CreateInset(parent)
 	return inset
 end
 
--- Summary tile: muted label, one large value, one muted note. 58px tall; width from anchors.
+-- Summary tile: muted label, one large value, one muted note. Width from anchors; `parent` is the row of
+-- tiles and gets their height.
 function Tradewright:CreateStat(parent)
 	local theme = self:GetTheme()
 	local stat = self:CreateInset(parent)
-	stat:SetHeight(58)
 	stat.label = newText(stat, "GameFontHighlightSmall", theme.textMuted)
 	stat.label:SetPoint("TOPLEFT", 10, -8)
 	stat.label:SetPoint("TOPRIGHT", -10, -8)
@@ -120,6 +120,9 @@ function Tradewright:CreateStat(parent)
 	stat.note = newText(stat, "GameFontHighlightSmall", theme.textMuted)
 	stat.note:SetPoint("BOTTOMLEFT", 10, 8)
 	stat.note:SetPoint("BOTTOMRIGHT", -10, 8)
+	local height = self:StackedTextHeight({ "GameFontHighlightSmall", "NumberFontNormalLarge", "GameFontHighlightSmall" }, 24, 58)
+	stat:SetHeight(height)
+	parent:SetHeight(height)
 	function stat:SetValues(label, value, note, colorKey)
 		self.label:SetText(label or "")
 		self.value:SetText(value or "-")
@@ -499,7 +502,7 @@ end
 -- `header:SetItem(itemID, title, subtitle, iconOverride)`; `header.itemID` is the item last passed to it.
 function Tradewright:CreateDetailHeader(parent, onClose, onPopOut)
 	local header = CreateFrame("Frame", nil, parent)
-	header:SetHeight(32)
+	header:SetHeight(self:StackedTextHeight({ "GameFontHighlight", "GameFontHighlightSmall" }, 4, 32))
 	header.icon = self:CreateItemIcon(header, 32)
 	header.icon:SetPoint("LEFT")
 	local right, point, gap = header, "TOPRIGHT", 0 -- buttons and badge line up right to left
@@ -514,10 +517,10 @@ function Tradewright:CreateDetailHeader(parent, onClose, onPopOut)
 	header.badge:SetPoint("TOPRIGHT", right, point, gap, -2)
 	header.badge:Hide()
 	header.title = self:CreateText(header, "GameFontHighlight")
-	header.title:SetPoint("TOPLEFT", header.icon, "TOPRIGHT", 8, -1)
+	header.title:SetPoint("TOPLEFT", 40, -1)
 	header.title:SetPoint("RIGHT", header, "RIGHT", -60, 0)
 	header.subtitle = self:CreateText(header, "GameFontHighlightSmall", "textMuted")
-	header.subtitle:SetPoint("BOTTOMLEFT", header.icon, "BOTTOMRIGHT", 8, 1)
+	header.subtitle:SetPoint("BOTTOMLEFT", 40, 1)
 	header.subtitle:SetPoint("RIGHT", header, "RIGHT", 0, 0)
 	header.SetItem = setHeaderItem
 	header.RefreshItemName = refreshHeaderItemName

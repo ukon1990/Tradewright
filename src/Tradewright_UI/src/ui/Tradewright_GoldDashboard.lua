@@ -304,7 +304,7 @@ function GoldDashboardMixin:Layout()
 	local width, height = self:GetWidth(), self:GetHeight()
 	self.pe:LayoutEvenRow(self.statsRow, self.stats, 0, GAP)
 	local cardWidth = math.max(200, (width - GAP) / 2)
-	local cardHeight = math.max(MIN_CARD_HEIGHT, (height - 58 - GAP * 2) / 2)
+	local cardHeight = math.max(MIN_CARD_HEIGHT, (height - self.statsRow:GetHeight() - GAP * 2) / 2)
 	for index, card in ipairs({ self.deals, self.crafts, self.sell, self.movers }) do
 		local col, row = (index - 1) % 2, math.floor((index - 1) / 2)
 		card:ClearAllPoints()

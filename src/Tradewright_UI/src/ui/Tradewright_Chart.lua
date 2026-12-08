@@ -358,9 +358,6 @@ function ChartMixin:ShowEmpty()
 end
 
 function ChartMixin:Paint()
-	self:ResetPools()
-	self.geometry = nil
-	self.emptyText:Hide()
 	local bounds = ChartLogic.Bounds(self.series, self.secondarySeries, self.quantitySeries)
 	local hasQuantity = #self.quantitySeries > 0
 	local padRight = self.padRightBase + (hasQuantity and QUANTITY_AXIS_WIDTH or 0)
@@ -371,6 +368,10 @@ function ChartMixin:Paint()
 		width = plot:GetWidth() - self.padLeft - padRight,
 		height = plot:GetHeight() - self.padTop - self.padBottom,
 	}
+	-- Only now: reading the plot's size can fire OnSizeChanged, which paints in between.
+	self:ResetPools()
+	self.geometry = nil
+	self.emptyText:Hide()
 	self.box = box
 	if #self.series == 0 or not bounds.minV or box.width < 20 or box.height < 20 then
 		return self:ShowEmpty()

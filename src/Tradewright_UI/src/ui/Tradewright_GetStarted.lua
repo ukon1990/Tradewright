@@ -4,7 +4,7 @@ local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 
-local WINDOW_WIDTH, STEP_HEIGHT, PAD, GAP = 420, 44, 12, 8
+local WINDOW_WIDTH, PAD, GAP = 420, 12, 8
 local TEXT_LEFT, STATE_WIDTH = 36, 60
 local THEME_SELECT_WIDTH = 120
 local SEEN_SETTING, DONE_SETTING = "general.getStartedSeen", "general.getStartedDone"
@@ -58,9 +58,14 @@ local function startProgress(pe)
 	}), scanDays
 end
 
+-- A title over a detail line.
+local function stepHeight(pe)
+	return pe:StackedTextHeight({ "GameFontHighlight", "GameFontHighlightSmall" }, 18, 44)
+end
+
 local function createStepRow(pe, parent, number)
 	local row = pe:CreateInset(parent)
-	row:SetHeight(STEP_HEIGHT)
+	row:SetHeight(stepHeight(pe))
 	row.number = pe:CreateText(row, "GameFontNormalLarge", "textMuted", "CENTER")
 	row.number:SetPoint("LEFT", 10, 0)
 	row.number:SetWidth(16)
@@ -82,7 +87,7 @@ end
 local function createThemeRow(pe, parent)
 	local ThemeLogic = pe.ThemeLogic
 	local row = pe:CreateInset(parent)
-	row:SetHeight(STEP_HEIGHT)
+	row:SetHeight(stepHeight(pe))
 	row.select = pe:CreateSettingDropdown(row, {
 		setting = "appearance.theme",
 		default = ThemeLogic.DEFAULT_THEME,
@@ -108,7 +113,7 @@ end
 -- the three steps whether the app is there or not. Done once the app's data addon is loaded.
 local function createAppRow(pe, parent)
 	local row = pe:CreateInset(parent)
-	row:SetHeight(STEP_HEIGHT)
+	row:SetHeight(stepHeight(pe))
 	row.button = pe:CreateButton(row, L["Where to get it"], function()
 		pe:ShowAppInfo()
 	end, { small = true })
@@ -193,13 +198,13 @@ local function createWindowBody(pe, window, top)
 		row:SetPoint("TOPLEFT", PAD, -y)
 		row:SetPoint("TOPRIGHT", -PAD, -y)
 		window.stepRows[number] = row
-		y = y + STEP_HEIGHT + GAP
+		y = y + row:GetHeight() + GAP
 	end
 	window.appRow, window.themeRow = createAppRow(pe, window), createThemeRow(pe, window)
 	for _, row in ipairs({ window.appRow, window.themeRow }) do
 		row:SetPoint("TOPLEFT", PAD, -y)
 		row:SetPoint("TOPRIGHT", -PAD, -y)
-		y = y + STEP_HEIGHT + GAP
+		y = y + row:GetHeight() + GAP
 	end
 	local gotIt = pe:CreateButton(window, L["Got it"], function()
 		closeWindow(pe)
