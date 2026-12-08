@@ -3,12 +3,29 @@
 
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
-LUA = "lua5.1"
+
+
+def resolve_lua() -> str:
+    # Windows treats "lua5.1" as name "lua5" + extension ".1", so CreateProcess never
+    # finds lua5.1.exe unless we pass an absolute path (or the .exe form).
+    env = os.environ.get("LUA")
+    if env:
+        return env
+    for name in ("lua5.1", "lua5.1.exe"):
+        path = shutil.which(name)
+        if path:
+            return path
+    return "lua5.1"
+
+
+LUA = resolve_lua()
 
 
 def main() -> int:

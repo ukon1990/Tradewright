@@ -3,3 +3,6 @@ deploy.config.local.json
 .luacheckcache
 .claude/worktrees
 dist/
+
+.tool-shims/
+
