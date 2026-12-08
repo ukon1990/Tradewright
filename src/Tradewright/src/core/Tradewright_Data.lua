@@ -89,6 +89,26 @@ function Tradewright:RecordCharacterRuleset()
 	end
 end
 
+-- Characters restored from the website have no meta.build until they are scanned here, and the
+-- website's profession upload refuses a file with any such character. This client's build is right
+-- for all of them, as a restore only holds characters of its own game version.
+function Tradewright:StampMissingCharacterBuilds()
+	local characters = self.db and self.db.characters
+	if type(characters) ~= "table" then
+		return
+	end
+	local build = self:GetBuildMetadata()
+	for _, record in pairs(characters) do
+		if type(record) == "table" then
+			record.meta = type(record.meta) == "table" and record.meta or {}
+			local existing = record.meta.build
+			if type(existing) ~= "table" or not tonumber(existing.interfaceVersion) then
+				record.meta.build = build
+			end
+		end
+	end
+end
+
 function Tradewright:GetCharacterMetadata()
 	local _, classFile = UnitClass("player")
 	local _, raceFile = UnitRace("player")

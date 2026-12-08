@@ -693,6 +693,31 @@ do
 	check("Next: nothing without a time", SDL.NextData(nil, now) == nil)
 end
 
+-- Faction-only stubs from a website restore get this client's build; characters that already have one keep it.
+do
+	local pe = {
+		db = {
+			characters = {
+				["Ann-Realm"] = { meta = { faction = "Alliance" } },
+				["Bob-Realm"] = { meta = { faction = "Horde", build = { interfaceVersion = 120005 } } },
+				["NoMeta-Realm"] = { professions = {} },
+			},
+		},
+	}
+	function pe:GetBuildMetadata()
+		return { interfaceVersion = 120107, version = "12.1.7", project = 1 }
+	end
+	load(pe, "/src/core/Tradewright_Data.lua")
+	pe:StampMissingCharacterBuilds()
+	local characters = pe.db.characters
+	check("Stamp builds: a faction-only stub gets this client's build",
+		characters["Ann-Realm"].meta.build.interfaceVersion == 120107)
+	check("Stamp builds: an existing build is left alone",
+		characters["Bob-Realm"].meta.build.interfaceVersion == 120005)
+	check("Stamp builds: a character with no meta table gets one",
+		characters["NoMeta-Realm"].meta.build.interfaceVersion == 120107)
+end
+
 if failed > 0 then
 	print(failed .. " server data check(s) failed")
 	os.exit(1)

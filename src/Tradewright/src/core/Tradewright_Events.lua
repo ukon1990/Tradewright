@@ -75,6 +75,8 @@ local function onPlayerLogin(self)
 	callOptional(self, "MoveForeverRealmPricesAtLogin")
 	-- Before the modules' own login handlers save this character's bags over a restored copy.
 	callOptional(self, "ApplyPersonalRestore")
+	-- After the restore, which can add characters without a build.
+	callOptional(self, "StampMissingCharacterBuilds")
 	callOptional(self, "MergeServerCart")
 	callOptional(self, "WarnStaleServerData")
 	if self.RecordWalletObservation then
