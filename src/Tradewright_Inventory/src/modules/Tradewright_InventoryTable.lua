@@ -124,7 +124,7 @@ function Tradewright:BuildInventoryRowsForCharacter(db, characterKey)
 	if not charData then
 		return {}
 	end
-	local inv = charData.inventorySnapshot
+	local inv = self:GetInventorySnapshot(characterKey, charData)
 	if not inv or type(inv.items) ~= "table" then
 		return {}
 	end
@@ -189,7 +189,7 @@ local function heldItemIDs(pe, db, characterSelection)
 	local held = {}
 	for characterKey, characterData in pairs(db.characters or {}) do
 		if pe:IsFilterSelectionEmpty(characterSelection) or characterSelection[characterKey] == true then
-			markHeldItems(held, characterData.inventorySnapshot)
+			markHeldItems(held, pe:GetInventorySnapshot(characterKey, characterData))
 		end
 	end
 	local itemIDs = {}

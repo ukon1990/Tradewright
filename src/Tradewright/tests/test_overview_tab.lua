@@ -22,6 +22,7 @@ function pe:Plural(n, word) return n == 1 and word or word .. "s" end
 function pe:TableCount(t) local n = 0 for _ in pairs(t) do n = n + 1 end return n end
 function pe:FormatCopperShort(c) return c .. "c" end
 function pe:FormatNumberGrouped(n) return tostring(n) end
+function pe:GetInventorySnapshot(_, characterData) return characterData.inventorySnapshot end
 function pe:FormatScanTimestamp(at) return "t" .. tostring(at) end
 local chunk, err = loadfile(root .. "/../Tradewright_UI/src/ui/Tradewright_OverviewTab.lua")
 assert(chunk, err)

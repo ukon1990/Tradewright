@@ -63,11 +63,11 @@ local function sumInventory(pe, selectedKey, selectedData)
 		totals.quantity = totals.quantity + (tonumber(inv.totalQuantity) or 0)
 	end
 	if selectedKey == ACCT_KEY then
-		for _, charData in pairs(pe.db.characters or {}) do
-			add(charData.inventorySnapshot)
+		for characterKey, charData in pairs(pe.db.characters or {}) do
+			add(pe:GetInventorySnapshot(characterKey, charData))
 		end
-	else
-		add(selectedData and selectedData.inventorySnapshot)
+	elseif selectedData then
+		add(pe:GetInventorySnapshot(selectedKey, selectedData))
 	end
 	return totals
 end

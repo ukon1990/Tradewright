@@ -7,6 +7,8 @@
 - Window: The Tradewright window now always fits on the screen, also on handhelds.
 - Window: Text no longer overlaps when the text size is larger.
 - Tables: Columns now make room for their full heading.
+- Desktop app: Syncing now combines both computers' data: the newest inventory wins and all sales are kept.
+- Inventory: Characters synced from another computer now show their items.
 
 ## 1.5.0
 

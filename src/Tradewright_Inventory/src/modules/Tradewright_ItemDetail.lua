@@ -139,10 +139,7 @@ function Tradewright:BuildInventoryItemTotals(itemID, selectedCharacters)
 	}
 	for characterKey, characterData in pairs(self.db.characters or {}) do
 		if isCharacterSelected(selectedCharacters, characterKey) then
-			local itemEntry = characterData.inventorySnapshot
-				and characterData.inventorySnapshot.items
-				and characterData.inventorySnapshot.items[tostring(itemID)]
-				or nil
+			local itemEntry = self:GetInventoryEntry(characterKey, characterData, itemID)
 			if itemEntry then
 				addSnapshotEntry(totals, characterKey, itemEntry)
 			end

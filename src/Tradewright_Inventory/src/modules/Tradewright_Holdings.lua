@@ -7,7 +7,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 --
 -- holdings[characterKey] = { name, seenAt, money, bags = { [itemID] = count },
 --                            bank = { [itemID] = count }, bankSeenAt,
---                            boundInBank = { [itemID] = count } }
+--                            boundInBank = { [itemID] = count }, fromSync }
+-- fromSync: the copy came from another computer (PersonalRestoreLogic) and was not counted here since.
 -- boundInBank counts the soulbound copies within `bank`: a bank slot can only be read while the
 -- bank is open, and the inventory snapshot needs to know which banked copies cannot be sold.
 --
@@ -85,12 +86,74 @@ local function bankBagIDs(pe)
 	return ids
 end
 
+local function countOf(counts, itemID)
+	return counts and counts[itemID] or 0
+end
+
+-- The warband bank's items as seen by one character: it is shared, so only the logged-in one counts them.
+local function warbandItemsOf(pe, characterKey)
+	local warband = characterKey == pe:GetCharacterKey() and pe:GetWarbandHoldings()
+	return warband and warband.bank or {}
+end
+
+-- One item of a character's holdings in the shape of an inventorySnapshot entry.
+local function holdingEntry(pe, characterKey, held, itemID)
+	local bags, bank = countOf(held.bags, itemID), countOf(held.bank, itemID)
+	local warband = warbandItemsOf(pe, characterKey)[itemID] or 0
+	local bound = countOf(held.boundInBank, itemID)
+	return { bags = bags, bank = bank, warband = warband, total = bags + bank + warband, unsellable = math.min(bound, bank) }
+end
+
+-- The character's holdings when they stand in for its inventory snapshot, else nil: the snapshot only
+-- counts items of recipes scanned on this computer, so it is empty or old after a sync from another one.
+local function holdingsInsteadOfSnapshot(pe, characterKey, characterData)
+	local held = pe:GetItemHoldings()[characterKey]
+	local snapshot = characterData.inventorySnapshot
+	local scannedHere = snapshot and type(snapshot.items) == "table" and next(snapshot.items) ~= nil
+	if held and (held.fromSync or not scannedHere) then
+		return held
+	end
+	return nil
+end
+
+--- What a character has of one item, { bags, bank, warband, total, unsellable }, or nil.
+function Tradewright:GetInventoryEntry(characterKey, characterData, itemID)
+	local held = holdingsInsteadOfSnapshot(self, characterKey, characterData)
+	if held then
+		local entry = holdingEntry(self, characterKey, held, tonumber(itemID))
+		return entry.total > 0 and entry or nil
+	end
+	local items = characterData.inventorySnapshot and characterData.inventorySnapshot.items
+	return items and items[tostring(itemID)]
+end
+
+--- A character's inventory in the shape of inventorySnapshot, or nil when nothing is known of it.
+function Tradewright:GetInventorySnapshot(characterKey, characterData)
+	local held = holdingsInsteadOfSnapshot(self, characterKey, characterData)
+	if not held then
+		return characterData.inventorySnapshot
+	end
+	local snapshot = { capturedAt = held.seenAt, items = {}, itemTypesTracked = 0, itemTypesWithStock = 0, totalQuantity = 0 }
+	for _, counts in ipairs({ held.bags or {}, held.bank or {}, warbandItemsOf(self, characterKey) }) do
+		for itemID, count in pairs(counts) do
+			if not snapshot.items[tostring(itemID)] then
+				snapshot.items[tostring(itemID)] = holdingEntry(self, characterKey, held, itemID)
+				snapshot.itemTypesTracked = snapshot.itemTypesTracked + 1
+			end
+			snapshot.totalQuantity = snapshot.totalQuantity + count
+		end
+	end
+	snapshot.itemTypesWithStock = snapshot.itemTypesTracked
+	return snapshot
+end
+
 --- Save what the logged-in character carries, and its gold.
 function Tradewright:SaveBagHoldings()
 	local own = self:GetOwnItemHoldings()
 	own.bags = countItems(self)
 	own.money = GetMoney()
 	own.seenAt = time()
+	own.fromSync = nil
 end
 
 --- Save the bank's contents. Does nothing unless the bank is open.

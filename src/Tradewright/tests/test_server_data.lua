@@ -318,13 +318,13 @@ do
 	check("Restore: ledger events deduplicated, fractional times to the millisecond", #events == 4, #events)
 	check("Restore: ledger events in time order", events[1].ts == 5 and events[2].ts == 20 and events[3].ts == 30)
 	local annIncome = inventory.ledger.income["Ann-Realm"]
-	check("Restore: a saved income day is kept", annIncome[19000].auction.gain == 5)
+	check("Restore: the larger income of a day is kept", annIncome[19000].auction.gain == 999)
 	check("Restore: missing income days added by day number", annIncome[19001] and annIncome["19001"] == nil
 		and inventory.ledger.income["Bob-Realm"][19002] ~= nil)
 	local log = inventory.salvageLog
 	check("Restore: salvage log deduplicated", #log == 2 and log[1].r[774] == 1)
 	check("Restore: salvage entry by item number", log[2].r[818] == 2 and log[2].p[818] == 40)
-	check("Restore: one chat line", #pe.messages == 1 and pe.messages[1]:find("1 characters, 2 holdings, 2 ledger entries, 2 income days, 1 salvage", 1, true),
+	check("Restore: one chat line", #pe.messages == 1 and pe.messages[1]:find("1 characters, 2 holdings, 2 ledger entries, 3 income days, 1 salvage", 1, true),
 		pe.messages[1])
 	pe:ApplyPersonalRestore()
 	check("Restore: merged once", #pe.messages == 1 and #events == 4)
@@ -376,6 +376,79 @@ do
 	check("Replace: the warband bank is the restore's", inventory.warbandBank.bank[774] == 9)
 	check("Replace: characters the restore lacks stay", characters["Dan-Realm"].meta.level == 10)
 	check("Replace: the ledger stays a union, deduplicated", #inventory.ledger.events == 3, #inventory.ledger.events)
+end
+
+-- Syncing combines both computers: the holdings seen last win, repeated events are kept, twice is the same as once.
+do
+	local pe = {}
+	load(pe, "/src/util/Tradewright_PersonalRestoreLogic.lua")
+	local function event() return { characterKey = "Ann-Realm", ts = 50, kind = "sell", itemID = 1, quantity = 1 } end
+	local saved = { characters = {}, ledger = { events = { event() } }, inventory = {
+		holdings = {
+			Here = { seenAt = 200, bags = { [1] = 1 }, bank = { [5] = 1 }, bankSeenAt = 100 },
+			There = { seenAt = 100, bags = { [1] = 1 }, bank = { [5] = 1 }, bankSeenAt = 90 },
+			Bank = { seenAt = 100, bags = {}, bank = { [5] = 1 }, bankSeenAt = 90 },
+			NewHere = { seenAt = 200, bags = { [1] = 1 }, bank = {} },
+		},
+		warbandBank = { bank = { [7] = 1 }, bankSeenAt = 999 },
+	} }
+	local function other(bank) return { seenAt = 150, bags = { ["2"] = 2 }, bank = bank } end
+	local restore = { mode = "replace", warbandBank = { bank = { ["7"] = 2 } },
+		holdings = { Here = other({}), There = other({ ["6"] = 3 }), Bank = other({}), NewHere = other({ ["6"] = 3 }) },
+		ledger = { events = { event(), event(), event() } } }
+	local logic = pe.PersonalRestoreLogic
+	logic.Merge(saved, restore)
+	local held = saved.inventory.holdings
+	check("Sync: newer holdings of this computer stay", held.Here.bags[1] == 1 and held.Here.bags[2] == nil and not held.Here.fromSync)
+	check("Sync: newer holdings of the other computer win", held.There.bags[2] == 2 and held.There.bags[1] == nil
+		and held.There.bank[6] == 3 and held.There.fromSync)
+	check("Sync: an empty bank replaces nothing", held.Bank.bags[2] == 2 and held.Bank.bank[5] == 1 and held.Bank.bankSeenAt == 90)
+	check("Sync: a bank never opened here is taken", held.NewHere.bags[1] == 1 and held.NewHere.bank[6] == 3)
+	check("Sync: a warband bank seen later here stays", saved.inventory.warbandBank.bank[7] == 1)
+	check("Sync: repeated sales are all kept", #saved.ledger.events == 3, #saved.ledger.events)
+	logic.Merge(saved, restore)
+	check("Sync: merging again adds nothing", #saved.ledger.events == 3)
+	local function vendored(quantity)
+		return { characterKey = "Ann-Realm", ts = 60, kind = "vendor", itemID = 3, quantity = quantity, totalCopper = quantity * 2 }
+	end
+	saved.ledger.events[4] = vendored(10)
+	logic.Merge(saved, { mode = "merge", ledger = { events = { vendored(5), vendored(10) } } })
+	check("Sync: earlier uploads of a growing vendor sale are not added", #saved.ledger.events == 4)
+	logic.Merge(saved, { mode = "merge", ledger = { events = { vendored(5), vendored(12) } } })
+	check("Sync: a vendor sale grown on the other computer is raised", #saved.ledger.events == 4
+		and saved.ledger.events[4].quantity == 12 and saved.ledger.events[4].totalCopper == 24)
+	saved.inventory.warbandBank.bankSeenAt = 10
+	logic.Merge(saved, restore)
+	check("Sync: a warband bank seen later there wins", saved.inventory.warbandBank.bank[7] == 2)
+	restore.mode = "merge"
+	restore.holdings.Here = { seenAt = 150, bankSeenAt = 140, bags = {}, bank = { ["6"] = 8 } }
+	restore.holdings.There = { seenAt = 160, bankSeenAt = 80, bags = { ["3"] = 1 }, bank = { ["9"] = 9 } }
+	held.There.bankSeenAt = 90
+	logic.Merge(saved, restore)
+	held = saved.inventory.holdings
+	check("Sync: a bank opened later there wins over newer bags here", held.Here.bags[1] == 1 and held.Here.bank[6] == 8)
+	check("Sync: a bank opened later here stays with newer bags there", held.There.bags[3] == 1 and held.There.bank[9] == nil)
+end
+
+-- The inventory windows show a character synced from another computer from its holdings.
+do
+	local pe = { inventoryDb = { warbandBank = { bank = { [7] = 4 } }, holdings = {
+		["Ann-Realm"] = { bags = { [1] = 2 }, bank = { [1] = 3 } },
+		["Bob-Realm"] = { bags = { [2] = 9 }, bank = {} },
+	} } }
+	function pe:GetCharacterKey() return "Ann-Realm" end
+	local createFrame = _G.CreateFrame
+	_G.CreateFrame = function() return { SetScript = function() end, RegisterEvent = function() end } end
+	load(pe, "/../Tradewright_Inventory/src/modules/Tradewright_Holdings.lua")
+	_G.CreateFrame = createFrame
+	local ann = pe:GetInventorySnapshot("Ann-Realm", { inventorySnapshot = { items = {} } })
+	check("Inventory: an empty snapshot shows the holdings", ann.items["1"].total == 5 and ann.items["7"].warband == 4
+		and ann.itemTypesWithStock == 2 and ann.totalQuantity == 9)
+	local scanned = { inventorySnapshot = { items = { ["2"] = { total = 1 } } } }
+	check("Inventory: a snapshot scanned here is used", pe:GetInventoryEntry("Bob-Realm", scanned, 2).total == 1)
+	pe.inventoryDb.holdings["Bob-Realm"].fromSync = true
+	check("Inventory: newer synced holdings win over it", pe:GetInventoryEntry("Bob-Realm", scanned, 2).total == 9)
+	check("Inventory: the warband bank counts once", pe:GetInventoryEntry("Bob-Realm", scanned, 7) == nil)
 end
 
 -- A new alt of the same account (not in the restore, but Ann's saved data is) merges it.
