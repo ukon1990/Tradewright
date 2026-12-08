@@ -90,6 +90,25 @@ One-time CurseForge setup:
 - Add `## X-Curse-Project-ID: <id>` to the four `Tradewright*.toc` files of the core addon, so the CurseForge app recognises an installed copy.
 - For automatic uploads, set the repository secrets `CF_API_KEY` and `CF_PROJECT_ID`. Until then the workflow skips the upload. The file is marked for the live retail and Forever patch from `package.json` (`scripts/curseforge-versions.mjs`). The repository variable `CF_GAME_VERSION_IDS` (comma-separated ids) replaces the lookup.
 
+## Controller
+
+The Tradewright window and its popups work with a controller, through the game's own gamepad support. `Tradewright_Gamepad.lua` listens to the buttons and draws the gold marker, `Tradewright_GamepadTargets.lua` finds the controls by walking the window's visible frames, and `GamepadLogic` picks the next one by its place on the screen. A new control needs no registration if it follows these rules:
+
+- **Clickable things** are a `Button`, `CheckButton` or `EditBox`, with the action in `OnClick`. Plain frames with `OnMouseDown` cannot be reached, and protected (secure) buttons are left out: they need a key binding.
+- **Right-click**: X only reaches frames with `gamepadRightClick = true` (table rows and key boxes have it), because `Click("RightButton")` runs any `OnClick`. Set it only where the handler reads the mouse button.
+- **Handlers** for `OnEnter` and `OnLeave` are also run as `handler(frame)`, and `OnClick` through `frame:Click()`: do not rely on the mouse position.
+- **Drag, hover, Shift, Ctrl and Alt** are shortcuts only; offer another way too. Set `gamepadSkip = true` on a button that is only for dragging.
+- **Scrolling** lists are a `ScrollFrame`; its bar, if any, is `ScrollBar`.
+- **Popups** opened from the window: add the frame's name to `POPUP_NAMES` in `Tradewright_Gamepad.lua`, else the controller keeps working in the window behind.
+- **Dropdowns** use the ones in `Tradewright_Dropdowns.lua`.
+- **A new controller button** goes in `ACTIONS`; update the Controller help in `Tradewright_Docs.lua` too.
+
+Buttons go to the game in combat (`SetPropagateKeyboardInput` is not allowed there), behind a game window, while a game question is open, and with Shift, Ctrl or Alt held. The release of a button follows its press, or the game would see a key as still held. The sticks are not used: listening to them might take the camera and movement from the player.
+
+Not covered yet: the auction house, mail and profession panels, the bag window, and the farm and disenchant windows.
+
+Tests: `test_gamepad_logic.lua` (moving, scrolling), `test_gamepad.lua` (which buttons are taken). Check in game with a controller after changing this.
+
 ## Saved data
 
 A SavedVariables file is Lua code, and the game compiles each one as a single chunk. A chunk holds at most 262 143 different constants (every different string and number, the global's name included). Past that the game refuses the whole file with "constant table overflow" and the addon starts empty. The same value used many times costs one constant, a number and a string with the same digits cost two, and a string costs one however long it is. That is why prices are whole copper, daily prices are one packed string per item (`Tradewright_DailyPackLogic.lua`), and the item index is rebuilt at load instead of saved.

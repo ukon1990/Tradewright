@@ -36,6 +36,7 @@ In-game checklist (as applicable):
 
 - All five Tradewright* modules enabled; no load errors
 - `/tw` (or `/tradewright`) opens the Tradewright window
+- New or changed UI in the Tradewright window or its popups: reach and use it with a controller (`docs/development.md#controller`)
 - Full AH dump with house open → prices in snapshot / crafts
 - Profession Scan → recipes + reagents stored
 - Crafts tab shows profit from AH snapshot
