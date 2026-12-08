@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.6.0
 
 - Controller: You can now use the Tradewright window with a controller.
 - Keybinds: You can now bind controller buttons, and keys to open the window and change tab.
