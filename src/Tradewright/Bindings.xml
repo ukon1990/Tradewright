@@ -2,6 +2,15 @@
 	<Binding name="TRADEWRIGHT_TOGGLE_PANEL_DOCK" header="TRADEWRIGHT">
 		Tradewright:TogglePanelDock()
 	</Binding>
+	<Binding name="TRADEWRIGHT_TOGGLE_WINDOW">
+		if Tradewright.ToggleDashboard then Tradewright:ToggleDashboard() end
+	</Binding>
+	<Binding name="TRADEWRIGHT_NEXT_TAB">
+		if Tradewright.CycleDashboardTab then Tradewright:CycleDashboardTab(1) end
+	</Binding>
+	<Binding name="TRADEWRIGHT_PREVIOUS_TAB">
+		if Tradewright.CycleDashboardTab then Tradewright:CycleDashboardTab(-1) end
+	</Binding>
 	<Binding name="TRADEWRIGHT_POST_AUCTION">
 		if Tradewright.PressAuctionPostKey then Tradewright:PressAuctionPostKey() end
 	</Binding>

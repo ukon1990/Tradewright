@@ -32,6 +32,9 @@ globals = {
 	"SLASH_TRADEWRIGHT2",
 	"BINDING_HEADER_TRADEWRIGHT", -- key binding labels, read by the game's Key Bindings window
 	"BINDING_NAME_TRADEWRIGHT_TOGGLE_PANEL_DOCK",
+	"BINDING_NAME_TRADEWRIGHT_TOGGLE_WINDOW",
+	"BINDING_NAME_TRADEWRIGHT_NEXT_TAB",
+	"BINDING_NAME_TRADEWRIGHT_PREVIOUS_TAB",
 	"BINDING_NAME_TRADEWRIGHT_BUY_AUCTION",
 	"BINDING_NAME_TRADEWRIGHT_POST_AUCTION",
 	"ColorPickerFrame", -- older clients take the picker's callbacks as fields set on the frame
@@ -281,6 +284,8 @@ read_globals = {
 	"SetBinding",
 	"SaveBindings",
 	"GetCurrentBindingSet",
+	"GetCurrentKeyBoardFocus",
+	"IsModifierKeyDown",
 	"InCombatLockdown", "IsPlayerSpell", "UnitAffectingCombat", "GetCVarBool",
 }
 

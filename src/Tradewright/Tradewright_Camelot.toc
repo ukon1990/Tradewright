@@ -54,6 +54,7 @@ src\util\Tradewright_StartLogic.lua
 src\util\Tradewright_ChartLogic.lua
 src\util\Tradewright_ThemeLogic.lua
 src\util\Tradewright_VersionLogic.lua
+src\util\Tradewright_GamepadLogic.lua
 src\util\Tradewright_ServerDataLogic.lua
 src\util\Tradewright_PersonalRestoreLogic.lua
 src\core\Tradewright_Data.lua

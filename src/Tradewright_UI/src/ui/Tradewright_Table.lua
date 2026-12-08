@@ -246,6 +246,7 @@ function TableMixin:AcquireRow(index)
 	row = CreateFrame("Button", nil, self.scrollChild)
 	row:SetHeight(self.rowHeight)
 	row:RegisterForClicks("LeftButtonUp", "RightButtonUp")
+	row.gamepadRightClick = true
 	row:SetHighlightTexture(WHITE)
 	Tradewright:TintTexture(row:GetHighlightTexture(), "hover")
 	row.selectedFill = row:CreateTexture(nil, "BACKGROUND")

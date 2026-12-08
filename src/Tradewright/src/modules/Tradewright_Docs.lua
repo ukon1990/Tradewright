@@ -17,7 +17,13 @@ Tradewright.DOCUMENTATION_SECTIONS = {
 PROFESSION PANEL
 • Below the recipe Tradewright shows the reagents, what they cost and the profit.
 • Add to queue puts the craft in the craft queue, shown here and on the Crafts tab.
-• Recipes are saved again when you close the window, if they changed. /tw rescan reads the open profession anew.]=],
+• Recipes are saved again when you close the window, if they changed. /tw rescan reads the open profession anew.
+
+CONTROLLER
+With the Tradewright window open and out of combat (PlayStation buttons in brackets):
+• D-pad moves the gold marker. A (Cross) clicks, X (Square) right-clicks, B (Circle) goes back or closes.
+• LB and RB (L1, R1) change tab. LT and RT (L2, R2) scroll. Buttons you use as Shift, Ctrl or Alt keep doing that.
+• Settings, Keybinds sets a button that opens the window. Settings, General switches the controller off here.]=],
 	},
 	{
 		id = "inventory_tab",

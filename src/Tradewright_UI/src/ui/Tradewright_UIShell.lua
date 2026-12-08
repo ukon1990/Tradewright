@@ -303,6 +303,7 @@ local function createResizeHandle(frame)
 		GameTooltip:Show()
 	end)
 	handle:SetScript("OnLeave", GameTooltip_Hide)
+	handle.gamepadSkip = true -- only useful to drag
 	frame.resizeHandle = handle
 end
 
@@ -423,6 +424,7 @@ function Tradewright:CreateDashboardFrame()
 	self:ApplyDashboardTabVisibility()
 	self:ApplyThemeToUI()
 	self:UpdateDynamicPanelLayering("dashboard_created")
+	self:EnableGamepadNavigation(frame)
 	frame:Hide()
 	return frame
 end

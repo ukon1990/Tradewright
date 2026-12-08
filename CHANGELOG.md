@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Controller: You can now use the Tradewright window with a controller.
+- Keybinds: You can now bind controller buttons, and keys to open the window and change tab.
 - Window: The Tradewright window now always fits on the screen, also on handhelds.
 - Window: Text no longer overlaps when the text size is larger.
 - Tables: Columns now make room for their full heading.

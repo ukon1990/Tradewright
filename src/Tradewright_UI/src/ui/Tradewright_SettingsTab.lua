@@ -54,6 +54,7 @@ local function generalSection(pe)
 		{ kind = "select", label = L["Window scale"], path = "appearance.windowScale", default = 1,
 			options = pe:GetWindowScaleOptions(), onChange = function() pe:ApplyWindowScale() end },
 		{ kind = "check", label = L["Tell me when a newer version is available"], path = "general.versionNotice", default = true },
+		{ kind = "check", label = L["Use a controller in the Tradewright window"], path = "general.gamepadNavigation", default = true },
 	} }
 end
 
@@ -82,7 +83,7 @@ end
 local function keybindsSection()
 	return { title = L["Keybinds"], items = {
 		{ kind = "note",
-			text = L["Click a key box, then press the key; right-click clears it. A key does one thing: bind the one key, or the ones below."] },
+			text = L["Click a key box, then press a key or controller button; right-click (X) clears it. A key does one thing: bind the one key or those below."] },
 		{ kind = "key", label = L["One key for all"], binding = "CLICK TradewrightActionButton:LeftButton" },
 		{ kind = "note",
 			text = L["At the auction house: posts from the sell frame or a post list, buys on the buy page. Elsewhere: disenchants the next item."] },
@@ -93,6 +94,9 @@ local function keybindsSection()
 		{ kind = "key", label = L["Disenchant key"], binding = "CLICK TradewrightSalvageButton:LeftButton" },
 		{ kind = "note", text = L["Disenchants the next item while the Disenchant window is open (/tw destroy)."] },
 		{ kind = "key", label = L["Fold or unfold the Tradewright panel"], binding = "TRADEWRIGHT_TOGGLE_PANEL_DOCK" },
+		{ kind = "key", label = L["Open or close the Tradewright window"], binding = "TRADEWRIGHT_TOGGLE_WINDOW" },
+		{ kind = "key", label = L["Next tab"], binding = "TRADEWRIGHT_NEXT_TAB" },
+		{ kind = "key", label = L["Previous tab"], binding = "TRADEWRIGHT_PREVIOUS_TAB" },
 	} }
 end
 

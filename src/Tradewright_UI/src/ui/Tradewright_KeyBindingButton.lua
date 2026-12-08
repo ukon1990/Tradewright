@@ -8,6 +8,26 @@ local MODIFIER_KEYS = {
 	LSHIFT = true, RSHIFT = true, LCTRL = true, RCTRL = true, LALT = true, RALT = true, LMETA = true, RMETA = true,
 }
 
+-- Controller buttons the player set to act as Shift, Ctrl or Alt are held with another, like those keys.
+local GAMEPAD_MODIFIER_CVARS = { "GamePadEmulateShift", "GamePadEmulateCtrl", "GamePadEmulateAlt" }
+
+function Tradewright:IsGamepadModifier(button)
+	for _, cvar in ipairs(GAMEPAD_MODIFIER_CVARS) do
+		if GetCVar(cvar) == button then
+			return true
+		end
+	end
+	return false
+end
+
+local GAMEPAD_CANCEL = "PAD2" -- B, or Circle
+
+local function listenToGamepad(button, enabled)
+	if button.EnableGamePadButton then
+		button:EnableGamePadButton(enabled)
+	end
+end
+
 -- The game names a key with its modifiers in this order: ALT-CTRL-SHIFT-KEY.
 local function pressedKey(key)
 	return (IsAltKeyDown() and "ALT-" or "") .. (IsControlKeyDown() and "CTRL-" or "")
@@ -35,8 +55,8 @@ local function bindKey(binding, key)
 	SaveBindings(GetCurrentBindingSet())
 end
 
--- While `button` is capturing, the next key, wheel turn or middle / side mouse button becomes the
--- binding, with any Alt, Ctrl or Shift held. Escape ends the capture without a change.
+-- While `button` is capturing, the next key, controller button, wheel turn or middle / side mouse button becomes the
+-- binding, with any Alt, Ctrl or Shift held. Escape, or B on a controller, ends the capture without a change.
 local function listenForKeys(button, binding, stopCapture)
 	local function capture(key)
 		if key and not InCombatLockdown() then
@@ -49,6 +69,13 @@ local function listenForKeys(button, binding, stopCapture)
 			capture(key ~= "ESCAPE" and key or nil)
 		end
 	end)
+	if button.EnableGamePadButton then
+		button:SetScript("OnGamePadButtonDown", function(_, padButton)
+			if not Tradewright:IsGamepadModifier(padButton) then
+				capture(padButton ~= GAMEPAD_CANCEL and padButton or nil)
+			end
+		end)
+	end
 	button:SetScript("OnMouseWheel", function(self, delta)
 		if self.capturing then
 			capture(delta > 0 and "MOUSEWHEELUP" or "MOUSEWHEELDOWN")
@@ -61,7 +88,21 @@ local function listenForKeys(button, binding, stopCapture)
 	end)
 end
 
---- Shows the key bound to `binding`. A click takes the next key, mouse wheel turn or middle / side
+local function startCapture(button)
+	local otherCapture = Tradewright.ui.keyCaptureButton
+	if otherCapture and otherCapture ~= button then
+		otherCapture:StopCapture()
+	end
+	button.capturing = true
+	Tradewright.ui.keyCaptureButton = button
+	button:EnableKeyboard(true)
+	listenToGamepad(button, true)
+	button:SetPropagateKeyboardInput(false)
+	button:EnableMouseWheel(true)
+	button:Refresh()
+end
+
+--- Shows the key bound to `binding`. A click takes the next key, controller button, mouse wheel turn or middle / side
 --- mouse button pressed (see listenForKeys); a right-click clears it. Bindings can't change in
 --- combat, so clicks then do nothing.
 function Tradewright:CreateKeyBindingButton(parent, binding, width)
@@ -73,10 +114,16 @@ function Tradewright:CreateKeyBindingButton(parent, binding, width)
 	end
 	local function stopCapture()
 		button.capturing = false
+		if Tradewright.ui.keyCaptureButton == button then
+			Tradewright.ui.keyCaptureButton = nil
+		end
 		button:EnableKeyboard(false)
+		listenToGamepad(button, false)
 		button:EnableMouseWheel(false) -- let the settings list scroll again
 		button:Refresh()
 	end
+	button.StopCapture = stopCapture
+	button.gamepadRightClick = true
 	button:SetScript("OnClick", function(self, mouseButton)
 		if InCombatLockdown() then
 			return
@@ -85,11 +132,7 @@ function Tradewright:CreateKeyBindingButton(parent, binding, width)
 			bindKey(binding, nil)
 			return stopCapture()
 		end
-		self.capturing = true
-		self:EnableKeyboard(true)
-		self:SetPropagateKeyboardInput(false)
-		self:EnableMouseWheel(true)
-		self:Refresh()
+		startCapture(self)
 	end)
 	listenForKeys(button, binding, stopCapture)
 	button:SetScript("OnHide", stopCapture)
