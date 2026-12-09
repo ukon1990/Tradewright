@@ -258,20 +258,60 @@ local function slotLook(pe, view, item)
 	}
 end
 
-local function drawSlots(pe, f, layout, view, freeCount)
-	-- Only slots still in this window: a live slot moves to whichever window drew it last, and
-	-- hiding it here would blank it in the other window.
+-- Hides the slots of the last draw that this draw does not use again. Only slots still in this
+-- window: a live slot moves to whichever window drew it last, and hiding it here would blank it
+-- in the other window. A slot that stays is never hidden: the game closes the stack split popup
+-- of a slot that hides.
+local function hideUnusedSlots(f, used)
 	for _, placed in ipairs(f.placed) do
 		local parent = placed.button:GetParent()
-		if parent == f.content or parent:GetParent() == f.content then
+		if not used[placed.button] and (parent == f.content or parent:GetParent() == f.content) then
 			placed.button:Hide()
 		end
 	end
+end
+
+-- Whether the last draw still stands: same slots, same look, and every slot still in this window.
+local function slotsUnchanged(f, signature)
+	if f.slotSignature ~= signature then
+		return false
+	end
+	for _, placed in ipairs(f.placed) do
+		local parent = placed.button:GetParent()
+		if not (parent == f.content or parent:GetParent() == f.content) then
+			return false
+		end
+	end
+	return true
+end
+
+local function slotSignature(pe, view, layout, freeCount)
+	local parts = { tostring(view.slot), tostring(view.live), tostring(freeCount), tostring(pe:GetTheme()) }
+	for _, placed in ipairs(layout.slots) do
+		local item = placed.item
+		local protected = item.bag ~= nil and pe:IsItemProtected(item.itemID)
+		parts[#parts + 1] = pe.BagLogic.SlotSignature(placed, slotLook(pe, view, item), protected)
+	end
+	return table.concat(parts, "|")
+end
+
+local function drawSlots(pe, f, layout, view, freeCount)
+	local signature = slotSignature(pe, view, layout, freeCount)
+	if slotsUnchanged(f, signature) then
+		for _, placed in ipairs(f.placed) do
+			if view.live and placed.item.bag then
+				pe:UpdateBagSlotCooldown(placed.button, placed.item)
+			end
+		end
+		return
+	end
+	local old, used = f.placed, {}
 	f.placed = {}
 	for index, placed in ipairs(layout.slots) do
 		local item = placed.item
 		local button = view.live and pe:AcquireLiveBagSlot(f.content, item.bag, item.slot)
 			or pe:AcquireReadOnlyBagSlot(f.content, index)
+		used[button] = true
 		button:SetSize(view.slot, view.slot)
 		button:ClearAllPoints()
 		button:SetPoint("TOPLEFT", f.content, "TOPLEFT", placed.x, -placed.y)
@@ -283,6 +323,8 @@ local function drawSlots(pe, f, layout, view, freeCount)
 		button:Show()
 		f.placed[index] = { button = button, item = item }
 	end
+	hideUnusedSlots({ placed = old, content = f.content }, used)
+	f.slotSignature = signature
 	f.empty:SetShown(#layout.slots == 0)
 end
 

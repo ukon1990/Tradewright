@@ -94,6 +94,19 @@ function BagLogic.GroupItems(items)
 	return groups
 end
 
+--- One string for what a slot shows: equal strings mean the slot needs no redraw. `placed` is a
+--- layout slot ({ item, x, y }), `look` what the window marks on it (dim, glow, selected), `extra`
+--- anything else that shows and is not on the item (e.g. a protection mark).
+function BagLogic.SlotSignature(placed, look, extra)
+	local item = placed.item
+	return table.concat({
+		placed.x, placed.y, tostring(item.bag), tostring(item.slot), tostring(item.itemID), tostring(item.count),
+		tostring(item.icon), tostring(item.quality), tostring(item.locked), tostring(item.isNew),
+		tostring(item.startsQuest), tostring(item.free), tostring(look.dim), tostring(look.glow),
+		tostring(look.selected), tostring(extra),
+	}, ":")
+end
+
 --- Where everything is drawn, top-left origin, y growing downwards. `opts`: columns, slot, gap,
 --- heading (height), headingGap, groupGap. Returns { headings = { { group, y } },
 --- slots = { { item, group, x, y } }, height }. A group's `extra` items (the free-slot tile) follow

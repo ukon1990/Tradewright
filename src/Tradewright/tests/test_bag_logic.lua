@@ -253,6 +253,18 @@ check("Link name: read from the link", BL.LinkName("|cff0070dd|Hitem:1::|h[Iron 
 check("Link name: empty name of an item without data is nil", BL.LinkName("|cff0070dd|Hitem:1::|h[]|h|r") == nil)
 check("Link name: no link is nil", BL.LinkName(nil) == nil)
 
+-- Slot signature: a redraw is skipped only when nothing that shows has changed
+local function sig(item, x, look, extra)
+	return BL.SlotSignature({ item = item, x = x, y = 0 }, look or {}, extra)
+end
+local base = { bag = 0, slot = 1, itemID = 5, count = 20, quality = 1 }
+check("Signature: same slot, same string", sig(base, 0) == sig({ bag = 0, slot = 1, itemID = 5, count = 20, quality = 1 }, 0))
+check("Signature: a split stack changes it", sig(base, 0) ~= sig({ bag = 0, slot = 1, itemID = 5, count = 10, quality = 1 }, 0))
+check("Signature: a lock changes it", sig(base, 0) ~= sig({ bag = 0, slot = 1, itemID = 5, count = 20, quality = 1, locked = true }, 0))
+check("Signature: a move changes it", sig(base, 0) ~= sig(base, 40))
+check("Signature: selection changes it", sig(base, 0) ~= sig(base, 0, { selected = true }))
+check("Signature: a protection mark changes it", sig(base, 0, nil, false) ~= sig(base, 0, nil, true))
+
 if failed > 0 then
 	print(string.format("%d failure(s)", failed))
 	os.exit(1)

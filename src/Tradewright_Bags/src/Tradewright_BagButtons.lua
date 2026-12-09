@@ -194,6 +194,11 @@ local function updateCooldown(button, item)
 	CooldownFrame_Set(cooldown, start or 0, duration or 0, enable or 0)
 end
 
+--- Cooldown sweep of a live slot; the only part of a drawn slot that changes without the item changing.
+function Tradewright:UpdateBagSlotCooldown(button, item)
+	updateCooldown(button, item)
+end
+
 --- Draw an item on a slot. `look.dim`: a search miss or an item of another bag than the hovered
 --- one; `look.glow`: an item of the hovered bag; `look.selected`: a selected stack.
 function Tradewright:SetBagSlotItem(button, item, look)
@@ -233,4 +238,24 @@ function Tradewright:SetBagSlotFree(button, freeCount)
 	button.ahCount:SetText(freeCount)
 	button.ahCount:Show()
 	button:SetAlpha(1)
+end
+
+-- A split stack lands on the cursor; with the bag window open it goes straight into the first free
+-- slot instead, so the player does not have to find the free-slot tile. The redraw then files the
+-- new stack under its category like any other. Only splits of carried bags, and never when no
+-- normal slot is free (the stack then stays on the cursor).
+local function placeSplitStack(bag)
+	local pe = Tradewright
+	local window = pe.ui.bagWindow
+	if not (window and window:IsShown() and CursorHasItem()) or bag > pe:GetLastBagIndex() then
+		return
+	end
+	local free = pe:ScanBags().firstFree
+	if free then
+		C_Container.PickupContainerItem(free.bag, free.slot)
+	end
+end
+
+if C_Container and C_Container.SplitContainerItem then
+	hooksecurefunc(C_Container, "SplitContainerItem", placeSplitStack)
 end
