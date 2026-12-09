@@ -173,9 +173,22 @@ local function routeRows(pe, route)
 	return rows
 end
 
+-- A rank step's icon (see RankStepRow) sits left of its name and detail, which move over for it.
+local ICON_SIZE = 16
+local function setNameIcon(cell, icon)
+	local left = icon and ICON_SIZE + 9 or 5
+	cell.icon:SetTexture(icon)
+	cell.icon:SetShown(icon ~= nil)
+	cell.name:SetPoint("BOTTOMLEFT", cell, "LEFT", left, 1)
+	cell.detail:SetPoint("TOPLEFT", cell, "LEFT", left, -1)
+end
+
 local function stepNameCell(pe)
 	return function(rowFrame)
 		local cell = CreateFrame("Frame", nil, rowFrame)
+		cell.icon = cell:CreateTexture(nil, "ARTWORK")
+		cell.icon:SetSize(ICON_SIZE, ICON_SIZE)
+		cell.icon:SetPoint("LEFT", 4, 0)
 		cell.name = pe:CreateText(cell, "GameFontHighlightSmall")
 		cell.name:SetPoint("BOTTOMLEFT", cell, "LEFT", 5, 1)
 		cell.name:SetPoint("RIGHT", cell, "RIGHT", -5, 0)
@@ -211,6 +224,9 @@ local ACTION_BUTTON = {
 	trainer = { label = L["Trainer"], onClick = function(pe, row)
 		pe:ShowRankStepWaypoint(row)
 	end },
+	buy = { label = L["Buy"], onClick = function(pe, row)
+		pe:AddRankStepItemsToCart(row)
+	end },
 }
 
 local function updateActionCell(pe, cell, row)
@@ -220,6 +236,7 @@ local function updateActionCell(pe, cell, row)
 	if action then
 		cell.button:SetText(row.actionLabel or action.label)
 		cell.button:SetEnabled(row.learnBlockedBy == nil)
+		pe:SetButtonPrimary(cell.button, row.primaryAction == true)
 		cell.button:SetScript("OnClick", function()
 			action.onClick(pe, row)
 		end)
@@ -233,6 +250,7 @@ local function routeColumns(pe)
 		{ id = "recipe", label = L["Recipe"], width = 100, flex = 1, minWidth = 90, createCell = stepNameCell(pe),
 			updateCell = function(cell, row)
 				cell.name:SetText(row.name)
+				setNameIcon(cell, row.icon)
 				if row.kind == "rankCap" then
 					Tradewright:ColorText(cell.name, warning)
 				else
@@ -423,6 +441,9 @@ local function queueRouteUpToTarget(pe, host)
 	local added = pe:QueueLevelingRange(route, target)
 	pe:PrintMessage(added > 0 and string.format(L["Queued %d crafts to reach %s skill %d."], added, route.professionName or "", target)
 		or string.format(L["The route to skill %d is already in the queue."], target))
+	if pe:AddRouteQuestItemsToCart(route, target) > 0 then
+		pe:PrintMessage(L["The items for the quests on the way are in the shopping cart."])
+	end
 end
 
 -- "Queue the route up to skill [150] [Queue]".
@@ -540,7 +561,9 @@ end
 local function rowsSignature(rows, reason)
 	local parts = { tostring(reason) }
 	for index, row in ipairs(rows) do
-		parts[index + 1] = table.concat({ row.skillText, row.name, row.detailText, tostring(row.cost), tostring(row.action), tostring(row.learnBlockedBy) }, "\031")
+		parts[index + 1] = table.concat({
+			tostring(row.icon), row.skillText, row.name, row.detailText, tostring(row.cost), tostring(row.action), tostring(row.learnBlockedBy),
+		}, "\031")
 	end
 	return table.concat(parts, "\030")
 end

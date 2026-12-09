@@ -91,6 +91,7 @@ local function newAddon(recipes, skill)
 	function pe:GetItemDisplayName(itemID) return "Item " .. itemID end
 	function pe:GetLevelingQueuedQuantity(_, recipeID) return self.queued[recipeID] or 0 end
 	for _, path in ipairs({
+		root .. "/src/util/Tradewright_CartLogic.lua",
 		root .. "/src/util/Tradewright_SkillUpLogic.lua",
 		root .. "/src/util/Tradewright_LevelingRouteLogic.lua",
 		addons .. "/Tradewright_Professions/src/modules/Tradewright_LevelingRoute.lua",
@@ -384,6 +385,42 @@ do
 	local quest = pe:LevelingStepRow(route, route.steps[2], 2, false)
 	check("Quest row: names the quest, its giver and level", quest.name == "Quest: Clamlette Surprise"
 		and quest.detailText == "Dirge Quikcleave · skill 225 · level 35")
+	quest.training.items = { { itemID = 8932, quantity = 20 }, { itemID = 7974, quantity = 10 } }
+	function pe:GetAuctionCartEffectiveHave(itemID) return itemID == 8932 and 5 or 10 end
+	function pe:ResolveReagentUnitPrice(itemID) return itemID == 8932 and 30 or nil end
+	local cart = { lines = {} }
+	function pe:GetCurrentCart() return cart end
+	function pe:AddCartLine(fields)
+		local line = { itemId = fields.itemId, quantity = fields.quantity, characterName = fields.characterName, bought = 0 }
+		cart.lines[#cart.lines + 1] = line
+		return line
+	end
+	function pe:PrintMessage() end
+	local inLog = false
+	rawset(_G, "C_QuestLog", { IsOnQuest = function() return inLog end, IsQuestFlaggedCompleted = function() return false end })
+	local notTaken = pe:LevelingStepRow(route, route.steps[2], 2, false)
+	check("Quest not taken: the way to it, the missing items priced", notTaken.action == "trainer" and notTaken.cost == 15 * 30
+		and #notTaken.needed == 1 and notTaken.needed[1].quantity == 15)
+	inLog = true
+	local taken = pe:LevelingStepRow(route, route.steps[2], 2, false)
+	check("Quest in the log: says so, and the button buys", taken.detailText:find("In your quest log", 1, true) and taken.action == "buy")
+	pe:AddRankStepItemsToCart(taken)
+	local line = cart.lines[1]
+	check("Buy puts only what is missing in the cart, for this character", #cart.lines == 1 and line.itemId == 8932
+		and line.quantity == 15 and line.characterName == CHARACTER)
+	pe:AddRankStepItemsToCart(taken)
+	check("Buying again adds nothing the cart already holds", #cart.lines == 1)
+	cart.lines = {}
+	route.steps[2].skill = 150
+	check("Queuing up to the quest's skill adds nothing", pe:AddRouteQuestItemsToCart(route, 150) == 0 and #cart.lines == 0)
+	inLog = false
+	check("Queuing past it adds its items, taken or not", pe:AddRouteQuestItemsToCart(route, 151) == 1 and cart.lines[1].quantity == 15)
+	rawset(_G, "C_QuestLog", { IsQuestFlaggedCompleted = function() return true end })
+	cart.lines = {}
+	check("A quest done adds nothing", pe:AddRouteQuestItemsToCart(route, 300) == 0)
+	function pe:GetAuctionCartEffectiveHave() return 99 end
+	check("Every item held: back to the way there", pe:LevelingStepRow(route, route.steps[2], 2, false).action == "trainer")
+	rawset(_G, "C_QuestLog", nil)
 	route.steps[2].training = nil
 	pe.queued[2000] = route.steps[1].crafts
 	check("Queued in full: Queued", pe:LevelingStepRow(route, route.steps[1], 1, true).action == "queued")
