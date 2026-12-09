@@ -205,12 +205,12 @@ do
 	check("Recipe item: a name without the form", SL.RecipeNameOfItem("Dusky Belt", 9) == nil)
 
 	local store = SL.EnsureStore(nil, "me")
-	check("Recipe source: item never seen", SL.RecipeSource({ store }, "Dusky Belt", "Horde") == nil)
+	check("Recipe source: item never seen", SL.RecipeSource({ store }, { name = "Dusky Belt" }, "Horde") == nil)
 	store.recipeItems["Dusky Belt"] = PATTERN
 	local key = SL.RememberNpc(store, { npcID = UNA, name = "Una", faction = "Horde", place = { mapID = THUNDER_BLUFF, x = 0.42, y = 0.43 } })
 	SL.RecordSold(store, key, { [PATTERN] = { price = 550, limited = true, seenAt = 10 } })
 	SL.RecordLoot(store, SL.SourceKey("kill", KODO), looted({ [PATTERN] = 1 }))
-	local source = SL.RecipeSource({ store }, "Dusky Belt", "Horde")
+	local source = SL.RecipeSource({ store }, { name = "Dusky Belt" }, "Horde")
 	check("Recipe source: vendor and drop of the recipe item",
 		source.itemID == PATTERN and source.sellers.Una.price == 550 and source.drops[1].kind == "kill")
 end
@@ -421,6 +421,24 @@ end
 do
 	local picked = SL.PickpocketedNpcs({ p1234 = {}, ["p77@2"] = {}, n55 = {}, g66 = {} })
 	check("PickpocketedNpcs: only pockets, any difficulty", picked[1234] and picked[77] and not picked[55] and not picked[66])
+end
+
+-- Vendors looked up on the web
+do
+	local web = SL.EnsureStore({
+		npcs = { ["name:Wulan"] = { name = "Wulan", faction = "Horde", places = { { 1443, 0.261, 0.697 } } } },
+		sold = { [17062] = { ["name:Wulan"] = { price = 2200 } } },
+		recipeItemBySpell = { [20916] = 17062 }, recipeSkill = { [17062] = 175 },
+	})
+	local own = SL.EnsureStore({})
+	local recipe = { name = "Whatever the client calls it", spellID = 20916 }
+	local found = SL.RecipeSource({ web, own }, recipe, "Horde")
+	check("Web vendor: recipe found by its spell, with the skill it asks for",
+		found and found.itemID == 17062 and found.skillRequired == 175 and found.sellers.Wulan.price == 2200)
+	check("Web vendor: not for the other faction", next(SL.RecipeSource({ web, own }, recipe, "Alliance").sellers) == nil)
+	own.npcs[12033] = { name = "Wulan", places = { { 1443, 0.26, 0.7 } } }
+	own.sold[17062] = { [12033] = { price = 1980, seenAt = 5 } }
+	check("Web vendor: the player's own sighting wins", SL.RecipeSource({ web, own }, recipe, "Horde").sellers.Wulan.price == 1980)
 end
 
 if failed > 0 then

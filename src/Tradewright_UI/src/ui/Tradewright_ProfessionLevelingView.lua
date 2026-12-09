@@ -136,46 +136,23 @@ end
 
 -- Why a recipe cannot be learned right now: "no_trainer" (no trainer or vendor seen with it),
 -- "skill" (the trainer asks for more skill than the player has), or nil when it can or is already
--- known. A vendor recipe's skill is an estimate, so it never blocks.
+-- known. A vendor recipe's skill is an estimate unless `learnSkillKnown`; an estimate never blocks.
 local function learnBlockedBy(route, step)
 	local candidate = step.candidate
 	if step.learned then
 		return nil
 	elseif not next((learnPlaces(candidate))) then
 		return "no_trainer"
-	elseif candidate.source == "trainer" and (candidate.learnSkill or 0) > route.fromSkill then
+	elseif (candidate.source == "trainer" or candidate.learnSkillKnown) and (candidate.learnSkill or 0) > route.fromSkill then
 		return "skill"
 	end
 	return nil
-end
-
--- Why the Trainer button of a rank step is off: "no_trainer" (none seen offering the rank), "skill"
--- (the rank asks for more skill than the player has), or nil when it can show the way.
-local function rankBlockedBy(route)
-	local nextRank = route.nextRank
-	if not (nextRank and next(nextRank.trainers or {})) then
-		return "no_trainer"
-	elseif (nextRank.skillRequired or 0) > route.fromSkill then
-		return "skill"
-	end
-	return nil
-end
-
-local function rankCapRow(route, step, index, isNextStep)
-	local nextRank = route.nextRank
-	local detail = nextRank and string.format(L["%s · skill %d"], nextRank.name, nextRank.skillRequired or 0)
-		or string.format(L["at a %s trainer"], route.professionName or "profession")
-	return {
-		_rowIdentity = index, kind = "rankCap", route = route, skillText = tostring(step.skill), name = L["Train the next rank"],
-		detailText = detail .. (isNextStep and L[" · next step"] or ""),
-		action = "trainer", learnBlockedBy = rankBlockedBy(route),
-	}
 end
 
 --- One table row for a route step. `isNextStep` marks the step the player is on.
 function Tradewright:LevelingStepRow(route, step, index, isNextStep)
 	if step.kind == "rankCap" then
-		return rankCapRow(route, step, index, isNextStep)
+		return self:RankStepRow(route, step, index, isNextStep)
 	end
 	local queued = self:GetLevelingQueuedQuantity(route, step.recipeID)
 	return {
@@ -228,10 +205,11 @@ local ACTION_BUTTON = {
 		pe:QueueLevelingStep(row.route, row.step)
 	end },
 	learn = { label = L["Learn"], onClick = function(pe, row)
-		pe:ShowRecipeTrainerWaypoint(row.name, learnPlaces(row.step.candidate))
+		local npcs, sold = learnPlaces(row.step.candidate)
+		pe:ShowRecipeTrainerWaypoint(row.name, npcs, sold and "recipe" or "trainer")
 	end },
 	trainer = { label = L["Trainer"], onClick = function(pe, row)
-		pe:ShowRecipeTrainerWaypoint(row.route.nextRank.name, row.route.nextRank.trainers)
+		pe:ShowRankStepWaypoint(row)
 	end },
 }
 
@@ -240,7 +218,7 @@ local function updateActionCell(pe, cell, row)
 	cell.button:SetShown(action ~= nil)
 	cell.badge:SetBadge(row.action == "queued" and "Queued" or nil, "success")
 	if action then
-		cell.button:SetText(action.label)
+		cell.button:SetText(row.actionLabel or action.label)
 		cell.button:SetEnabled(row.learnBlockedBy == nil)
 		cell.button:SetScript("OnClick", function()
 			action.onClick(pe, row)
@@ -322,35 +300,6 @@ local function percentText(chance, estimated)
 	return string.format(estimated and L["about %d%%"] or "%d%%", math.floor(chance * 100 + 0.5))
 end
 
--- Under a rank step: whether the Trainer button can show the way, or why not.
-local RANK_HINT = {
-	no_trainer = L["No trainer has been seen offering this rank. Higher ranks are taught by few trainers; "]
-		.. L["open one that does and it is remembered."],
-	skill = L["Your skill is too low to train this rank yet."],
-}
-
--- "Karolek in Orgrimmar" for each trainer seen offering the rank.
-local function addRankTrainerLines(pe, trainers)
-	for trainerName, place in pairs(trainers or {}) do
-		local zone = place.zone and place.zone ~= "" and (" in " .. place.zone) or ""
-		addFactLine(pe, L["Taught by"], trainerName .. zone)
-	end
-end
-
-local function showRankTooltip(pe, rowFrame, row)
-	local nextRank, muted = row.route.nextRank, pe:GetTooltipTheme().textMuted
-	GameTooltip:SetOwner(rowFrame, "ANCHOR_LEFT")
-	GameTooltip:SetText(nextRank and nextRank.name or row.name, 1, 0.82, 0)
-	GameTooltip:AddLine(string.format(L["Your skill stops at %s until you train the next rank."], row.skillText), muted.r, muted.g, muted.b, true)
-	if nextRank then
-		addFactLine(pe, L["Needs skill"], tostring(nextRank.skillRequired or 0))
-		addMoneyLine(pe, "Costs", nextRank.cost or 0)
-		addRankTrainerLines(pe, nextRank.trainers)
-	end
-	GameTooltip:AddLine(RANK_HINT[row.learnBlockedBy] or L["Press Trainer to show the way to the nearest one."], muted.r, muted.g, muted.b, true)
-	GameTooltip:Show()
-end
-
 -- What the items of one craft fetch from a vendor and, for gear, from disenchanting.
 local function addGiveBackLines(pe, candidate)
 	if candidate.vendorGiveBack then
@@ -378,7 +327,7 @@ end
 
 local function showStepTooltip(pe, rowFrame, row)
 	if row and row.kind == "rankCap" then
-		return showRankTooltip(pe, rowFrame, row)
+		return pe:ShowRankStepTooltip(rowFrame, row)
 	end
 	local step = row and row.step
 	if not step then

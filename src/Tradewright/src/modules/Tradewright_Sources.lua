@@ -48,13 +48,17 @@ local function community()
 	return communityStore or nil
 end
 
--- Shipped, community, own: the order SourceLogic.Strongest breaks ties by, so the player's own wins one.
+-- Vendors looked up on the web (Forever only): the weakest store, for vendors nobody has met yet.
+local webStore = Tradewright.IS_FOREVER and Tradewright.VENDOR_DATA
+	and SourceLogic.SetDataset(SourceLogic.EnsureStore(Tradewright.VENDOR_DATA), "shipped")
+
+-- Web, shipped, community, own: the order SourceLogic.Strongest breaks ties by, so the player's own wins one.
 local function stores()
-	local communitySightings = community()
-	if communitySightings then
-		return { shippedStore, communitySightings, savedStore() }
+	local all = {}
+	for _, store in ipairs({ webStore or false, shippedStore, community() or false, savedStore() }) do
+		all[#all + 1] = store or nil
 	end
-	return { shippedStore, savedStore() }
+	return all
 end
 
 -- Every source's loot from the store that opened it most (SourceLogic.Tallies), kept until the
@@ -488,10 +492,10 @@ function Tradewright:DescribeLootSource(sourceKey)
 	return nameCreatureSource(self, SourceLogic.DescribeSource(stores(), sourceKey))
 end
 
---- Where the item that teaches `recipeName` comes from: `{ itemID, sellers, drops }`, or nil when
---- that item was never seen at a vendor or in loot.
-function Tradewright:GetRecipeSource(recipeName)
-	local source = SourceLogic.RecipeSource(stores(), recipeName, playerFaction())
+--- Where the item that teaches a recipe comes from: `{ itemID, skillRequired, sellers, drops }`, or nil
+--- when no vendor or loot is known to have it. `spellID` is the recipe's crafting spell.
+function Tradewright:GetRecipeSource(recipeName, spellID)
+	local source = SourceLogic.RecipeSource(stores(), { name = recipeName, spellID = spellID }, playerFaction(), tallies())
 	if source then
 		nameZones(self, source.sellers)
 	end

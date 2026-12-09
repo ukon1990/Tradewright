@@ -18,6 +18,7 @@
     "interface": "node scripts/interface.mjs",
     "migrate:saved-data": "node scripts/migrate-saved-data.mjs",
     "sources:build": "node scripts/build-source-data.mjs",
+    "professions:build": "node scripts/build-profession-data.mjs",
     "enchants:build": "node scripts/build-enchant-scroll-data.mjs",
     "nodisenchant:build": "node scripts/build-no-disenchant-data.mjs",
     "expansions:build": "node scripts/build-expansion-data.mjs",

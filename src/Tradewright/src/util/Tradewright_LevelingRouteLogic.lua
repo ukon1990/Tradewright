@@ -344,14 +344,37 @@ local function closeCraftSteps(steps, giveBackMode)
 	end
 end
 
--- Consecutive points on one recipe become one step; a rank-cap step goes where the route crosses the cap.
+-- The caps the player has to train past: the current one, then those ahead that `request.rankSteps` knows.
+local function rankCapSteps(request)
+	local rankCap = request.rankCap
+	local current = rankCap and { kind = "rankCap", skill = rankCap }
+	local steps = { current }
+	for _, rank in ipairs(request.rankSteps or {}) do
+		if current and rank.cap == rankCap then
+			current.training = rank.training
+		elseif not rankCap or rank.cap > rankCap then
+			steps[#steps + 1] = { kind = "rankCap", skill = rank.cap, training = rank.training }
+		end
+	end
+	return steps
+end
+
+-- Moves the caps reached at `skill` from `waiting` to `steps`. Returns whether there were any.
+local function addReachedCaps(steps, waiting, skill, maxSkill)
+	local added = false
+	while waiting[1] and waiting[1].skill <= skill and (not maxSkill or waiting[1].skill < maxSkill) do
+		steps[#steps + 1] = table.remove(waiting, 1)
+		added = true
+	end
+	return added
+end
+
+-- Consecutive points on one recipe become one step; a rank-cap step goes where the route reaches a cap.
 local function stepsFromPicks(picks, request)
 	local steps, current = {}, nil
+	local waitingCaps = rankCapSteps(request)
 	for _, pick in ipairs(picks) do
-		local atRankCap = request.rankCap and pick.skill == request.rankCap
-		if atRankCap then
-			steps[#steps + 1] = { kind = "rankCap", skill = request.rankCap }
-		end
+		local atRankCap = addReachedCaps(steps, waitingCaps, pick.skill, request.maxSkill)
 		if atRankCap or not current or current.candidate ~= pick.candidate then
 			current = newCraftStep(pick)
 			steps[#steps + 1] = current
@@ -359,12 +382,17 @@ local function stepsFromPicks(picks, request)
 		current.expectedCrafts = current.expectedCrafts + craftsPerPoint(pick.candidate, pick.skill)
 		current.toSkill = pick.skill + 1
 	end
+	-- A route that ends at a cap still says how to get past it: the next rank can open more recipes.
+	local endSkill = request.fromSkill + #picks
+	if not request.maxSkill or endSkill < request.maxSkill then
+		addReachedCaps(steps, waitingCaps, endSkill, request.maxSkill)
+	end
 	closeCraftSteps(steps, request.giveBackMode)
 	creditReusedOutput(steps)
 	return steps
 end
 
--- Each recipe's price to learn counts once, however many steps use it.
+-- Each recipe's price to learn counts once, however many steps use it. A rank costs what its training does.
 local function routeTotals(steps)
 	local totals, learnPaid = { materials = 0, giveBack = 0, learnCost = 0 }, {}
 	for _, step in ipairs(steps) do
@@ -375,6 +403,8 @@ local function routeTotals(steps)
 				learnPaid[step.candidate] = true
 				totals.learnCost = totals.learnCost + step.learnCost
 			end
+		elseif step.training then
+			totals.learnCost = totals.learnCost + (step.training.cost or 0)
 		end
 	end
 	totals.net = totals.materials - totals.giveBack + totals.learnCost
@@ -402,13 +432,14 @@ local function usableCandidates(request)
 	return usable, skippedForPrice
 end
 
---- The cheapest route. `request = { fromSkill, rankCap, maxSkill, giveBackMode, recipeScope, candidates }`.
+--- The cheapest route. `request = { fromSkill, rankCap, maxSkill, giveBackMode, recipeScope, candidates, rankSteps }`.
+--- `rankSteps = { { cap, training } }`, lowest cap first, says how ranks are gained (see ProfessionStepLogic.RankSteps).
 --- `rankCap` is where the current rank stops; `maxSkill` is the highest skill the profession can reach.
 --- `recipeScope`: "all" (cheapest of every recipe, the default here), "trainer" (known recipes and
 --- ones a trainer teaches first; others only for points none of those can give) or "known".
 --- Returns `{ steps, totals = { materials, giveBack, learnCost, net }, fromSkill, toSkill, skippedForPrice }`.
 --- A step is `{ kind = "craft", recipeID, name, fromSkill, toSkill, crafts, materials, giveBack, net,
---- learned, learnCost, estimated, candidate, reusedQuantity, reuseValue, auctionCrafts }` or `{ kind = "rankCap", skill }`.
+--- learned, learnCost, estimated, candidate, reusedQuantity, reuseValue, auctionCrafts }` or `{ kind = "rankCap", skill, training }`.
 --- `auctionCrafts` (give-back mode "auction" only) is how many of the step's crafts count as sold at auction.
 --- `reusedQuantity` of the step's items are a material of later steps and count for `reuseValue`. `crafts` is an
 --- expected count, since a yellow or green recipe does not give a point on every craft.
@@ -518,6 +549,9 @@ end
 
 -- A vendor is the surer source, so it wins over a drop.
 local function setRecipeSource(candidate, found)
+	if found.skillRequired then
+		candidate.learnSkill, candidate.learnSkillKnown = found.skillRequired, true
+	end
 	if next(found.sellers or {}) then
 		candidate.source, candidate.vendors, candidate.learnCost = "vendor", found.sellers, cheapestPrice(found.sellers)
 	elseif found.drops and found.drops[1] then
@@ -526,14 +560,14 @@ local function setRecipeSource(candidate, found)
 end
 
 --- Fills in where the recipe item of a recipe comes from, for recipes not learned that no trainer
---- teaches. `sourceOf(recipeName)` returns `{ sellers = { [npcName] = { price, … } }, drops = { … } }`
+--- teaches. `sourceOf(candidate)` returns `{ sellers = { [npcName] = { price, … } }, drops = { … } }`
 --- or nil (see SourceLogic.RecipeSource). A recipe a vendor sells gets `source = "vendor"`, the
 --- cheapest price as `learnCost` and the sellers as `vendors`; one only seen in loot gets
---- `source = "drop"` and its likeliest source as `dropSource`. The skill needed to use a recipe
---- item is not known, so `learnSkill` stays the estimate.
+--- `source = "drop"` and its likeliest source as `dropSource`. `skillRequired`,
+--- when known, is the skill the recipe item asks for; without it `learnSkill` stays the estimate.
 function LevelingRouteLogic.ApplyRecipeSources(candidates, sourceOf)
 	for _, candidate in ipairs(candidates or {}) do
-		local found = (not candidate.learned) and candidate.source ~= "trainer" and sourceOf(candidate.name)
+		local found = (not candidate.learned) and candidate.source ~= "trainer" and sourceOf(candidate)
 		if found then
 			setRecipeSource(candidate, found)
 		end

@@ -10,6 +10,7 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- is absent proves nothing.
 
 local LevelingRouteLogic = Tradewright.LevelingRouteLogic
+local ProfessionStepLogic = Tradewright.ProfessionStepLogic
 
 -- Which of the character's professions each scanned recipe name belongs to. The trainer lists
 -- services by name only.
@@ -61,14 +62,27 @@ function Tradewright:GetTrainerRecipes(skillLineID)
 	return self:GetTrainerOffers("taught", skillLineID)
 end
 
---- The training that lifts a rank cap of `rankCap` for a profession, when a trainer has been seen
---- offering it: `{ name, skillRequired, cost, trainers }`, or nil. Higher ranks are taught by few
---- trainers, so this is what tells the player where to go.
-function Tradewright:GetNextRankTraining(skillLineID, rankCap)
-	if not rankCap then
-		return nil
+-- A seen trainer's places name their zone already; a shipped place only has a map.
+local function nameZones(pe, ranks)
+	for _, rank in ipairs(ranks) do
+		for _, place in pairs(rank.training.trainers) do
+			place.zone = place.zone or pe:GetMapName(place.mapID)
+		end
 	end
-	return LevelingRouteLogic.NextRankTraining(self:GetTrainerOffers("ranks", skillLineID), rankCap)
+	return ranks
+end
+
+--- How each rank of a profession from `rankCap` on is gained: `{ { cap, training } }`, lowest cap
+--- first. Shipped steps (a book, a quest, the trainers of a rank) together with the trainers this
+--- character has seen; see ProfessionStepLogic.RankSteps.
+function Tradewright:GetRankSteps(skillLineID, rankCap)
+	local client = self.IS_FOREVER and "forever" or "retail"
+	local seen = self:GetTrainerOffers("ranks", skillLineID)
+	return nameZones(self, ProfessionStepLogic.RankSteps(self.PROFESSION_STEPS[client][tonumber(skillLineID)], {
+		faction = UnitFactionGroup and UnitFactionGroup("player") or nil,
+		rankCap = rankCap,
+		seenTraining = function(cap) return LevelingRouteLogic.NextRankTraining(seen, cap) end,
+	}))
 end
 
 -- `trainers` as a list of places with the trainer's name on each.
@@ -80,10 +94,12 @@ local function trainerPlaces(trainers)
 	return places
 end
 
+local GIVES = { trainer = L["teaches"], recipe = L["sells the recipe for"], book = L["sells"], quest = L["gives the quest"] }
+
 --- Points the way to the nearest NPC a recipe can be had from, and says where it is in chat.
---- `npcs` is `{ [npcName] = place }`: the trainers seen teaching it, or with `sold` the vendors seen
---- selling its recipe item. Returns whether a waypoint was set.
-function Tradewright:ShowRecipeTrainerWaypoint(recipeName, npcs, sold)
+--- `npcs` is `{ [npcName] = place }`; `kind` is how they give it: "trainer", "recipe" (they sell the
+--- recipe item), "book" or "quest". Returns whether a waypoint was set.
+function Tradewright:ShowRecipeTrainerWaypoint(recipeName, npcs, kind)
 	local npc = self.NearestPlace and self:NearestPlace(trainerPlaces(npcs))
 	if not npc then
 		self:PrintMessage(string.format(
@@ -92,7 +108,7 @@ function Tradewright:ShowRecipeTrainerWaypoint(recipeName, npcs, sold)
 	end
 	local marked = self:SetWaypointTo(npc, npc.name .. " (" .. recipeName .. ")")
 	local zone = npc.zone and npc.zone ~= "" and (" in " .. npc.zone) or ""
-	self:PrintMessage(string.format("%s %s %s%s, at %.1f, %.1f.%s", npc.name, sold and L["sells the recipe for"] or "teaches",
+	self:PrintMessage(string.format("%s %s %s%s, at %.1f, %.1f.%s", npc.name, GIVES[kind] or GIVES.trainer,
 		recipeName, zone, npc.x * 100, npc.y * 100, marked and L[" Waypoint set."] or ""))
 	return marked
 end

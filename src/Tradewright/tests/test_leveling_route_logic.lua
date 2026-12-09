@@ -136,6 +136,13 @@ do
 	check("Cap splits the route", stepNames(route({ long }, { rankCap = 150 })) == "Long 100-150, cap, Long 150-200",
 		stepNames(route({ long }, { rankCap = 150 })))
 	check("Cap at the current skill comes first", stepNames(route({ long }, { rankCap = 100 })) == "cap, Long 100-200")
+	local ahead = RL.BuildRoute({ fromSkill = 100, rankCap = 150, maxSkill = 300, giveBackMode = "none",
+		candidates = { recipe("Far", 390, 400, 100) },
+		rankSteps = { { cap = 75, training = { cost = 1 } }, { cap = 150, training = { cost = 500 } }, { cap = 225, training = { cost = 9000 } } } })
+	check("Every cap ahead gets a step, those behind none", stepNames(ahead) == "Far 100-150, cap, Far 150-225, cap, Far 225-300", stepNames(ahead))
+	check("Ranks count in what learning costs", ahead.totals.learnCost == 9500 and ahead.totals.net == 20000 + 9500, ahead.totals.net)
+	local stuck = route({ recipe("Short", 110, 150, 100) }, { rankCap = 150, maxSkill = 300 })
+	check("A route that ends at the cap still says to train", stepNames(stuck) == "Short 100-150, cap", stepNames(stuck))
 	check("No cap step when the route ends below it", stepNames(route({ recipe("Short", 110, 120, 100) }, { rankCap = 150 })) == "Short 100-120")
 end
 
@@ -331,7 +338,7 @@ do
 		Dropped = { sellers = {}, drops = { { name = "Bristleback Shaman", share = 0.02 }, { name = "Kodo", share = 0.01 } } },
 		Known = { sellers = { Una = { price = 1 } } },
 	}
-	RL.ApplyRecipeSources({ taught, sold, dropped, unseen, known }, function(recipeName) return sources[recipeName] end)
+	RL.ApplyRecipeSources({ taught, sold, dropped, unseen, known }, function(candidate) return sources[candidate.name] end)
 	check("Sources: a vendor recipe costs the cheapest price and keeps its skill estimate",
 		sold.source == "vendor" and sold.learnCost == 550 and sold.learnSkill == 110 and sold.vendors.Una.price == 700)
 	check("Sources: a recipe only seen in loot names its likeliest source", dropped.source == "drop" and dropped.dropSource.name == "Bristleback Shaman")

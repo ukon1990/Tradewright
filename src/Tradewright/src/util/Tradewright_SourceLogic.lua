@@ -453,7 +453,11 @@ function SourceLogic.SellersOf(stores, itemID, faction)
 		if npc and npc.name and dealsWith(npc, faction) then
 			local seller = firstPlace(npc)
 			seller.price, seller.limited, seller.seenAt = entry.price, entry.limited, entry.seenAt
-			sellers[npc.name] = seller
+			-- The web's vendors are keyed by name, so one NPC can be found twice: a real sighting wins.
+			local other = sellers[npc.name]
+			if not other or (seller.seenAt or 0) > (other.seenAt or 0) then
+				sellers[npc.name] = seller
+			end
 		end
 	end
 	return sellers
@@ -634,17 +638,25 @@ function SourceLogic.DropSources(stores, itemID, tallies)
 	return sources
 end
 
---- Where the recipe item of `recipeName` comes from, for a player of `faction`:
---- `{ itemID, sellers, drops }` (see SellersOf and DropSources), or nil when the item was never seen.
-function SourceLogic.RecipeSource(stores, recipeName, faction)
-	local itemID
+--- Where the recipe item of `recipe = { name, spellID }` comes from, for a player of `faction`:
+--- `{ itemID, skillRequired, sellers, drops }` (see SellersOf and DropSources), or nil when the item is
+--- not known. The web's vendor data finds it by crafting spell, which works in every language.
+function SourceLogic.RecipeSource(stores, recipe, faction, tallies)
+	local itemID, skillRequired
 	for _, store in ipairs(stores) do
-		itemID = store.recipeItems[recipeName] or itemID
+		local fromWeb = store.recipeItemBySpell and store.recipeItemBySpell[recipe.spellID]
+		itemID = store.recipeItems[recipe.name] or fromWeb or itemID
 	end
 	if not itemID then
 		return nil
 	end
-	return { itemID = itemID, sellers = SourceLogic.SellersOf(stores, itemID, faction), drops = SourceLogic.DropSources(stores, itemID) }
+	for _, store in ipairs(stores) do
+		skillRequired = store.recipeSkill and store.recipeSkill[itemID] or skillRequired
+	end
+	return {
+		itemID = itemID, skillRequired = skillRequired, sellers = SourceLogic.SellersOf(stores, itemID, faction),
+		drops = SourceLogic.DropSources(stores, itemID, tallies),
+	}
 end
 
 --- Takes over vendor sightings kept before this store existed:

@@ -58,11 +58,12 @@ end
 
 -- What a route levels: the whole profession, or one expansion of it. `{ name, fromSkill, rankCap,
 -- maxSkill, expansionSkillLineID }`; an expansion has no ranks, so its cap is also its highest skill.
+-- An expansion not learned yet has a cap of 0: how far it goes is not known until then.
 local function levelingScope(self, professionData, expansion)
 	if expansion then
 		return {
 			name = expansion.name, fromSkill = expansion.skillLevel, rankCap = expansion.maxSkillLevel,
-			maxSkill = expansion.maxSkillLevel, expansionSkillLineID = expansion.skillLineID,
+			maxSkill = expansion.maxSkillLevel ~= 0 and expansion.maxSkillLevel or nil, expansionSkillLineID = expansion.skillLineID,
 		}
 	end
 	return {
@@ -307,8 +308,8 @@ end
 local function finishBuild(self, build)
 	local trainerRecipes = self.GetTrainerRecipes and self:GetTrainerRecipes(build.professionData.skillLineID)
 	LevelingRouteLogic.ApplyTrainerData(build.candidates, trainerRecipes)
-	LevelingRouteLogic.ApplyRecipeSources(build.candidates, function(recipeName)
-		return self:GetRecipeSource(recipeName)
+	LevelingRouteLogic.ApplyRecipeSources(build.candidates, function(candidate)
+		return self:GetRecipeSource(candidate.name, candidate.recipeID)
 	end)
 	build.done = true
 	if self.ScheduleRefreshProfessionCraftEconomyPanel then
@@ -369,14 +370,31 @@ end
 
 -- Why a finished build has no route to show, or nil when it has one.
 local function emptyRouteReason(build, route)
-	if not build.anyGreyLevel then
+	if #route.steps > 0 then
+		return nil
+	elseif not build.anyGreyLevel then
 		return "unsupported"
 	elseif #build.work == 0 then
 		return "finished"
-	elseif #route.steps == 0 then
-		return route.skippedForPrice > 0 and "no_prices" or "finished"
 	end
-	return nil
+	return route.skippedForPrice > 0 and "no_prices" or "finished"
+end
+
+-- The cap training lifts, or nil for an expansion that is learned: its cap is final.
+local function capToTrain(scope)
+	if scope.expansionSkillLineID and scope.rankCap ~= 0 then
+		return nil
+	end
+	return scope.rankCap
+end
+
+-- The trainers, books and quests ahead: see GetRankSteps. In an expansion they come at any skill.
+local function rankStepsOf(self, build)
+	local scope = build.scope
+	if not self.GetRankSteps then
+		return nil
+	end
+	return self:GetRankSteps(scope.expansionSkillLineID or build.professionData.skillLineID, capToTrain(scope) or scope.fromSkill)
 end
 
 local function routeFromBuild(self, build)
@@ -385,13 +403,13 @@ local function routeFromBuild(self, build)
 	if not build.routes[routeKey] then
 		local professionData, scope = build.professionData, build.scope
 		local route = LevelingRouteLogic.BuildRoute({
-			fromSkill = scope.fromSkill or 0, rankCap = scope.rankCap, maxSkill = scope.maxSkill,
+			fromSkill = scope.fromSkill or 0, rankCap = capToTrain(scope), maxSkill = scope.maxSkill,
 			giveBackMode = settings.giveBackMode, recipeScope = settings.recipeScope, candidates = build.candidates,
+			rankSteps = rankStepsOf(self, build),
 		})
 		route.professionName, route.skillLineID, route.characterKey = scope.name, professionData.skillLineID, build.characterKey
 		route.expansionSkillLineID = scope.expansionSkillLineID
 		route.giveBackMode, route.rankCap = settings.giveBackMode, scope.rankCap
-		route.nextRank = self.GetNextRankTraining and self:GetNextRankTraining(professionData.skillLineID, route.rankCap) or nil
 		build.routes[routeKey] = route
 		levelingState(self).shownRoute = route
 		if self.TrimLevelingCraftQueue then
@@ -415,8 +433,7 @@ end
 --- With `expansion` (see `openExpansion`) the route levels that expansion of the profession only.
 --- Returns `route` (see `LevelingRouteLogic.BuildRoute`, plus `professionName` (the expansion's name
 --- when it levels one), `skillLineID`, `expansionSkillLineID`, `characterKey`, `giveBackMode`,
---- `rankCap`, and `nextRank` when a trainer has been seen offering the training that lifts the rank
---- cap), or `nil, reason, progress`:
+--- `rankCap`), or `nil, reason, progress`:
 --- "no_data" (not scanned), "not_ready" (still pricing; `progress = { done, total }`), "unsupported"
 --- (the game reports no grey levels), "no_prices", "finished" (nothing can give skill any more).
 --- While recipes are priced again after a skill-up or new prices, the previous route of the same

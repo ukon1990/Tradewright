@@ -52,7 +52,7 @@ In-game on Forever (full client restart, new files): open a vendor and a trainer
 
 ## Out of scope
 
-- Copying data from Questie or any other addon or website
+- Copying data from Questie or any other addon (websites were allowed on 2026-12-07 for profession steps and recipe vendors, see `docs/research/profession-steps.md`)
 - Removing the Questie lookup and the TomTom arrow
 - Drop data for gear and junk (now E22 F152: every item that sells)
 - Sharing sightings between players in game

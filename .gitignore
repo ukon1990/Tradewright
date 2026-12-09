@@ -6,3 +6,4 @@ dist/
 
 .tool-shims/
 
+.cache/

@@ -41,6 +41,7 @@ src\ui\Tradewright_SalvageRecipeView.lua
 src\ui\Tradewright_ProfessionCraftPanel.lua
 src\ui\Tradewright_ProfessionCraftAction.lua
 src\ui\Tradewright_ProfessionQueueView.lua
+src\ui\Tradewright_ProfessionRankStep.lua
 src\ui\Tradewright_ProfessionLevelingView.lua
 src\ui\Tradewright_MailPanel.lua
 src\ui\Tradewright_MailSendQueue.lua

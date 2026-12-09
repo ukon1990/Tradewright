@@ -69,6 +69,7 @@ read_globals = {
 	"C_Item",
 	"C_NewItems",
 	"C_Map",
+	"C_QuestLog",
 	"C_NamePlate",
 	"C_MerchantFrame",
 	"C_ProfSpecs",
@@ -292,6 +293,8 @@ read_globals = {
 
 -- Generated recipe/spec data: long table rows are fine.
 files["src/Tradewright_Professions/src/data/"] = { max_line_length = false }
+files["src/Tradewright/src/data/Tradewright_ProfessionStepData.lua"] = { max_line_length = false }
+files["src/Tradewright/src/data/Tradewright_VendorRecipeData.lua"] = { max_line_length = false }
 
 -- Bundled third-party libraries are kept as published and are not ours to lint.
 exclude_files = { "src/*/Libs/" }

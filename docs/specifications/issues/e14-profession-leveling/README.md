@@ -61,7 +61,7 @@ Retail: open a profession → a route, or the "not available" message.
 
 ## Out of scope
 
-- A shipped recipe or trainer database (now E16)
+- A shipped recipe database. What lifts skill caps (trainers, books, quests) and which vendors sell recipes ships since 2026-12-07: `docs/research/profession-steps.md`
 - Auction depth: prices are unit prices, so buying a large amount may cost more than shown
 - Routes for gathering professions (no crafts to cost)
 - Retail knowledge points, specializations, first-craft bonuses and concentration

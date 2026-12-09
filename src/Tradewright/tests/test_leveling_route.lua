@@ -94,6 +94,7 @@ local function newAddon(recipes, skill)
 		root .. "/src/util/Tradewright_SkillUpLogic.lua",
 		root .. "/src/util/Tradewright_LevelingRouteLogic.lua",
 		addons .. "/Tradewright_Professions/src/modules/Tradewright_LevelingRoute.lua",
+		addons .. "/Tradewright_UI/src/ui/Tradewright_ProfessionRankStep.lua",
 		addons .. "/Tradewright_UI/src/ui/Tradewright_ProfessionLevelingView.lua",
 	}) do
 		loadInto(pe, path)
@@ -366,13 +367,24 @@ do
 	local cap = pe:LevelingStepRow(route, route.steps[2], 2, false)
 	check("Rank cap row", cap.kind == "rankCap" and cap.skillText == "150" and cap.detailText == "at a Leatherworking trainer")
 	check("Rank cap row: no trainer seen offering the rank, Trainer is off", cap.action == "trainer" and cap.learnBlockedBy == "no_trainer")
-	route.nextRank = { name = "Expert Leatherworker", skillRequired = 125, cost = 5000, trainers = { Karolek = { zone = "Orgrimmar" } } }
+	route.steps[2].training = { kind = "trainer", name = "Expert Leatherworker", skillRequired = 125, cost = 5000,
+		trainers = { Karolek = { zone = "Orgrimmar", mapID = 1454, x = 0.6, y = 0.4 } } }
 	local known = pe:LevelingStepRow(route, route.steps[2], 2, false)
 	check("Rank cap row: names the rank and its skill", known.detailText == "Expert Leatherworker · skill 125")
 	check("Rank cap row: skill below what the rank asks, Trainer is off", known.learnBlockedBy == "skill")
-	route.nextRank.skillRequired = 100
+	route.steps[2].training.skillRequired = 100
 	check("Rank cap row: skill reached and a trainer known, Trainer is on", pe:LevelingStepRow(route, route.steps[2], 2, false).learnBlockedBy == nil)
-	route.nextRank = nil
+	route.steps[2].training = { kind = "book", name = "Expert Cookbook", itemID = 16072, skillRequired = 125, cost = 10000,
+		trainers = { Wulan = { zone = "Desolace", mapID = 1443, x = 0.26, y = 0.7 } } }
+	local book = pe:LevelingStepRow(route, route.steps[2], 2, false)
+	check("Book row: names the book and who sells it, and can be bought ahead of the skill", book.name == "Buy Item 16072"
+		and book.detailText == "Wulan · skill 125" and book.actionLabel == "Vendor" and book.learnBlockedBy == nil and book.cost == 10000)
+	route.steps[2].training = { kind = "quest", name = "Clamlette Surprise", questID = 6610, skillRequired = 225, level = 35,
+		trainers = { ["Dirge Quikcleave"] = {} } }
+	local quest = pe:LevelingStepRow(route, route.steps[2], 2, false)
+	check("Quest row: names the quest, its giver and level", quest.name == "Quest: Clamlette Surprise"
+		and quest.detailText == "Dirge Quikcleave · skill 225 · level 35")
+	route.steps[2].training = nil
 	pe.queued[2000] = route.steps[1].crafts
 	check("Queued in full: Queued", pe:LevelingStepRow(route, route.steps[1], 1, true).action == "queued")
 	pe.queued[2000] = 3

@@ -39,6 +39,7 @@ src\util\Tradewright_SalvageRecipeLogic.lua
 src\util\Tradewright_EnchantLogic.lua
 src\util\Tradewright_SkillUpLogic.lua
 src\util\Tradewright_LevelingRouteLogic.lua
+src\util\Tradewright_ProfessionStepLogic.lua
 src\util\Tradewright_FarmLogic.lua
 src\util\Tradewright_RouteLogic.lua
 src\util\Tradewright_RouteBrowseLogic.lua
@@ -80,6 +81,9 @@ src\data\Tradewright_EnchantScrollData.lua
 src\data\Tradewright_NoDisenchantData.lua
 src\data\Tradewright_ExpansionData.lua
 src\data\Tradewright_MinimapTileData.lua
+src\data\Tradewright_ProfessionStepData.lua
+src\data\Tradewright_ProfessionStepDataRetail.lua
+src\data\Tradewright_VendorRecipeData.lua
 src\modules\Tradewright_Sources.lua
 src\modules\Tradewright_LootSightings.lua
 src\modules\Tradewright_NpcDetails.lua
