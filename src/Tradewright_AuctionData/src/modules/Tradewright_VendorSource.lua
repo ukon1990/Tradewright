@@ -128,9 +128,13 @@ function Tradewright:GetVendorNote(row)
 	return plainNote(self, advice)
 end
 
---- Second line of a cart row: the vendor note, what the reagent is for and who it is mailed to.
+--- Second line of a cart row: the vendor note (saying a right-click shows the way when the vendor is cheaper), what the reagent is for and who it is mailed to.
 function Tradewright:AuctionCartRowDetail(row)
+	local advice = self:GetCartVendorAdvice(row)
 	local parts = { self:GetVendorNote(row) }
+	if advice and advice.cheaper then
+		parts[1] = parts[1] .. L[" · right-click for the way"]
+	end
 	if row and hasText(row.sourceText) then
 		parts[#parts + 1] = string.format(L["For %s"], row.sourceText)
 	end

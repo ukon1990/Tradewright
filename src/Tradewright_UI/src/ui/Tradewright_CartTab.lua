@@ -132,8 +132,12 @@ local function showLineTooltip(pe, rowFrame, row)
 	if row.kind == "line" then
 		lines[#lines + 1] = { L["Still needed"], pe:FormatNumberGrouped(CL.Remaining(row.line)) }
 	end
-	pe:ShowItemTooltip(rowFrame, row.itemID, lines,
-		L["At the auction house, the Cart in the side panel buys the open lines of this character and of any character."])
+	local hint = L["At the auction house, the Cart in the side panel buys the open lines of this character and of any character."]
+	-- The vendor price and seller, or where it was looted, and that a right-click shows the way there.
+	if pe.AppendCartSourceLines then
+		hint = pe:AppendCartSourceLines(lines, pe:CartRowPriceRow(row), hint)
+	end
+	pe:ShowItemTooltip(rowFrame, row.itemID, lines, hint)
 end
 
 local function createTable(pe, panel)
@@ -141,7 +145,11 @@ local function createTable(pe, panel)
 		autoFitToScroll = true, rowHeight = 30, footer = true,
 		onRowEnter = function(rowFrame, row) if row then showLineTooltip(pe, rowFrame, row) end end,
 		onRowLeave = GameTooltip_Hide,
-		onRowClick = function(_, row)
+		onRowClick = function(_, row, button)
+			if button == "RightButton" and row and row.itemID and pe.ShowItemSourceWaypoint then
+				pe:ShowItemSourceWaypoint(row.itemID)
+				return
+			end
 			panel.selected = row and row.kind == "line" and row.line or nil
 			panel.table:Refresh()
 			panel.removeButton:SetEnabled(panel.selected ~= nil)

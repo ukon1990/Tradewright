@@ -115,14 +115,31 @@ local function groupText(pe, row)
 	return string.format(L["%s · spent %s · %s left"], name, pe:FormatCopperShort(row.spent), pe:FormatCopperShort(row.room))
 end
 
+--- A Cart tab row as the vendor rules read it (GetCartVendorAdvice): its item and the AH price this
+--- account last saw.
+function Tradewright:CartRowPriceRow(row)
+	local price = self.GetLatestObservedAhPrice and self:GetLatestObservedAhPrice(row.itemID, { requireFresh = false })
+	return { itemID = row.itemID, estimatedUnitPrice = price }
+end
+
+-- "Cheaper at a vendor: 40c · right-click for the way", or the plain vendor price; nil without one.
+local function vendorNote(pe, row)
+	local note = pe.GetVendorNote and pe:GetVendorNote(pe:CartRowPriceRow(row))
+	return note and (note .. L[" · right-click for the way"]) or nil
+end
+
 local function lineDetail(pe, row)
+	local parts = {}
 	if row.kind == "reagent" then
-		return L["Reagent"]
+		parts[1] = L["Reagent"]
+	else
+		local line = row.line
+		local tag = line.kind == "craft" and L["Craft"] or L["Buy"]
+		parts[1] = pe:Colorize(tag, line.kind == "craft" and "gold" or "info")
+		parts[2] = line.origin == "game" and L["added in game"] or L["from the website"]
 	end
-	local line = row.line
-	local tag = line.kind == "craft" and L["Craft"] or L["Buy"]
-	local from = line.origin == "game" and L["added in game"] or L["from the website"]
-	return pe:Colorize(tag, line.kind == "craft" and "gold" or "info") .. " · " .. from
+	parts[#parts + 1] = vendorNote(pe, row)
+	return table.concat(parts, " · ")
 end
 
 -- The budget of a group row in whole gold; Enter saves it, empty is no limit.
