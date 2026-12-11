@@ -179,6 +179,29 @@ local function priceLine(lines, g, f)
 	end
 end
 
+-- "price +12% · listed −30%": how the price and the listed quantity moved lately (MarketSignals.Trend).
+local function trendLine(lines, g)
+	local trend, parts = g.marketTrend, {}
+	if not trend then
+		return
+	end
+	if trend.price then
+		parts[#parts + 1] = string.format(L["price %s"], percentText(trend.price * 100))
+	end
+	if trend.quantity then
+		parts[#parts + 1] = string.format(L["listed %s"], percentText(trend.quantity * 100))
+	end
+	add(lines, L["Last 3 days"], table.concat(parts, SEP))
+end
+
+-- How the craft's reagent cost moved lately: up is bad for the crafter.
+local function costTrendLine(lines, g)
+	if g.costTrend then
+		add(lines, L["Reagent cost, last 3 days"], percentText(g.costTrend * 100),
+			g.costTrend >= 0.1 and "danger" or g.costTrend <= -0.1 and "success" or nil)
+	end
+end
+
 local function usualLine(lines, g, f)
 	if not g.average then
 		return
@@ -407,9 +430,9 @@ end
 -- the item, making other things with it, salvage, and last what the player holds. With Shift each
 -- group that has lines gets its heading; the player can hide a group by its key in the settings.
 local GROUPS = {
-	{ "market", nil, { priceLine, usualLine, listedLine } },
+	{ "market", nil, { priceLine, usualLine, listedLine, trendLine } },
 	{ "selling", L["Selling"], { vendorLine, detailOnly(ownSalesLines) } },
-	{ "crafting", L["Crafting it"], { detailOnly(madeByLines), detailOnly(craftLines),
+	{ "crafting", L["Crafting it"], { detailOnly(madeByLines), detailOnly(craftLines), detailOnly(costTrendLine),
 		detailOnly(function(lines, g) recipeLines(lines, g, "crafters") end) } },
 	{ "uses", L["Crafting with it"], { detailOnly(function(lines, g) recipeLines(lines, g, "uses") end), detailOnly(topRecipeLines) } },
 	{ "salvage", L["Salvage"], { salvageLines, salvageSourceLines } },

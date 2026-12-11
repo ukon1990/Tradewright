@@ -233,8 +233,23 @@ local function pricedDayCount(pe, storageKey)
 	return days
 end
 
+-- The server's listing key of an item the player never scanned: realm listings, then commodities.
+-- Its hours and days come from the desktop app's data (MergeServerHours, AddServerPriceDays).
+local function serverStorageKey(pe, itemID)
+	if not (pe.GetServerMarketRow and pe.BuildAuctionStorageKey) then
+		return nil
+	end
+	for _, scope in ipairs({ "item", "commodity" }) do
+		local storageKey = pe:BuildAuctionStorageKey(itemID, scope)
+		if pe:GetServerMarketRow(storageKey) then
+			return storageKey
+		end
+	end
+	return nil
+end
+
 -- The stored listing of an item with the most daily history (items can have several variants),
--- and how many days that is.
+-- and how many days that is; else the server's listing of an item the player never scanned, with 0.
 local function bestStorageKey(pe, itemID)
 	local auction = pe:InitAuctionDB()
 	local keys = auction and auction.indexes.byItemID[tostring(itemID)]
@@ -245,7 +260,10 @@ local function bestStorageKey(pe, itemID)
 			best, bestDays = storageKey, days
 		end
 	end
-	return best, bestDays or 0
+	if not best then
+		return serverStorageKey(pe, itemID), 0
+	end
+	return best, bestDays
 end
 
 --- Days of scans behind an item's price: those of its listing with the most history, 0 when never scanned.
@@ -287,6 +305,30 @@ local function hourPoint(at, bucket)
 		at = at, last = tonumber(bucket.l), min = tonumber(bucket.m), max = tonumber(bucket.x),
 		avg = Tradewright.MarketLogic.HourAverage(bucket), count = tonumber(bucket.n) or 0,
 	}
+end
+
+local function computeTrend(pe, storageKey)
+	local now = Tradewright:Now()
+	local days = pe.MarketSignals.TREND_RECENT_DAYS + pe.MarketSignals.TREND_BASE_DAYS
+	return pe.MarketSignals.Trend(pe:GetDailyPriceHistory(storageKey, pe.MarketSignals.DayStart(now) - days * DAY), now) or false
+end
+
+--- How an item's price and listed quantity moved lately (see MarketSignals.Trend), own scans and the
+--- server's days together, or nil. Kept until the next scan.
+function Tradewright:GetItemTrend(itemID)
+	local storageKey = itemID and bestStorageKey(self, itemID)
+	return storageKey and cachedSignal(self, "trend", storageKey, computeTrend) or nil
+end
+
+--- How the cost of `reagents` (`{ { itemID or itemId, quantity or quantityRequired } }`, a recipe's or
+--- a reagent plan's) moved lately, as a fraction; nil when a reagent has no price trend.
+function Tradewright:GetReagentCostTrend(reagents)
+	local parts = {}
+	for index, reagent in ipairs(reagents or {}) do
+		parts[index] = { quantity = tonumber(reagent.quantity or reagent.quantityRequired) or 0,
+			trend = self:GetItemTrend(reagent.itemID or reagent.itemId) }
+	end
+	return #parts > 0 and self.MarketSignals.CostTrend(parts) or nil
 end
 
 -- Days before `beforeTs` as series points: hourly prices are kept a short while, and the days

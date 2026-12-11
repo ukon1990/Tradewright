@@ -374,4 +374,74 @@ function MarketSignals.FindPriceGap(steps, minGapPct)
 	return best
 end
 
+-- A trend compares the median day of the last TREND_RECENT_DAYS days (today included) with the median
+-- day of the TREND_BASE_DAYS before them. Medians, not means: a thin item often has a day or two with
+-- one absurd listing, which would swing a mean by thousands of percent. Fewer days than MIN_*_DAYS on
+-- either side give no trend.
+MarketSignals.TREND_RECENT_DAYS, MarketSignals.TREND_BASE_DAYS = 3, 7
+local MIN_RECENT_DAYS, MIN_BASE_DAYS = 2, 3
+
+local function median(values)
+	table.sort(values)
+	local middle = (#values + 1) / 2
+	return (values[math.floor(middle)] + values[math.ceil(middle)]) / 2
+end
+
+local function addDay(side, day)
+	local price, quantity = tonumber(day.p), tonumber(day.q)
+	if price and price > 0 then
+		side.prices[#side.prices + 1] = price
+	end
+	if quantity and quantity > 0 then
+		side.quantities[#side.quantities + 1] = quantity
+	end
+end
+
+local function change(recent, base)
+	if #recent < MIN_RECENT_DAYS or #base < MIN_BASE_DAYS then
+		return nil
+	end
+	local recentMedian, baseMedian = median(recent), median(base)
+	return (recentMedian - baseMedian) / baseMedian, recentMedian, baseMedian
+end
+
+--- How an item's daily prices (`{ [dayTs] = { p, q } }`, see BuildDays) moved: `{ price, quantity }`,
+--- each the change of the last few days' median against the week before's as a fraction (0.12 is
+--- +12%), nil without enough days; plus `recentPrice` and `basePrice`, the two medians, for a craft's
+--- cost trend. nil when neither has a trend.
+function MarketSignals.Trend(byDay, now)
+	local recentFrom = MarketSignals.DayStart(now) - (MarketSignals.TREND_RECENT_DAYS - 1) * DAY
+	local baseFrom = recentFrom - MarketSignals.TREND_BASE_DAYS * DAY
+	local recent, base = { prices = {}, quantities = {} }, { prices = {}, quantities = {} }
+	for dayTs, day in pairs(byDay or {}) do
+		local at = tonumber(dayTs)
+		if at and at >= recentFrom then
+			addDay(recent, day)
+		elseif at and at >= baseFrom then
+			addDay(base, day)
+		end
+	end
+	local price, recentPrice, basePrice = change(recent.prices, base.prices)
+	local quantity = change(recent.quantities, base.quantities)
+	if not (price or quantity) then
+		return nil
+	end
+	return { price = price, quantity = quantity, recentPrice = recentPrice, basePrice = basePrice }
+end
+
+--- How a recipe's reagent cost moved: `parts` `{ { quantity, trend } }` with each reagent's Trend.
+--- The cost at the recent means against the cost at the week before's, as a fraction; nil when a
+--- reagent has no price trend.
+function MarketSignals.CostTrend(parts)
+	local recent, base = 0, 0
+	for _, part in ipairs(parts or {}) do
+		local trend = part.trend
+		if not (trend and trend.recentPrice) then
+			return nil
+		end
+		recent, base = recent + part.quantity * trend.recentPrice, base + part.quantity * trend.basePrice
+	end
+	return base > 0 and (recent - base) / base or nil
+end
+
 return MarketSignals

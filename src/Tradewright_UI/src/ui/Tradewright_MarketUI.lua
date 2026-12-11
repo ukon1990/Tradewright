@@ -198,7 +198,7 @@ function Tradewright:BuildMarketTableColumns()
 		}),
 		pe:MoneyColumn({ id = "price", label = L["Lowest"], width = 86 }),
 		pe:MoneyColumn({ id = "marketHigh", label = L["Highest"], width = 86, value = function(row) return row.marketHigh or row.price end }),
-		usual, vsUsual, sellsColumn(pe),
+		usual, vsUsual, pe:PriceTrendColumn(), pe:ListedTrendColumn(), sellsColumn(pe),
 		count("sampleSize", L["Qty"], "sampleSize", 60),
 		count("listingCount", L["Listings"], "listingCount", 60, true),
 		{
@@ -418,8 +418,6 @@ function Tradewright:CreateMarketFilterRow(panel)
 	panel.maxGold:SetPoint("LEFT", panel.priceDash, "RIGHT", 12, 0)
 	panel.resetFilters = self:CreateButton(row, L["Reset filters"], function() pe:ResetMarketFilters() end, { small = true })
 	panel.resetFilters:SetPoint("LEFT", panel.maxGold, "RIGHT", 14, 0)
-	panel.scanBadge = self:CreateBadge(row)
-	panel.scanBadge:SetPoint("RIGHT")
 end
 
 -- Detail pane, always shown: empty state until a row is picked.
@@ -641,15 +639,6 @@ function Tradewright:FilterMarketBrowserRows(allRows, filters)
 	end)
 end
 
-function Tradewright:RefreshMarketScanBadge(panel)
-	local pricesAt, fromApp = self:GetLatestPricesAt()
-	if pricesAt then
-		panel.scanBadge:SetBadge(string.format(fromApp and L["App prices %s"] or L["Full scan %s"], self:FormatScanTimestamp(pricesAt)), "accent")
-	else
-		panel.scanBadge:SetBadge(L["No full scan yet"], "warning")
-	end
-end
-
 -- Empty-state and footer texts: an empty table means "no prices" before any scan, else "nothing matches".
 function Tradewright:RefreshMarketTableTexts(marketTable, shownCount, totalCount)
 	if totalCount > 0 then
@@ -690,7 +679,6 @@ function Tradewright:RefreshMarketTab()
 	local rows = self:FilterMarketBrowserRows(allRows, filters)
 	ui.marketWorkingRows = rows
 	ui.marketTable:SetRows(rows)
-	self:RefreshMarketScanBadge(panel)
 	ui.marketTable:Refresh()
 	self:RefreshMarketTableTexts(ui.marketTable, #rows, #allRows)
 

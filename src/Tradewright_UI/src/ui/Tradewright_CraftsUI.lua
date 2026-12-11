@@ -124,6 +124,7 @@ function Tradewright:GetCraftsColumnDefinitions()
 		money("mats", "Reagents", "matCost", 80),
 		money("profit", "Profit", "profit", 86, true),
 		ROI_COLUMN,
+		pe:CraftCostTrendColumn(),
 		materialsOwnedColumn(pe),
 	}
 end

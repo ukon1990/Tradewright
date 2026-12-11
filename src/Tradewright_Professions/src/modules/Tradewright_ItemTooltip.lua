@@ -225,10 +225,13 @@ local function fillDetail(pe, out, itemID)
 			fillRecipeDetail(pe, cached, out.recipeUse)
 		end
 		-- Optional dependency: the sale rate lives in AuctionData and walks the whole ledger.
+		-- How the reagents of the recipe that makes the item moved in price lately.
+		local recipe = out.recipeUse and out.recipeUse.madeBy
+		cached.costTrend = recipe and pe.GetReagentCostTrend and pe:GetReagentCostTrend(recipe.reagents) or nil
 		cached.saleRate = pe.GetAuctionPanelPersonalSaleRate and pe:GetAuctionPanelPersonalSaleRate(itemID) or nil
 		detailCache[itemID] = cached
 	end
-	out.madeBy, out.topRecipes, out.saleRate = cached.madeBy, cached.topRecipes, cached.saleRate
+	out.madeBy, out.topRecipes, out.saleRate, out.costTrend = cached.madeBy, cached.topRecipes, cached.saleRate, cached.costTrend
 end
 
 -- Whether Ctrl-click opens the item's farming routes (Tradewright_FarmRoutes.lua, which may be
@@ -256,6 +259,7 @@ function Tradewright:BuildItemGoldSummary(itemID, detail)
 	fillSalvage(self, out, itemID)
 	fillSalvageSources(self, out, itemID)
 	out.routeHint = hasRoutes(self, itemID)
+	out.marketTrend = self.GetItemTrend and self:GetItemTrend(itemID) or nil
 	if detail then
 		fillDetail(self, out, itemID)
 	end

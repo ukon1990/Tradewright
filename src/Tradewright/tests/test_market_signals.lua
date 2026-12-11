@@ -694,6 +694,30 @@ do
 	check("History days: no history", MS.CountHistoryDays(nil) == 0 and MS.CountHistoryDays({}) == 0)
 end
 
+do
+	local trendNow = MS.DayStart(100 * DAY) + 12 * HOUR
+	local trendDay = MS.DayStart(trendNow)
+	local byDay = {}
+	for back = 3, 9 do
+		byDay[trendDay - back * DAY] = { p = 100, q = 50 }
+	end
+	byDay[trendDay] = { p = 120, q = 25 }
+	byDay[trendDay - DAY] = { p = 120, q = 25 }
+	local trend = MS.Trend(byDay, trendNow)
+	check("Trend: last 3 days against the week before", trend and math.abs(trend.price - 0.2) < 1e-9
+		and math.abs(trend.quantity + 0.5) < 1e-9 and trend.recentPrice == 120 and trend.basePrice == 100)
+	byDay[trendDay - 2 * DAY] = { p = 9000, q = 25 }
+	check("Trend: one absurd day does not swing it", math.abs(MS.Trend(byDay, trendNow).price - 0.2) < 1e-9)
+	byDay[trendDay - 5 * DAY] = { p = 9000, q = 50 }
+	check("Trend: nor one in the week before", math.abs(MS.Trend(byDay, trendNow).price - 0.2) < 1e-9)
+	check("Trend: too few days before gives none", MS.Trend({ [trendDay] = { p = 1 }, [trendDay - DAY] = { p = 1 },
+		[trendDay - 4 * DAY] = { p = 2 } }, trendNow) == nil)
+	local up = { recentPrice = 110, basePrice = 100 }
+	check("Cost trend: weighted by quantity", math.abs(MS.CostTrend({ { quantity = 2, trend = up },
+		{ quantity = 1, trend = { recentPrice = 100, basePrice = 100 } } }) - 20 / 300) < 1e-9)
+	check("Cost trend: a reagent without a trend gives none", MS.CostTrend({ { quantity = 1, trend = up }, { quantity = 1 } }) == nil)
+end
+
 if failed > 0 then
 	print(failed .. " check(s) failed")
 	os.exit(1)

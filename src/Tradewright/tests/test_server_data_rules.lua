@@ -197,6 +197,9 @@ do
 		and filledPoint.last == 60)
 	-- GetDailyPriceHistory fills days without a scan from the server, so the usual price counts them too.
 	check("Usual price: the server's day fills in", pe:GetEarlyUsualPrice(LISTING).days == 3)
+	local neverScanned = pe:GetAuctionPriceSeries(OTHER_ITEM)
+	check("History: an item never scanned shows the server's days", #neverScanned == 1 and neverScanned[1].last == 41
+		and neverScanned[1].at == (today - 1) * DAY)
 end
 
 -- Sightings: the record gates compare with the player's own data, so it keeps growing.
