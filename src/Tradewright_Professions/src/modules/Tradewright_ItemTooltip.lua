@@ -288,6 +288,15 @@ local function blockSkipped(pe, tooltip)
 	return hasBlock(tooltip)
 end
 
+-- The tooltip groups the player switched off in the settings (`tooltip.<group key>`).
+local function hiddenGroups(pe)
+	local hidden = {}
+	for _, key in ipairs(pe.TooltipLogic.GROUP_KEYS) do
+		hidden[key] = pe:GetSetting("tooltip." .. key, true) == false
+	end
+	return hidden
+end
+
 local addBlock -- defined below AppendPricingToItemTooltip
 
 local function toneColour(theme, tone, plain)
@@ -303,7 +312,7 @@ function Tradewright:AppendPricingToItemTooltip(tooltip, itemID)
 	-- The chat link popup stays open and is not redrawn when Shift changes, so it always has it all.
 	local detail = tooltip == ItemRefTooltip or (IsShiftKeyDown and IsShiftKeyDown()) or false
 	local block = self.TooltipLogic.BuildLines(self:BuildItemGoldSummary(itemID, detail), {
-		detail = detail,
+		detail = detail, hidden = hiddenGroups(self),
 		money = function(copper) return self:FormatCopperFull(copper) end,
 		moneyShort = function(copper) return self:FormatCopperShort(copper) end,
 		number = function(value) return self:FormatNumberGrouped(value) end,

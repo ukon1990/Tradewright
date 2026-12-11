@@ -94,6 +94,7 @@ local function shouldShow(pe, tooltip)
 	local wanted = tooltip == ItemRefTooltip or (tooltip == GameTooltip and IsShiftKeyDown())
 	return wanted and pe.GetAuctionPriceSeries ~= nil
 		and pe:GetSetting("auction.tooltipEnabled", true) ~= false
+		and pe:GetSetting("tooltip.charts", true) ~= false
 		and not (pe._rowTooltipOwner and tooltip:GetOwner() == pe._rowTooltipOwner)
 end
 

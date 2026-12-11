@@ -144,6 +144,11 @@ check("Detail: groups in order, each under its heading", indexOf(detail, "Sellin
 	and indexOf(detail, "Your average sale") < indexOf(detail, "Crafting it") and indexOf(detail, "Crafting it") < indexOf(detail, "Craft cost")
 	and indexOf(detail, "Craft cost") < indexOf(detail, "Crafting with it") and indexOf(detail, "Crafting with it") < indexOf(detail, "Used in")
 	and indexOf(detail, "Used in") < indexOf(detail, "Protected from") and find(detail, "Crafting it").tone == "heading")
+local hiddenOpts = opts(true)
+hiddenOpts.hidden = { crafting = true, market = true }
+local trimmed = TL.BuildLines(ore, hiddenOpts)
+check("Settings: a hidden group and its heading are left out", not find(trimmed, "Craft cost") and not find(trimmed, "Crafting it")
+	and not find(trimmed, "Price") and find(trimmed, "Used in") ~= nil)
 local short = TL.BuildLines(ore, opts())
 local headings = 0
 for _, line in ipairs(short.lines) do

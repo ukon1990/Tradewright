@@ -70,6 +70,7 @@ src\ui\Tradewright_OpportunitiesTab.lua
 src\ui\Tradewright_ExportTab.lua
 src\ui\Tradewright_DocsTab.lua
 src\ui\Tradewright_SettingsChoices.lua
+src\ui\Tradewright_TooltipSettings.lua
 src\ui\Tradewright_SettingsTab.lua
 src\ui\Tradewright_TabOrder.lua
 src\ui\Tradewright_VendorBuyWindow.lua

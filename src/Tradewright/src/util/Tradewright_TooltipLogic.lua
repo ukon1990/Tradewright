@@ -403,29 +403,42 @@ local function detailOnly(fill)
 	end
 end
 
--- The block's groups in order, each `{ heading, fills }`: the market first, then selling, making the
--- item, making other things with it, salvage, and last what the player holds. With Shift each group
--- that has lines gets its heading.
+-- The block's groups in order, each `{ key, heading, fills }`: the market first, then selling, making
+-- the item, making other things with it, salvage, and last what the player holds. With Shift each
+-- group that has lines gets its heading; the player can hide a group by its key in the settings.
 local GROUPS = {
-	{ nil, { priceLine, usualLine, listedLine } },
-	{ L["Selling"], { vendorLine, detailOnly(ownSalesLines) } },
-	{ L["Crafting it"], { detailOnly(madeByLines), detailOnly(craftLines), detailOnly(function(lines, g) recipeLines(lines, g, "crafters") end) } },
-	{ L["Crafting with it"], { detailOnly(function(lines, g) recipeLines(lines, g, "uses") end), detailOnly(topRecipeLines) } },
-	{ L["Salvage"], { salvageLines, salvageSourceLines } },
-	{ L["Yours"], { ownedLine, ownerLines, suppliesLine, protectedLine } },
+	{ "market", nil, { priceLine, usualLine, listedLine } },
+	{ "selling", L["Selling"], { vendorLine, detailOnly(ownSalesLines) } },
+	{ "crafting", L["Crafting it"], { detailOnly(madeByLines), detailOnly(craftLines),
+		detailOnly(function(lines, g) recipeLines(lines, g, "crafters") end) } },
+	{ "uses", L["Crafting with it"], { detailOnly(function(lines, g) recipeLines(lines, g, "uses") end), detailOnly(topRecipeLines) } },
+	{ "salvage", L["Salvage"], { salvageLines, salvageSourceLines } },
+	{ "yours", L["Yours"], { ownedLine, ownerLines, suppliesLine, protectedLine } },
 }
+
+--- The keys of the block's groups, in order, for the settings.
+TooltipLogic.GROUP_KEYS = {}
+for index, group in ipairs(GROUPS) do
+	TooltipLogic.GROUP_KEYS[index] = group[1]
+end
+
+local function addGroup(lines, g, f, group)
+	local groupLines = {}
+	for _, fill in ipairs(group[3]) do
+		fill(groupLines, g, f)
+	end
+	if group[2] and f.detail and #groupLines > 0 then
+		add(lines, group[2], "", "heading")
+	end
+	for _, line in ipairs(groupLines) do
+		lines[#lines + 1] = line
+	end
+end
 
 local function addGroups(lines, g, f)
 	for _, group in ipairs(GROUPS) do
-		local groupLines = {}
-		for _, fill in ipairs(group[2]) do
-			fill(groupLines, g, f)
-		end
-		if group[1] and f.detail and #groupLines > 0 then
-			add(lines, group[1], "", "heading")
-		end
-		for _, line in ipairs(groupLines) do
-			lines[#lines + 1] = line
+		if not (f.hidden and f.hidden[group[1]]) then
+			addGroup(lines, g, f, group)
 		end
 	end
 end
@@ -463,7 +476,8 @@ local function hasData(g)
 end
 
 --- The Tradewright block for an item summary (BuildItemGoldSummary), or nil when there is
---- nothing worth showing. `opts`: detail (Shift held), money / moneyShort / number formatters.
+--- nothing worth showing. `opts`: detail (Shift held), money / moneyShort / number formatters, and
+--- `hidden` (a set of GROUP_KEYS the player switched off).
 --- Returns { header = { right, tone }, lines = { { label, value, tone } }, hint }; a tone is a theme
 --- colour name ("success", "danger", "warning", "info"), "heading" for a group's heading or nil for the plain value colour.
 function TooltipLogic.BuildLines(g, opts)

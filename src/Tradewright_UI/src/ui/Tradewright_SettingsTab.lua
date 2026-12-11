@@ -150,8 +150,6 @@ local function auctionHouseSection(pe)
 		{ kind = "check", label = L["Post all I have of an item, not one"], path = "auction.postFullQuantity", default = true },
 		{ kind = "check", label = L["Count the lost deposit when cancelling undercut auctions"], path = "auction.repostIncludeDeposit",
 			default = true },
-		{ kind = "check", label = L["Show prices and what you own on item tooltips (hold Shift for more)"], path = "auction.tooltipEnabled",
-			default = true },
 	} }
 end
 
@@ -370,6 +368,7 @@ local function buildCategories(pe)
 		{ key = "prices", label = L["Prices"], sections = { auctionHouseSection(pe), feesSection(), goldSection() } },
 		{ key = "opportunities", label = L["Opportunities"], sections = { opportunitiesSection() } },
 		{ key = "crafting", label = L["Crafting"], sections = { craftsSection(pe), professionScanSection(), craftingOrdersSection() } },
+		{ key = "tooltips", label = L["Tooltips"], sections = { pe:TooltipSettingsSection() } },
 		{ key = "inventory", label = L["Inventory & mail"], sections = { inventorySection(), mailSection(pe), bagsSection() } },
 		-- A category with `pane` fills the settings area with a frame of its own instead of settings.
 		{ key = "protected", label = L["Protected items"], sections = {},
