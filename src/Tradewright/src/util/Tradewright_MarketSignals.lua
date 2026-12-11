@@ -380,6 +380,9 @@ end
 -- either side give no trend.
 MarketSignals.TREND_RECENT_DAYS, MarketSignals.TREND_BASE_DAYS = 3, 7
 local MIN_RECENT_DAYS, MIN_BASE_DAYS = 2, 3
+-- A change beyond ±300% is a market too thin to read (an item listed at 1c most days and 70s on
+-- others), not a trend: it gives none.
+local MAX_TREND = 3
 
 local function median(values)
 	table.sort(values)
@@ -402,7 +405,11 @@ local function change(recent, base)
 		return nil
 	end
 	local recentMedian, baseMedian = median(recent), median(base)
-	return (recentMedian - baseMedian) / baseMedian, recentMedian, baseMedian
+	local moved = (recentMedian - baseMedian) / baseMedian
+	if math.abs(moved) > MAX_TREND then
+		return nil
+	end
+	return moved, recentMedian, baseMedian
 end
 
 --- How an item's daily prices (`{ [dayTs] = { p, q } }`, see BuildDays) moved: `{ price, quantity }`,

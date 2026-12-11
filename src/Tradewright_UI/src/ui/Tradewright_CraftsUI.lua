@@ -124,6 +124,7 @@ function Tradewright:GetCraftsColumnDefinitions()
 		money("mats", "Reagents", "matCost", 80),
 		money("profit", "Profit", "profit", 86, true),
 		ROI_COLUMN,
+		pe:CraftSalesColumn(),
 		pe:CraftCostTrendColumn(),
 		materialsOwnedColumn(pe),
 	}
@@ -186,7 +187,7 @@ end
 function Tradewright:CreateCraftsTable(panel)
 	local pe, ui = self, self.ui
 	local craftsTable = self:CreateReusableTable(panel, {
-		rowHeight = TALL_ROW,
+		rowHeight = TALL_ROW, columnsKey = "crafts",
 		footer = true,
 		emptyTitle = L["No crafts"],
 		emptyHint = L["Scan a profession, or change the filters."],

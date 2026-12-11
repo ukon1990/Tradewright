@@ -55,8 +55,11 @@ function TableMixin:GetVisibleColumns()
 	return visible
 end
 
+--- `columns` is every column the table has; with the `columnsKey` option only those the player
+--- chose are shown (Tradewright_ColumnChoice.lua). `allColumns` keeps the full list in its order.
 function TableMixin:SetColumns(columns)
-	self.columns = columns or {}
+	self.allColumns = columns or {}
+	self.columns = self.columnsKey and Tradewright:ShownColumns(self.columnsKey, self.allColumns) or self.allColumns
 	self.columnsById = {}
 	for _, column in ipairs(self.columns) do
 		self.columnsById[column.id] = column
@@ -84,24 +87,35 @@ function TableMixin:ColumnIndex(columnId)
 	end
 end
 
+local function columnIndexIn(columns, columnId)
+	for index, column in ipairs(columns) do
+		if column.id == columnId then
+			return index
+		end
+	end
+	return nil
+end
+
 function TableMixin:ReorderColumns(sourceId, targetId)
 	if not sourceId or not targetId or sourceId == targetId then
 		return
 	end
-	local sourceIndex, targetIndex = self:ColumnIndex(sourceId), self:ColumnIndex(targetId)
+	-- Reordered in the full list, so hidden columns keep their place when shown again.
+	local list = self.allColumns or self.columns
+	local sourceIndex, targetIndex = columnIndexIn(list, sourceId), columnIndexIn(list, targetId)
 	if not sourceIndex or not targetIndex then
 		return
 	end
 
-	local moved = table.remove(self.columns, sourceIndex)
+	local moved = table.remove(list, sourceIndex)
 	if not moved then
 		return
 	end
 	if sourceIndex < targetIndex then
 		targetIndex = targetIndex - 1
 	end
-	table.insert(self.columns, targetIndex, moved)
-	self:SetColumns(self.columns)
+	table.insert(list, targetIndex, moved)
+	self:SetColumns(list)
 	if type(self.onColumnReordered) == "function" then
 		self.onColumnReordered(sourceId, targetId, self.columns)
 	end
@@ -527,7 +541,7 @@ end
 -- Settings copied from `options` onto the table as they are.
 local OPTION_FIELDS = {
 	"isRowSelected", "maxRows", "sortKey", "onSortChanged", "onColumnReordered",
-	"onRowEnter", "onRowLeave", "onRowClick", "emptyTitle", "emptyHint",
+	"onRowEnter", "onRowLeave", "onRowClick", "emptyTitle", "emptyHint", "columnsKey",
 }
 
 -- Rows and header, tall enough for their text: two lines in a tall row, else one. A header of 0 is no header.

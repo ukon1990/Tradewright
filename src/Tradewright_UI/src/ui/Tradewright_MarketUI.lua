@@ -449,7 +449,7 @@ end
 function Tradewright:CreateMarketTable(panel)
 	local pe, ui = self, self.ui
 	local marketTable = self:CreateReusableTable(panel, {
-		footer = true,
+		footer = true, columnsKey = "market",
 		emptyTitle = L["No prices yet"],
 		emptyHint = L["Open the auction house and run a full scan."],
 		isRowSelected = function(rowData)

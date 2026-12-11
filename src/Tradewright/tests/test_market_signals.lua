@@ -710,6 +710,12 @@ do
 	check("Trend: one absurd day does not swing it", math.abs(MS.Trend(byDay, trendNow).price - 0.2) < 1e-9)
 	byDay[trendDay - 5 * DAY] = { p = 9000, q = 50 }
 	check("Trend: nor one in the week before", math.abs(MS.Trend(byDay, trendNow).price - 0.2) < 1e-9)
+	local thin = {}
+	for back = 3, 9 do
+		thin[trendDay - back * DAY] = { p = 1 }
+	end
+	thin[trendDay], thin[trendDay - DAY] = { p = 7000 }, { p = 7000 }
+	check("Trend: a market too thin to read gives none", MS.Trend(thin, trendNow) == nil)
 	check("Trend: too few days before gives none", MS.Trend({ [trendDay] = { p = 1 }, [trendDay - DAY] = { p = 1 },
 		[trendDay - 4 * DAY] = { p = 2 } }, trendNow) == nil)
 	local up = { recentPrice = 110, basePrice = 100 }

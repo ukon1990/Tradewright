@@ -2,7 +2,8 @@ local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- Trend columns: how an item's price and listed quantity, or a craft's reagent cost, moved over the
--- last 3 days against the week before (MarketSignals.Trend). Used by the Market and Crafts tables.
+-- last 3 days against the week before (MarketSignals.Trend), and how fast a crafted item sells. Used by
+-- the Market and Crafts tables.
 
 local NO_TREND = -1e15 -- sorts rows without a trend last
 
@@ -38,6 +39,33 @@ function Tradewright:ListedTrendColumn()
 	return trendColumn(pe, { id = "listedTrend", label = L["Listed trend"],
 		help = L["Quantity listed over the last 3 days against the week before. Fewer listed often means the price will rise."],
 		value = function(row) return itemTrend(pe, row, "quantity") end })
+end
+
+-- "12" for a busy item, "0.4" for a slow one.
+local function perDayText(perDay)
+	return perDay >= 10 and Tradewright:FormatNumberGrouped(math.floor(perDay + 0.5)) or string.format("%.1f", perDay)
+end
+
+local function outputSales(pe, row)
+	if not (pe.GetItemPriceSignals and row.outputItemID) then
+		return nil
+	end
+	local _, sells = pe:GetItemPriceSignals(row.outputItemID)
+	return sells and sells.perDay
+end
+
+--- The Crafts table's sales a day of the crafted item: how fast it would sell.
+function Tradewright:CraftSalesColumn()
+	local pe = self
+	return {
+		id = "sellsPerDay", label = L["Sales a day"], justifyH = "RIGHT", width = 70, sortable = true, defaultSort = "desc", optional = true,
+		tooltipTitle = L["Sales a day, estimated"], tooltipText = L["How many of the crafted item sell a day on this auction house."],
+		sortValue = function(row) return outputSales(pe, row) or -1 end,
+		getText = function(row)
+			local perDay = outputSales(pe, row)
+			return perDay and perDayText(perDay) or "-"
+		end,
+	}
 end
 
 --- The Crafts table's reagent cost trend column, from the best crafter's reagents.

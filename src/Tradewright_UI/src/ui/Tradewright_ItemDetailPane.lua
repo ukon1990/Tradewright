@@ -70,8 +70,14 @@ end
 
 function ItemDetailPaneMixin:Layout()
 	local inner = self:GetWidth() - PAD * 2
-	local buttonWidth = math.floor((inner + #self.metricButtons - 1) / #self.metricButtons)
-	for index, button in ipairs(self.metricButtons) do
+	local shown = {}
+	for _, button in ipairs(self.metricButtons) do
+		if button:IsShown() then
+			shown[#shown + 1] = button
+		end
+	end
+	local buttonWidth = math.floor((inner + #shown - 1) / #shown)
+	for index, button in ipairs(shown) do
 		button:ClearAllPoints()
 		button:SetWidth(buttonWidth)
 		button:SetPoint("TOPLEFT", self.facts, "BOTTOMLEFT", (index - 1) * (buttonWidth - 1), -10)
@@ -139,15 +145,28 @@ end
 
 -- The graph for the chosen metric, with the craft cost overlaid when a recipe makes the item: the
 -- characters' own craft cost history, else the made-by recipe's cost from its reagents' prices.
-function ItemDetailPaneMixin:ShowGraph(itemID, detail)
-	local pe, settingKey = self.pe, self.opts.metricSettingKey
-	local metric = pe:GetSetting(settingKey, "market")
+-- An item no recipe makes and nobody crafted has no craft cost: no tab for it. The saved choice
+-- stays, so the next crafted item opens on its craft cost again. Returns the chart to show.
+function ItemDetailPaneMixin:ShowMetricButtons(crafting)
+	local pe = self.pe
+	local crafted = #(crafting.producedBy or {}) > 0 or #(crafting.series or {}) > 0
+	local metric = pe:GetSetting(self.opts.metricSettingKey, "market")
+	if metric == "crafting" and not crafted then
+		metric = "market"
+	end
 	for _, button in ipairs(self.metricButtons) do
+		button:SetShown(button.metric ~= "crafting" or crafted)
 		pe:StyleShellButton(button, button.metric == metric)
 	end
+	return metric
+end
+
+function ItemDetailPaneMixin:ShowGraph(itemID, detail)
+	local pe, settingKey = self.pe, self.opts.metricSettingKey
+	local metric = self:ShowMetricButtons(detail.crafting or {})
 	local recipe, materialCost = self:CraftCost(itemID, (detail.crafting or {}).producedBy or {})
 	pe:ApplyItemDetailTimeSeriesGraph(itemID, self.graph, {
-		metricSettingKey = settingKey,
+		metricSettingKey = settingKey, metric = metric,
 		rangeKey = detail.rangeKey or pe:GetInventoryMetricRange(),
 		quantityCharacterFilter = self.context.selectedCharacters,
 		secondaryCraftingOverlay = materialCost ~= nil or recipe ~= nil,

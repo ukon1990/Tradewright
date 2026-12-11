@@ -369,6 +369,7 @@ local function buildCategories(pe)
 		{ key = "opportunities", label = L["Opportunities"], sections = { opportunitiesSection() } },
 		{ key = "crafting", label = L["Crafting"], sections = { craftsSection(pe), professionScanSection(), craftingOrdersSection() } },
 		{ key = "tooltips", label = L["Tooltips"], sections = { pe:TooltipSettingsSection() } },
+		{ key = "columns", label = L["Columns"], sections = pe:ColumnSettingsSections() },
 		{ key = "inventory", label = L["Inventory & mail"], sections = { inventorySection(), mailSection(pe), bagsSection() } },
 		-- A category with `pane` fills the settings area with a frame of its own instead of settings.
 		{ key = "protected", label = L["Protected items"], sections = {},

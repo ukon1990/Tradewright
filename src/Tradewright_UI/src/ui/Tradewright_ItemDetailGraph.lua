@@ -12,6 +12,11 @@ end
 
 -- The item's own craft cost history; without one, the cost from its reagents' price history when
 -- the config names a recipe (`craftReagents`, `craftOutputQuantity`, e.g. one no character learned).
+-- The chart shown: `config.metric` when the caller decided, else the saved choice.
+local function graphMetric(pe, config)
+	return config.metric or pe:GetSetting(config.metricSettingKey or "inventory.detailsGraphMetric", "market")
+end
+
 local function craftingSeries(self, itemID, rangeKey, config)
 	local own = self:ItemHistoryBucketsToGraphSeries(itemID, "crafting", rangeKey)
 	if #own > 0 or not config.craftReagents then
@@ -40,7 +45,7 @@ function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 		return
 	end
 	local graphItemID = tonumber(config.graphItemID) or itemID
-	local metric = self:GetSetting(config.metricSettingKey or "inventory.detailsGraphMetric", "market")
+	local metric = graphMetric(self, config)
 	local rangeKey = config.rangeKey or self:GetInventoryMetricRange()
 	local qtyFilter = config.quantityCharacterFilter or {}
 	local emptyQty = config.quantityEmptyHint
