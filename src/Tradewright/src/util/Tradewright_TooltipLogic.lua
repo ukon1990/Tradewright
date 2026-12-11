@@ -8,6 +8,7 @@ Tradewright.TooltipLogic = TooltipLogic
 
 local MAX_OWNER_LINES = 5
 local MAX_NAMES = 3
+local TOP_RECIPES = 10
 local SEP = " · "
 
 --- Who holds an item: { { key, name, bags, bank } } with the largest holder first, and the total.
@@ -84,20 +85,79 @@ local function crafterNames(producedBy)
 	return (uniqueNames(crafters, "text"))
 end
 
---- Sum up GetItemRecipeRelationships for the tooltip: how many different recipes use the item, in
---- which professions, and who crafts it ("Name (Profession)").
+--- Sum up GetItemRecipeRelationships for the tooltip: how many different recipes use the item
+--- (`usedRecipes`, a set of their IDs), in which professions, who crafts it ("Name (Profession)")
+--- `unlearnedUses` (the website catalogue's recipes no character has learned, rows with
+--- `learned = false`, see ServerDataLogic.AddCatalogueRecipes; counted in neither) and the first
+--- recipe that makes it (`madeBy`: recipeName, professionName, reagents,
+--- outputQuantity).
 function TooltipLogic.RecipeUse(relationships)
 	local usedBy = relationships.usedBy or {}
-	local out = { usedCount = 0, crafters = crafterNames(relationships.producedBy or {}) }
-	local recipes = {}
+	local out = { usedCount = 0, usedRecipes = {}, crafters = crafterNames(relationships.producedBy or {}) }
+	out.unlearnedUses = {}
 	for _, row in ipairs(usedBy) do
-		if not recipes[row.recipeID] then
-			recipes[row.recipeID] = true
+		if row.learned == false then
+			out.unlearnedUses[#out.unlearnedUses + 1] = row
+		elseif not out.usedRecipes[row.recipeID] then
+			out.usedRecipes[row.recipeID] = true
 			out.usedCount = out.usedCount + 1
 		end
 	end
 	out.professions = uniqueNames(usedBy, "professionName")
+	out.madeBy = (relationships.producedBy or {})[1]
 	return out
+end
+
+-- What a recipe row (`outputItemID`, `outputQuantity`, `reagents = { { itemId, quantity } }`) makes
+-- at market prices less what its reagents cost; nil when it makes no item or a price is missing.
+local function estimatedProfit(row, priceOf)
+	local outputPrice = row.outputItemID and priceOf(row.outputItemID)
+	if not outputPrice then
+		return nil
+	end
+	local profit = outputPrice * (tonumber(row.outputQuantity) or 1)
+	for _, reagent in ipairs(row.reagents or {}) do
+		local price = priceOf(reagent.itemId)
+		if not price then
+			return nil
+		end
+		profit = profit - price * reagent.quantity
+	end
+	return profit
+end
+
+--- The most profitable uses of an item, best first, at most ten, each with a profit, as `{ name,
+--- profit, professionName, unlearned }`: the Crafts tab's rows (`{ recipeID, recipeName, outputName,
+--- profit }`) whose recipe is in the set `recipeIDs`, and the recipes no character has learned
+--- (`unlearnedUses`, RecipeUse) priced with `priceOf(itemID)` (market copper or nil), so a tooltip
+--- also shows what could be worth learning.
+local function addCraftRows(top, craftRows, recipeIDs)
+	for _, row in ipairs(craftRows or {}) do
+		local profit = tonumber(row.profit)
+		if profit and profit > 0 and recipeIDs[row.recipeID] then
+			top[#top + 1] = { name = row.outputName or row.recipeName or "?", profit = profit }
+		end
+	end
+end
+
+local function addUnlearned(top, unlearnedUses, priceOf)
+	for _, row in ipairs(priceOf and unlearnedUses or {}) do
+		local profit = estimatedProfit(row, priceOf)
+		if profit and profit > 0 then
+			top[#top + 1] = { name = row.recipeName or "?", profit = math.floor(profit + 0.5), professionName = row.professionName, unlearned = true }
+		end
+	end
+end
+
+function TooltipLogic.TopRecipes(craftRows, recipeIDs, unlearnedUses, priceOf)
+	local top = {}
+	addCraftRows(top, craftRows, recipeIDs)
+	addUnlearned(top, unlearnedUses, priceOf)
+	table.sort(top, function(a, b) return a.profit > b.profit end)
+	for index = #top, TOP_RECIPES + 1, -1 do
+		top[index] = nil
+	end
+	return top
 end
 
 local function add(lines, label, value, tone)
@@ -202,17 +262,43 @@ local function craftLines(lines, g, f)
 	end
 end
 
-local function recipeLines(lines, g)
+-- `part` "uses": how many recipes use the item; "crafters": who can make it.
+local function recipeLines(lines, g, part)
 	local use = g.recipeUse
 	if not use then
 		return
 	end
-	if use.usedCount > 0 then
+	if part == "uses" and use.usedCount > 0 then
 		local recipes = use.usedCount .. " " .. Tradewright:Plural(use.usedCount, "recipe")
 		add(lines, L["Used in"], string.format("%s (%s)", recipes, table.concat(use.professions, ", ")))
 	end
-	if #use.crafters > 0 then
+	if part == "crafters" and #use.crafters > 0 then
 		add(lines, L["Crafted by"], table.concat(use.crafters, ", "))
+	end
+end
+
+-- "Made by" the recipe (`g.madeBy`, RecipeUse's madeBy with each reagent's `name` and `cost` for
+-- all of them, nil without a price), then one line per reagent: "3 × Copper Bar" and the cost.
+local function madeByLines(lines, g, f)
+	local recipe = g.madeBy
+	if not recipe then
+		return
+	end
+	local makes = (tonumber(recipe.outputQuantity) or 1) > 1 and string.format(L[" (makes %d)"], recipe.outputQuantity) or ""
+	add(lines, L["Made by"], string.format("%s (%s)%s", tostring(recipe.recipeName), tostring(recipe.professionName), makes))
+	for _, reagent in ipairs(recipe.reagents or {}) do
+		add(lines, string.format("   %d × %s", reagent.quantity, tostring(reagent.name)), reagent.cost and f.money(reagent.cost) or "")
+	end
+end
+
+local function topRecipeLines(lines, g, f)
+	if not g.topRecipes or #g.topRecipes == 0 then
+		return
+	end
+	add(lines, L["Most profitable uses"], "")
+	for _, recipe in ipairs(g.topRecipes) do
+		local name = recipe.unlearned and string.format(L["%s (%s, not learned)"], recipe.name, tostring(recipe.professionName or "?")) or recipe.name
+		add(lines, "   " .. name, "+" .. f.money(recipe.profit), "success")
 	end
 end
 
@@ -241,19 +327,6 @@ local function protectionText(protection, f)
 		end
 	end
 	return #parts > 0 and table.concat(parts, " · ") or nil
-end
-
-local function detailLines(lines, g, f)
-	craftLines(lines, g, f)
-	local protected = g.protection and protectionText(g.protection, f)
-	if protected then
-		add(lines, L["Protected from"], protected)
-	end
-	if g.vendor and not g.vendorBeatsAh then
-		add(lines, L["Vendor pays"], f.money(g.vendor))
-	end
-	recipeLines(lines, g)
-	ownSalesLines(lines, g, f)
 end
 
 -- "20 for Brannoc · 5 for Tindra": who still waits for the item on the supply list.
@@ -305,6 +378,58 @@ local function salvageSourceLines(lines, g, f)
 	end
 end
 
+-- "Vendor pays" once: with Shift always, without it only when the vendor beats the AH (in orange).
+local function vendorLine(lines, g, f)
+	if g.vendorBeatsAh then
+		add(lines, L["Vendor pays"], f.money(g.vendor) .. SEP .. L["more than the AH"], "warning")
+	elseif g.vendor and f.detail then
+		add(lines, L["Vendor pays"], f.money(g.vendor))
+	end
+end
+
+local function protectedLine(lines, g, f)
+	local protected = f.detail and g.protection and protectionText(g.protection, f)
+	if protected then
+		add(lines, L["Protected from"], protected)
+	end
+end
+
+-- Shift-only lines: `fill` runs only with Shift held.
+local function detailOnly(fill)
+	return function(lines, g, f)
+		if f.detail then
+			fill(lines, g, f)
+		end
+	end
+end
+
+-- The block's groups in order, each `{ heading, fills }`: the market first, then selling, making the
+-- item, making other things with it, salvage, and last what the player holds. With Shift each group
+-- that has lines gets its heading.
+local GROUPS = {
+	{ nil, { priceLine, usualLine, listedLine } },
+	{ L["Selling"], { vendorLine, detailOnly(ownSalesLines) } },
+	{ L["Crafting it"], { detailOnly(madeByLines), detailOnly(craftLines), detailOnly(function(lines, g) recipeLines(lines, g, "crafters") end) } },
+	{ L["Crafting with it"], { detailOnly(function(lines, g) recipeLines(lines, g, "uses") end), detailOnly(topRecipeLines) } },
+	{ L["Salvage"], { salvageLines, salvageSourceLines } },
+	{ L["Yours"], { ownedLine, ownerLines, suppliesLine, protectedLine } },
+}
+
+local function addGroups(lines, g, f)
+	for _, group in ipairs(GROUPS) do
+		local groupLines = {}
+		for _, fill in ipairs(group[2]) do
+			fill(groupLines, g, f)
+		end
+		if group[1] and f.detail and #groupLines > 0 then
+			add(lines, group[1], "", "heading")
+		end
+		for _, line in ipairs(groupLines) do
+			lines[#lines + 1] = line
+		end
+	end
+end
+
 local function headerOf(g)
 	if not g.price then
 		if g.estimateSource == "server" then
@@ -339,32 +464,20 @@ end
 
 --- The Tradewright block for an item summary (BuildItemGoldSummary), or nil when there is
 --- nothing worth showing. `opts`: detail (Shift held), money / moneyShort / number formatters.
---- Returns { header = { right, tone }, lines = { { label, value, tone } } }; a tone is a theme
---- colour name ("success", "danger", "warning", "info") or nil for the plain value colour.
+--- Returns { header = { right, tone }, lines = { { label, value, tone } }, hint }; a tone is a theme
+--- colour name ("success", "danger", "warning", "info"), "heading" for a group's heading or nil for the plain value colour.
 function TooltipLogic.BuildLines(g, opts)
 	if not hasData(g) then
 		return nil
 	end
 	local lines = {}
-	priceLine(lines, g, opts)
-	usualLine(lines, g, opts)
-	listedLine(lines, g, opts)
-	ownedLine(lines, g, opts)
-	ownerLines(lines, g, opts)
-	suppliesLine(lines, g, opts)
-	if g.vendorBeatsAh then
-		add(lines, L["Vendor pays"], opts.money(g.vendor) .. SEP .. L["more than the AH"], "warning")
-	end
-	salvageLines(lines, g, opts)
-	salvageSourceLines(lines, g, opts)
-	if opts.detail then
-		detailLines(lines, g, opts)
-	end
+	addGroups(lines, g, opts)
 	if g.routeHint then
 		add(lines, L["Ctrl-click for a route"], "")
 	end
 	if #lines == 0 then
 		return nil
 	end
-	return { header = headerOf(g), lines = lines }
+	-- Without Shift, a muted line says what Shift adds.
+	return { header = headerOf(g), lines = lines, hint = not opts.detail and L["Hold Shift for recipes and price history"] or nil }
 end

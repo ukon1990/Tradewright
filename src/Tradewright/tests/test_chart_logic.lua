@@ -121,6 +121,24 @@ check("HitTargets: primary first with pixel position",
 check("HitTargets: secondary after primary", targets[3].kind == "secondary" and near(targets[3].y, 20))
 check("HitTargets: quantity uses the right axis", targets[4].kind == "quantity" and near(targets[4].y, 90))
 
+do
+	local series = {
+		{ at = 3600 * 10, avg = 100 }, { at = 3600 * 10 + 60, avg = 300 }, { at = 3600 * 11, last = 50 },
+		{ at = 3600 * 12, avg = 0 }, { at = 86400 * 2 + 5, avg = 40 },
+	}
+	local hourly = CL.StepPoints(series, 0, 3600)
+	check("StepPoints: one point per hour, averaged", #hourly == 3 and hourly[1].value == 200 and hourly[2].value == 50)
+	check("StepPoints: no price leaves the hour out", hourly[3].at == 86400 * 2)
+	local daily = CL.StepPoints(series, 0, 86400)
+	check("StepPoints: days group their hours", #daily == 2 and math.abs(daily[1].value - 150) < 1e-9 and daily[2].value == 40)
+	check("StepPoints: points before fromTs are left out", #CL.StepPoints(series, 86400, 3600) == 1)
+	local hours, days = CL.TooltipPoints(series, 86400 * 2 + 100, 24, 30)
+	check("TooltipPoints: last 24 hours and 30 days", #hours == 1 and #days == 2)
+	local low, high = CL.ValueRange(daily)
+	check("ValueRange: lowest and highest", low == 40 and math.abs(high - 150) < 1e-9)
+	check("ValueRange: nothing", CL.ValueRange({}) == nil)
+end
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

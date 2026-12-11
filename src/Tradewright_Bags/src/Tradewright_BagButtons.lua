@@ -113,6 +113,10 @@ local function showSlotTooltip(button)
 	end
 end
 
+-- The last line of a live slot's item tooltip (drawn by the Tradewright tooltip block): how to
+-- reach the selection and the actions menu, which the slot itself does not show.
+local SLOT_HINT = L["Ctrl or Alt click: select · Ctrl or Alt right-click: actions and details"]
+
 -- What A and X do on a live slot for the controller's button hints: the same as the mouse buttons.
 local function slotHints()
 	local pe = Tradewright
@@ -149,6 +153,7 @@ local function createLiveSlot(content, bag, slot)
 	button.gamepadTooltip = showSlotTooltip
 	button.gamepadHints = slotHints
 	button.gamepadMenu = openSlotMenu
+	button.tooltipHint = SLOT_HINT
 	return button
 end
 
@@ -286,28 +291,6 @@ local function placeSplitStack(bag)
 	if free then
 		C_Container.PickupContainerItem(free.bag, free.slot)
 	end
-end
-
--- Under a live slot's item tooltip: how to reach the selection and the actions menu, which the
--- slot itself does not show. Live slots are the only item buttons with `gamepadSecureClick`.
-local SLOT_HINT = L["Ctrl or Alt click: select · Ctrl or Alt right-click: actions and details"]
-
-local function addSlotHint(tooltip)
-	local owner = tooltip.GetOwner and tooltip:GetOwner()
-	if owner and owner.gamepadSecureClick and owner.ahItem then
-		local muted = Tradewright:GetTooltipTheme().textMuted
-		tooltip:AddLine(SLOT_HINT, muted.r, muted.g, muted.b, true)
-	end
-end
-
-if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
-	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
-		if tooltip == GameTooltip then
-			addSlotHint(tooltip)
-		end
-	end)
-elseif GameTooltip then
-	GameTooltip:HookScript("OnTooltipSetItem", addSlotHint)
 end
 
 if C_Container and C_Container.SplitContainerItem then

@@ -24,6 +24,12 @@ local function craftingSeries(self, itemID, rangeKey, config)
 	return self.MaterialLogic.CostSeries(parts, config.craftOutputQuantity)
 end
 
+-- Small counts get ticks and an average between whole numbers: one decimal, not "0" twice.
+local function countLabel(value)
+	value = tonumber(value) or 0
+	return value == math.floor(value) and Tradewright:FormatNumberGrouped(value) or string.format("%.1f", value)
+end
+
 function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 	config = config or {}
 	if not graphWidget or not graphWidget.SetSeries then
@@ -131,9 +137,7 @@ function Tradewright:ApplyItemDetailTimeSeriesGraph(itemID, graphWidget, config)
 	if metric == "quantity" then
 		local qtyRaw = self:GetItemQuantityHistorySeries(graphItemID, qtyFilter, rangeKey)
 		series = self:ItemQuantitySeriesToGraphPoints(qtyRaw)
-		yFormatter = function(v)
-			return Tradewright:FormatNumberGrouped(math.floor(tonumber(v) or 0))
-		end
+		yFormatter = countLabel
 		emptyExtra = emptyQty
 		tooltipBuilder = function(tip, hit)
 			local pt = hit and hit.pt or hit

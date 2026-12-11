@@ -350,6 +350,13 @@ local function currentMarketHourly(pe, auction, storageKey)
 	return hourly and pe:IsCurrentMarketListing(storageKey) and hourly[storageKey] or nil
 end
 
+-- A listing's scanned hours with the server's hours (desktop app data) filling the last 48 hours
+-- where the player has no scan.
+local function hourlyWithServer(pe, auction, storageKey)
+	local hist = currentMarketHourly(pe, auction, storageKey)
+	return pe.MergeServerHours and pe:MergeServerHours(hist, storageKey) or hist
+end
+
 --- Per-hour aggregated AH sample quantity (`weightedQty` in history buckets) for graph overlays.
 --- Uses the same time range cutoff as item detail graphs (`GetHistoryRangeCutoff` from ItemAnalytics).
 function Tradewright:GetAuctionHistoryQuantitySeriesForItem(itemID, rangeKey)
@@ -365,7 +372,7 @@ function Tradewright:GetAuctionHistoryQuantitySeriesForItem(itemID, rangeKey)
 	local cutoff = type(self.GetHistoryRangeCutoff) == "function" and self:GetHistoryRangeCutoff(rangeKey) or nil
 	local merge = {}
 	for storageKey in pairs(byItem) do
-		local hist = currentMarketHourly(self, auction, storageKey)
+		local hist = hourlyWithServer(self, auction, storageKey)
 		if type(hist) == "table" then
 			for hourKey, bucket in pairs(hist) do
 				local at = tonumber(hourKey)

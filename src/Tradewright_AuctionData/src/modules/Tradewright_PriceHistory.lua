@@ -307,13 +307,24 @@ local function addDayPoints(pe, points, storageKey, cutoff, beforeTs)
 	end
 end
 
+-- The item's scanned hours and the key they are saved under, with the server's hours (desktop app
+-- data) filling the last 48 hours where the player has no scan.
+local function hourlyWithServer(pe, itemID)
+	local byHour, storageKey = busiestHourlyHistory(pe, itemID)
+	storageKey = storageKey or bestStorageKey(pe, itemID)
+	if storageKey and pe.MergeServerHours then
+		byHour = pe:MergeServerHours(byHour, storageKey)
+	end
+	return byHour, storageKey
+end
+
 --- An item's auction price per scanned hour from `cutoff` on (nil: everything kept), oldest first:
 --- `{ { at, last, avg, min, max, count } }` in copper per item, with one point a day (or week) for the
 --- days before the oldest kept hour. The Inventory item history reads its market prices from here,
 --- so scans keep them only once.
 function Tradewright:GetAuctionPriceSeries(itemID, cutoff)
 	local points = {}
-	local byHour, storageKey = busiestHourlyHistory(self, itemID)
+	local byHour, storageKey = hourlyWithServer(self, itemID)
 	local oldestHour = math.huge
 	for key, bucket in pairs(byHour or {}) do
 		local at = tonumber(key)
@@ -322,9 +333,8 @@ function Tradewright:GetAuctionPriceSeries(itemID, cutoff)
 		end
 		oldestHour = math.min(oldestHour, at or math.huge)
 	end
-	local dailyKey = storageKey or bestStorageKey(self, itemID)
-	if dailyKey then
-		addDayPoints(self, points, dailyKey, cutoff, self.MarketSignals.DayStart(oldestHour))
+	if storageKey then
+		addDayPoints(self, points, storageKey, cutoff, self.MarketSignals.DayStart(oldestHour))
 	end
 	table.sort(points, function(left, right)
 		return left.at < right.at

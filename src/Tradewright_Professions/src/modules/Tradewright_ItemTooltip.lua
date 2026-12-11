@@ -166,18 +166,69 @@ local function fillSalvageSources(pe, out, itemID)
 	end)
 end
 
--- Finding the recipes of an item walks every saved recipe, so the answer is kept for a minute.
-local recipeUseCache, recipeUseAt = {}, 0
+-- Finding the recipes of an item walks every saved recipe, and the Shift detail prices each of them
+-- (hundreds for a common reagent) and walks the sales ledger. The game redraws a tooltip several
+-- times a second, so both answers are kept for a minute.
+local recipeUseCache, detailCache, recipeUseAt = {}, {}, 0
+
+-- Market copper of an item, or nil; prices the recipes no character has learned.
+local function marketPriceOf(itemID)
+	local pe = Tradewright
+	return pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(itemID)) or nil
+end
 local function recipeUse(pe, itemID)
 	if not pe.GetItemRecipeRelationships then
 		return nil
 	end
 	local now = time()
 	if now - recipeUseAt > RECIPE_USE_TTL_SECONDS then
-		recipeUseCache, recipeUseAt = {}, now
+		recipeUseCache, detailCache, recipeUseAt = {}, {}, now
 	end
-	recipeUseCache[itemID] = recipeUseCache[itemID] or pe.TooltipLogic.RecipeUse(pe:GetItemRecipeRelationships(itemID))
+	if not recipeUseCache[itemID] then
+		-- With the website's catalogue (the desktop app's data addon), also recipes no character knows.
+		local relationships = pe.GetItemRecipesWithCatalogue and pe:GetItemRecipesWithCatalogue(itemID)
+			or pe:GetItemRecipeRelationships(itemID)
+		recipeUseCache[itemID] = pe.TooltipLogic.RecipeUse(relationships)
+	end
 	return recipeUseCache[itemID]
+end
+
+-- The recipe that makes the item with each reagent's name and what that many cost at the AH, and
+-- the most profitable recipes that use it, from the Crafts tab's last evaluation (none before it ran).
+local function fillRecipeDetail(pe, out, use)
+	local recipe = use.madeBy
+	if recipe then
+		local reagents = {}
+		for index, reagent in ipairs(recipe.reagents or {}) do
+			local price = pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(reagent.itemId))
+			reagents[index] = {
+				quantity = reagent.quantity,
+				name = pe.GetItemDisplayName and pe:GetItemDisplayName(reagent.itemId) or ("#" .. reagent.itemId),
+				cost = price and math.floor(price * reagent.quantity + 0.5) or nil,
+			}
+		end
+		-- A copy: `use` is cached and keeps the item IDs.
+		out.madeBy = { recipeName = recipe.recipeName, professionName = recipe.professionName, outputQuantity = recipe.outputQuantity, reagents = reagents }
+	end
+	local state = pe:GetState()
+	out.topRecipes = pe.TooltipLogic.TopRecipes(state.craftOpportunityRows or state.craftOpportunityRowsStale, use.usedRecipes,
+		use.unlearnedUses, marketPriceOf)
+end
+
+-- What only Shift shows: the recipes, their prices and the sale rate, kept a minute (see recipeUse).
+local function fillDetail(pe, out, itemID)
+	out.recipeUse = recipeUse(pe, itemID)
+	local cached = detailCache[itemID]
+	if not cached then
+		cached = {}
+		if out.recipeUse then
+			fillRecipeDetail(pe, cached, out.recipeUse)
+		end
+		-- Optional dependency: the sale rate lives in AuctionData and walks the whole ledger.
+		cached.saleRate = pe.GetAuctionPanelPersonalSaleRate and pe:GetAuctionPanelPersonalSaleRate(itemID) or nil
+		detailCache[itemID] = cached
+	end
+	out.madeBy, out.topRecipes, out.saleRate = cached.madeBy, cached.topRecipes, cached.saleRate
 end
 
 -- Whether Ctrl-click opens the item's farming routes (Tradewright_FarmRoutes.lua, which may be
@@ -206,12 +257,7 @@ function Tradewright:BuildItemGoldSummary(itemID, detail)
 	fillSalvageSources(self, out, itemID)
 	out.routeHint = hasRoutes(self, itemID)
 	if detail then
-		out.recipeUse = recipeUse(self, itemID)
-		-- Optional dependency: the sale rate lives in AuctionData and walks the whole ledger,
-		-- so it is only looked up while Shift is held.
-		if self.GetAuctionPanelPersonalSaleRate then
-			out.saleRate = self:GetAuctionPanelPersonalSaleRate(itemID)
-		end
+		fillDetail(self, out, itemID)
 	end
 	return out
 end
@@ -242,6 +288,8 @@ local function blockSkipped(pe, tooltip)
 	return hasBlock(tooltip)
 end
 
+local addBlock -- defined below AppendPricingToItemTooltip
+
 local function toneColour(theme, tone, plain)
 	local c = tone and theme[TONE_COLOURS[tone]] or plain
 	return c.r, c.g, c.b
@@ -252,7 +300,8 @@ function Tradewright:AppendPricingToItemTooltip(tooltip, itemID)
 	if not tooltip or not itemID or itemID <= 0 or blockSkipped(self, tooltip) then
 		return false
 	end
-	local detail = IsShiftKeyDown and IsShiftKeyDown() or false
+	-- The chat link popup stays open and is not redrawn when Shift changes, so it always has it all.
+	local detail = tooltip == ItemRefTooltip or (IsShiftKeyDown and IsShiftKeyDown()) or false
 	local block = self.TooltipLogic.BuildLines(self:BuildItemGoldSummary(itemID, detail), {
 		detail = detail,
 		money = function(copper) return self:FormatCopperFull(copper) end,
@@ -262,14 +311,25 @@ function Tradewright:AppendPricingToItemTooltip(tooltip, itemID)
 	if not block then
 		return false
 	end
-	local theme = self:GetTooltipTheme()
+	addBlock(self:GetTooltipTheme(), tooltip, block)
+	return true
+end
+
+-- Draws a block from TooltipLogic.BuildLines on `tooltip`.
+function addBlock(theme, tooltip, block)
 	local gold, muted = theme.gold, theme.textMuted
 	tooltip:AddLine(" ")
 	tooltip:AddDoubleLine(HEADER, block.header.right or "", gold.r, gold.g, gold.b, toneColour(theme, block.header.tone, muted))
 	for _, line in ipairs(block.lines) do
-		tooltip:AddDoubleLine(line.label, line.value, muted.r, muted.g, muted.b, toneColour(theme, line.tone, theme.textPrimary))
+		if line.tone == "heading" then
+			tooltip:AddLine(line.label, gold.r, gold.g, gold.b)
+		else
+			tooltip:AddDoubleLine(line.label, line.value, muted.r, muted.g, muted.b, toneColour(theme, line.tone, theme.textPrimary))
+		end
 	end
-	return true
+	if block.hint then
+		tooltip:AddLine(block.hint, muted.r, muted.g, muted.b)
+	end
 end
 
 local function itemIDFromLink(link)
@@ -284,16 +344,33 @@ local function itemIDFromData(data)
 	return positive(data.id or data.itemID) or itemIDFromLink(data.hyperlink)
 end
 
-function Tradewright:AppendPricingToTooltipFromData(tooltip, data)
-	if not tooltip then
-		return
-	end
+--- The item a tooltip shows, from its tooltip data (TooltipDataProcessor) or else the tooltip
+--- itself. A chat link's data can lack the ID and carry only the link.
+function Tradewright:GetTooltipItemID(tooltip, data)
 	local itemID = itemIDFromData(data)
 	if not itemID and tooltip.GetItem then
 		local _, itemLink = tooltip:GetItem()
 		itemID = itemIDFromLink(itemLink)
 	end
-	self:AppendPricingToItemTooltip(tooltip, itemID)
+	return itemID
+end
+
+-- The very last line: what the tooltip's owner can do with the item (`tooltipHint`, a bag slot's
+-- Ctrl and Alt clicks), shown also when the Tradewright block is not.
+local function addOwnerHint(pe, tooltip)
+	local owner = tooltip.GetOwner and tooltip:GetOwner()
+	local hint = type(owner) == "table" and owner.tooltipHint
+	if hint then
+		local muted = pe:GetTooltipTheme().textMuted
+		tooltip:AddLine(hint, muted.r, muted.g, muted.b, true)
+	end
+end
+
+function Tradewright:AppendPricingToTooltipFromData(tooltip, data)
+	if tooltip then
+		self:AppendPricingToItemTooltip(tooltip, self:GetTooltipItemID(tooltip, data))
+		addOwnerHint(self, tooltip)
+	end
 end
 
 -- The general block, which carries the sale rate, is left out on rows, so rows add it themselves.

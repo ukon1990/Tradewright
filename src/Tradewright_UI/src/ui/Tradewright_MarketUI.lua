@@ -223,7 +223,7 @@ end
 -- The newest 48 hours of a listing's history as chart series, and as table rows newest first.
 function Tradewright:BuildMarketChartSeries(points)
 	local primary, secondary, quantity, recent = {}, {}, {}, {}
-	for i = math.max(1, #points - 47), #points do
+	for i = self.MarketLogic.FirstRecentHour(points, self:Now()), #points do
 		local p = points[i]
 		primary[#primary + 1] = { at = p.at, value = p.last or p.avg or p.min or 0, meta = { min = p.min, max = p.max } }
 		if p.min then

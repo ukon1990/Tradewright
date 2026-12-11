@@ -10,7 +10,7 @@ local MAX_RECIPE_ROWS = 6
 -- Made by takes a line per reagent and one for the cost of each recipe: at most this many lines,
 -- so Used in stays inside the pane.
 local MAX_MADE_BY_LINES = 12
-local METRICS = { { "market", "Price" }, { "crafting", L["Craft cost"] }, { "quantity", "Quantity" } }
+local METRICS = { { "market", "Price" }, { "crafting", L["Craft cost"] }, { "quantity", L["Owned"] } }
 
 local ItemDetailPaneMixin = {}
 

@@ -53,6 +53,19 @@ function MarketLogic.AddScanToHour(bucket, price, quantity, seenAt)
 	return bucket
 end
 
+local CHART_HOURS_SECONDS = 48 * 3600
+
+--- Index of the first of `points` (oldest first, `at` in seconds) within the 48 hours before `now`.
+--- Counting by time, not by points: scans days apart would otherwise stretch "48h" over a week. A
+--- listing not seen in 48 hours keeps its last 48 points.
+function MarketLogic.FirstRecentHour(points, now)
+	local first = #points + 1
+	while first > 1 and points[first - 1].at >= now - CHART_HOURS_SECONDS do
+		first = first - 1
+	end
+	return first <= #points and first or math.max(1, #points - 47)
+end
+
 --- Sorted hourly history points from `auction.history.hourly[storageKey]`.
 function MarketLogic.BuildMarketHistorySeries(hourlyByHour)
 	local points = {}

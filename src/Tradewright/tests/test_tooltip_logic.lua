@@ -133,7 +133,23 @@ check("Detail: protection", find(detail, "Protected from").value == "posting, ke
 check("Detail: vendor", find(detail, "Vendor pays").value == "1200c" and find(detail, "Vendor pays").tone == nil)
 check("Detail: used in", find(detail, "Used in").value == "6 recipes (Alchemy, Cooking)")
 check("Detail: no crafters, no line", not find(detail, "Crafted by"))
-check("Detail: average sale last", detail.lines[#detail.lines].label == "Your average sale")
+local function indexOf(block, label)
+	for index, line in ipairs(block.lines) do
+		if line.label == label then
+			return index
+		end
+	end
+end
+check("Detail: groups in order, each under its heading", indexOf(detail, "Selling") < indexOf(detail, "Your average sale")
+	and indexOf(detail, "Your average sale") < indexOf(detail, "Crafting it") and indexOf(detail, "Crafting it") < indexOf(detail, "Craft cost")
+	and indexOf(detail, "Craft cost") < indexOf(detail, "Crafting with it") and indexOf(detail, "Crafting with it") < indexOf(detail, "Used in")
+	and indexOf(detail, "Used in") < indexOf(detail, "Protected from") and find(detail, "Crafting it").tone == "heading")
+local short = TL.BuildLines(ore, opts())
+local headings = 0
+for _, line in ipairs(short.lines) do
+	headings = headings + (line.tone == "heading" and 1 or 0)
+end
+check("Without Shift: no headings, no Shift-only lines", headings == 0 and not find(short, "Craft cost") and not find(short, "Used in"))
 local loss = TL.BuildLines({ price = 100, craftCost = 150, profit = -55, margin = -36.7, protection = { post = math.huge } }, opts(true))
 check("Detail: loss is danger", find(loss, "Profit after cut").tone == "danger" and find(loss, "Profit after cut").value == "-55c  -37%")
 check("Detail: protected from posting", find(loss, "Protected from").value == "posting")
@@ -191,6 +207,39 @@ do
 	local unpriced = TL.BuildLines({ salvageSources = { { action = "prospect", name = "Copper Ore", perCast = 5, quantity = 0.5 } } }, opts(false))
 	check("Sources: without a price for the ore, no cost", unpriced.lines[1].label == "Prospected from"
 		and unpriced.lines[1].value == "Copper Ore · 0.5 per 5")
+end
+
+do
+	local recipes = TL.RecipeUse({
+		usedBy = { { recipeID = 1, professionName = "Smithing" }, { recipeID = 1, professionName = "Smithing" }, { recipeID = 2, professionName = "Mining" } },
+		producedBy = { { recipeName = "Copper Bar", professionName = "Mining", outputQuantity = 2,
+			reagents = { { itemId = 5, quantity = 3, name = "Copper Ore", cost = 90 } } } },
+	})
+	check("RecipeUse: recipes counted once", recipes.usedCount == 2 and recipes.usedRecipes[1] and recipes.usedRecipes[2])
+	local top = TL.TopRecipes({
+		{ recipeID = 1, outputName = "A", profit = 10 }, { recipeID = 2, outputName = "B", profit = 30 },
+		{ recipeID = 3, outputName = "C", profit = 99 }, { recipeID = 1, outputName = "D", profit = -5 },
+	}, recipes.usedRecipes)
+	check("TopRecipes: only the item's recipes with a profit, best first", #top == 2 and top[1].name == "B" and top[2].name == "A")
+	local fifteen = {}
+	for index = 1, 15 do
+		fifteen[index] = { recipeID = 1, outputName = "R" .. index, profit = index }
+	end
+	local prices = { [10] = 500, [11] = 40, [12] = 100 }
+	local unlearned = TL.TopRecipes({}, {}, {
+		{ recipeName = "Bolt", professionName = "Tailoring", outputItemID = 10, outputQuantity = 1, reagents = { { itemId = 11, quantity = 5 } } },
+		{ recipeName = "Loss", outputItemID = 12, reagents = { { itemId = 11, quantity = 5 } } },
+		{ recipeName = "No price", outputItemID = 99, reagents = {} },
+	}, function(itemID) return prices[itemID] end)
+	check("TopRecipes: unlearned recipes priced at market, losses and unpriced left out",
+		#unlearned == 1 and unlearned[1].profit == 300 and unlearned[1].unlearned)
+	local unlearnedBlock = TL.BuildLines({ price = 100, topRecipes = unlearned }, opts(true))
+	check("Block: an unlearned use says so", find(unlearnedBlock, "   Bolt (Tailoring, not learned)") ~= nil)
+	check("TopRecipes: at most ten", #TL.TopRecipes(fifteen, { [1] = true }) == 10)
+	local block = TL.BuildLines({ price = 100, recipeUse = recipes, madeBy = recipes.madeBy, topRecipes = top }, opts(true))
+	check("Block: made by with its reagents", find(block, "Made by") and find(block, "   3 × Copper Ore").value == "90c")
+	check("Block: most profitable uses", find(block, "Most profitable uses") and find(block, "   B").value == "+30c")
+	check("Block: Shift hint without Shift", TL.BuildLines({ price = 100 }, opts()).hint ~= nil and block.hint == nil)
 end
 
 if failed > 0 then

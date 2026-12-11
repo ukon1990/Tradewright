@@ -120,3 +120,53 @@ function ChartLogic.HitTargets(scales, series, secondarySeries, quantitySeries)
 	add(quantitySeries, "quantity", scales.yAtQuantity)
 	return targets
 end
+
+local HOUR, DAY = 3600, 86400
+
+local function pointValue(point)
+	local value = tonumber(point.avg or point.last)
+	return value and value > 0 and value or nil
+end
+
+--- Chart points `{ at, value }` of a price series (`{ at, avg, last }`, oldest first) from `fromTs`
+--- on, one per `step` seconds (an hour or a day): the mean of the series' values in that step.
+function ChartLogic.StepPoints(series, fromTs, step)
+	local byStep, order = {}, {}
+	for _, point in ipairs(series or {}) do
+		local at, value = tonumber(point.at), pointValue(point)
+		if at and value and at >= fromTs then
+			local key = math.floor(at / step) * step
+			if not byStep[key] then
+				byStep[key] = { at = key, total = 0, count = 0 }
+				order[#order + 1] = key
+			end
+			byStep[key].total = byStep[key].total + value
+			byStep[key].count = byStep[key].count + 1
+		end
+	end
+	table.sort(order)
+	local points = {}
+	for index, key in ipairs(order) do
+		local bucket = byStep[key]
+		points[index] = { at = bucket.at, value = bucket.total / bucket.count }
+	end
+	return points
+end
+
+--- Hourly points of the last `hours` hours and daily points of the last `days` days before `now`.
+function ChartLogic.TooltipPoints(series, now, hours, days)
+	return ChartLogic.StepPoints(series, now - hours * HOUR, HOUR), ChartLogic.StepPoints(series, now - days * DAY, DAY)
+end
+
+--- Lowest and highest value of chart points, or nil when there are none.
+function ChartLogic.ValueRange(points)
+	local low, high
+	for _, point in ipairs(points or {}) do
+		local value = tonumber(point.value)
+		if value then
+			low, high = lower(low, value), upper(high, value)
+		end
+	end
+	return low, high
+end
+
