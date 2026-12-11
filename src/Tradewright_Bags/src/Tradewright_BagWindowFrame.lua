@@ -218,6 +218,29 @@ local function buildWindow(pe, name, kind)
 	return f
 end
 
+-- The controller's shoulder buttons: the next (`step` 1) or previous tab of window `f`.
+local function cycleTab(pe, f, step)
+	local keys = {}
+	for _, button in ipairs(f.tabButtons) do
+		if button:IsShown() then
+			keys[#keys + 1] = button.tabKey
+		end
+	end
+	if #keys < 2 then
+		return
+	end
+	f.view.tab = pe.GamepadLogic.Cycle(keys, f.view.tab, step)
+	f.scroll:SetVerticalScroll(0)
+	pe:RefreshBagWindow()
+end
+
+-- The controller works in the window like in the Tradewright window (Tradewright_Gamepad.lua).
+local function addToController(pe, f)
+	if pe.AddGamepadWindow then
+		pe:AddGamepadWindow(f, function(step) cycleTab(pe, f, step) end)
+	end
+end
+
 --- The bag window frame, built on first use.
 function Tradewright:EnsureBagWindow()
 	local pe = self
@@ -229,6 +252,7 @@ function Tradewright:EnsureBagWindow()
 				pe:OnBagWindowClosed()
 			end
 		end)
+		addToController(pe, f)
 		pe.ui.bagWindow = f
 	end
 	return pe.ui.bagWindow
@@ -247,6 +271,7 @@ function Tradewright:EnsureBankWindow()
 				pe:CloseBagBank()
 			end
 		end)
+		addToController(pe, f)
 		pe.ui.bankWindow = f
 	end
 	return pe.ui.bankWindow

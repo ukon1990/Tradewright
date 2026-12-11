@@ -150,6 +150,9 @@ end
 
 -- Entries that open a window of another Tradewright module, when that module is loaded.
 local function addOtherWindowLines(pe, items)
+	if pe.ShowItemDetailsWindow and #distinctItemIDs(items) == 1 then
+		addMenuLine(L["Details…"], function() pe:ShowItemDetailsWindow(items[1].itemID) end)
+	end
 	if pe.ShowSupplyWindow then
 		addMenuLine(L["Add to supplies…"], function() pe:ShowSupplyWindow(items[1].itemID) end)
 	end

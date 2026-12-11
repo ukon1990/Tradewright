@@ -265,6 +265,18 @@ check("Signature: a move changes it", sig(base, 0) ~= sig(base, 40))
 check("Signature: selection changes it", sig(base, 0) ~= sig(base, 0, { selected = true }))
 check("Signature: a protection mark changes it", sig(base, 0, nil, false) ~= sig(base, 0, nil, true))
 
+-- The window follows the game's bag functions; closing it leaves the game's bags open.
+local shownAfter = BL.WindowShownAfter
+check("Window: the bag key opens it", shownAfter({ toggle = true, open = true }, false, true, false) == true)
+check("Window: the bag key closes it", shownAfter({ toggle = true }, true, false, true) == false)
+check("Window: closed by the player, the bag key brings it back", shownAfter({ toggle = true }, true, false, false) == true)
+check("Window: shown alone, the bag key closes it", shownAfter({ toggle = true, open = true }, false, true, true) == false)
+check("Window: a merchant opens it", shownAfter({ open = true }, false, true, false) == true)
+check("Window: a merchant opens it also with the game's bags left open", shownAfter({ open = true }, true, true, false) == true)
+check("Window: Escape closes it", shownAfter({ close = true }, true, false, true) == false)
+check("Window: a close that closed nothing keeps it", shownAfter({ close = true }, true, true, true) == true)
+check("Window: a toggle that changed nothing keeps it", shownAfter({ toggle = true }, false, false, false) == false)
+
 if failed > 0 then
 	print(string.format("%d failure(s)", failed))
 	os.exit(1)

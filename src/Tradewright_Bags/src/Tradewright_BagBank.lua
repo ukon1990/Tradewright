@@ -98,10 +98,9 @@ function handlers.BANKFRAME_OPENED(pe)
 		return
 	end
 	pe:ApplyBankTakeover()
-	if OpenAllBags then
-		OpenAllBags()
-	end
-	-- After the bag functions have opened the window on its Bags view.
+	-- The game's bank window opens the bags itself as it shows, which opens the bag window on its
+	-- Bags view; this waits for that. Opening them from here would run the game's bag code as addon
+	-- code and get later item use blocked.
 	C_Timer.After(OPEN_DELAY_SECONDS, function()
 		if pe:IsBankOpen() then
 			pe:ShowBankWindows()

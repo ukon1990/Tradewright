@@ -92,20 +92,22 @@ One-time CurseForge setup:
 
 ## Controller
 
-The Tradewright window and its popups work with a controller, through the game's own gamepad support. `Tradewright_Gamepad.lua` listens to the buttons and draws the gold marker, `Tradewright_GamepadTargets.lua` finds the controls by walking the window's visible frames, and `GamepadLogic` picks the next one by its place on the screen. A new control needs no registration if it follows these rules:
+The Tradewright window, its popups and the bag and bank windows work with a controller, through the game's own gamepad support. Other windows join with `Tradewright:AddGamepadWindow(frame, cycleTab)`; the marker moves between all shown windows by place, and Y jumps to the next one. A control with `gamepadMenu(frame)` (a bag slot: its actions menu) opens that with Y instead. `Tradewright_Gamepad.lua` listens to the buttons and draws the gold marker, `Tradewright_GamepadTargets.lua` finds the controls by walking the window's visible frames, and `GamepadLogic` picks the next one by its place on the screen. A new control needs no registration if it follows these rules:
 
 - **Clickable things** are a `Button`, `CheckButton` or `EditBox`, with the action in `OnClick`. Plain frames with `OnMouseDown` cannot be reached, and protected (secure) buttons are left out: they need a key binding.
 - **Right-click**: X only reaches frames with `gamepadRightClick = true` (table rows and key boxes have it), because `Click("RightButton")` runs any `OnClick`. Set it only where the handler reads the mouse button.
 - **Handlers** for `OnEnter` and `OnLeave` are also run as `handler(frame)`, and `OnClick` through `frame:Click()`: do not rely on the mouse position.
 - **Drag, hover, Shift, Ctrl and Alt** are shortcuts only; offer another way too. Set `gamepadSkip = true` on a button that is only for dragging.
 - **Scrolling** lists are a `ScrollFrame`; its bar, if any, is `ScrollBar`.
+- **Button hints**: a bar under the window names what each button does at the marker. A control can name its own A and X with `gamepadHints = { PAD1 = ..., PAD3 = ... }` (or a function returning that). In the game's controller mode, `Tradewright:FocusGamepadWindow(frame, preferred)` puts the marker in a window as it opens, so the hints show at once.
 - **Popups** opened from the window: add the frame's name to `POPUP_NAMES` in `Tradewright_Gamepad.lua`, else the controller keeps working in the window behind.
-- **Dropdowns** use the ones in `Tradewright_Dropdowns.lua`.
+- **Dropdowns** use the ones in `Tradewright_Dropdowns.lua`, or a `UIDropDownMenu` whose menu frame is inside the window or named `Tradewright...`.
+- **The game's own item buttons** (the live bag slots) are never clicked or hovered from addon code: that runs the game's click code as addon code, and using an item, Pick Lock or a merchant sale is then blocked. Mark them `gamepadSecureClick = true` (and `gamepadTooltip` for the marker's tooltip): while the marker is on one, A and X are bound to the hidden secure button `TradewrightGamepadSecureClick`, which clicks it as the player. The bindings go when the marker leaves, its window hides, a game question opens, or combat starts (dropped by a secure state driver).
 - **A new controller button** goes in `ACTIONS`; update the Controller help in `Tradewright_Docs.lua` too.
 
 Buttons go to the game in combat (`SetPropagateKeyboardInput` is not allowed there), behind a game window, while a game question is open, and with Shift, Ctrl or Alt held. The release of a button follows its press, or the game would see a key as still held. The sticks are not used: listening to them might take the camera and movement from the player.
 
-Not covered yet: the auction house, mail and profession panels, the bag window, and the farm and disenchant windows.
+Not covered yet: the auction house, mail and profession panels, the farm and disenchant windows, and selecting several bag stacks (Ctrl or Alt click).
 
 Tests: `test_gamepad_logic.lua` (moving, scrolling), `test_gamepad.lua` (which buttons are taken). Check in game with a controller after changing this.
 

@@ -102,6 +102,33 @@ local function hideGameGlows(button)
 	end
 end
 
+-- The controller marker's tooltip on a live slot. The marker never runs the slot's own OnEnter: that
+-- is the game's code, and run from here it would be addon code.
+local function showSlotTooltip(button)
+	local item = button.ahItem
+	if item and item.bag then
+		GameTooltip:SetOwner(button, "ANCHOR_RIGHT")
+		GameTooltip:SetBagItem(item.bag, item.slot)
+		GameTooltip:Show()
+	end
+end
+
+-- What A and X do on a live slot for the controller's button hints: the same as the mouse buttons.
+local function slotHints()
+	local pe = Tradewright
+	local rightClick = L["Use"]
+	if MerchantFrame and MerchantFrame:IsShown() then
+		rightClick = L["Sell"]
+	elseif pe.IsBankOpen and pe:IsBankOpen() then
+		rightClick = L["Move to the bank or bags"]
+	end
+	return { PAD1 = CursorHasItem() and L["Put down"] or L["Pick up"], PAD3 = rightClick, PAD4 = L["Menu"] }
+end
+
+local function openSlotMenu(button)
+	Tradewright:ShowBagSlotMenu(button)
+end
+
 local function createLiveSlot(content, bag, slot)
 	local name = string.format("TradewrightBagSlot%d_%d", bag, slot)
 	local parent = bagParent(content, bag)
@@ -117,6 +144,11 @@ local function createLiveSlot(content, bag, slot)
 	addLook(button)
 	hideGameGlows(button)
 	button:HookScript("OnEnter", forgetNew)
+	-- A controller's A and X click it through a key binding, as the player (Tradewright_Gamepad.lua).
+	button.gamepadSecureClick = true
+	button.gamepadTooltip = showSlotTooltip
+	button.gamepadHints = slotHints
+	button.gamepadMenu = openSlotMenu
 	return button
 end
 
@@ -254,6 +286,28 @@ local function placeSplitStack(bag)
 	if free then
 		C_Container.PickupContainerItem(free.bag, free.slot)
 	end
+end
+
+-- Under a live slot's item tooltip: how to reach the selection and the actions menu, which the
+-- slot itself does not show. Live slots are the only item buttons with `gamepadSecureClick`.
+local SLOT_HINT = L["Ctrl or Alt click: select · Ctrl or Alt right-click: actions and details"]
+
+local function addSlotHint(tooltip)
+	local owner = tooltip.GetOwner and tooltip:GetOwner()
+	if owner and owner.gamepadSecureClick and owner.ahItem then
+		local muted = Tradewright:GetTooltipTheme().textMuted
+		tooltip:AddLine(SLOT_HINT, muted.r, muted.g, muted.b, true)
+	end
+end
+
+if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType then
+	TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip)
+		if tooltip == GameTooltip then
+			addSlotHint(tooltip)
+		end
+	end)
+elseif GameTooltip then
+	GameTooltip:HookScript("OnTooltipSetItem", addSlotHint)
 end
 
 if C_Container and C_Container.SplitContainerItem then

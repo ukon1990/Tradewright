@@ -242,13 +242,11 @@ check("Bulk: a post while the job is still selecting is not counted", bulk.poste
 -- Post next: the post hook fires inside the button click; the job must not fall back to waiting
 bulk = bulkWaitingFor(2589, "waiting_button")
 bulk.nextPostAt = 0
-pe.TryClickAuctionPostButton = function()
-	pe:OnAuctionPostCalled(2589)
-	return true
-end
+local readyPostButton = { Click = function() pe:OnAuctionPostCalled(2589) end }
+pe.GetReadyAuctionPostButton = function() return readyPostButton end
 pe:PostAuctionBulkCurrent()
 check("Bulk: Post next confirmed by the hook moves on, not back to waiting", bulk.posted == 1 and bulk.phase == "selecting")
-pe.TryClickAuctionPostButton = function() return false end
+pe.GetReadyAuctionPostButton = function() return nil end
 bulk = bulkWaitingFor(2589, "waiting_button")
 bulk.nextPostAt = 0
 pe:PostAuctionBulkCurrent()
@@ -261,7 +259,7 @@ pe:OnAuctionHouseAuctionCreated()
 check("Bulk: a late created event leaves the next item waiting", bulk.index == 2 and bulk.posted == 1 and bulk.phase == "waiting_button")
 -- The post key: Post next while a job runs, otherwise the game's post button with the AH open
 local clicks = 0
-pe.TryClickAuctionPostButton = function() clicks = clicks + 1 return true end
+pe.GetReadyAuctionPostButton = function() return { Click = function() clicks = clicks + 1 end } end
 pe.IsAuctionHouseFrameOpen = function() return true end
 bulk = bulkWaitingFor(2589, "waiting_button")
 bulk.nextPostAt = 0
@@ -273,6 +271,15 @@ check("Post key: without a job it presses the game's post button", clicks == 2)
 pe.IsAuctionHouseFrameOpen = function() return false end
 pe:PressAuctionPostKey()
 check("Post key: does nothing with the auction house closed", clicks == 2)
+-- The secure post key: the click between the two halves is the game's, not ours
+pe.IsAuctionHouseFrameOpen = function() return true end
+bulk = bulkWaitingFor(2589, "waiting_button")
+bulk.nextPostAt = 0
+local toClick = pe:BeginAuctionPost()
+check("Post key: names the button to click and marks the item clicked", toClick ~= nil and bulk.phase == "waiting_confirmation" and clicks == 2)
+check("Post key: nothing more to click while it waits for the confirmation", pe:BeginAuctionPost() == nil)
+pe:FinishAuctionPost()
+check("Post key: then waits for the confirmation", bulk.phase == "waiting_confirmation" and bulk.status ~= nil)
 pe:GetState().auctionBulk = nil
 timers = {}
 

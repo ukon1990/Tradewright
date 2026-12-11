@@ -108,6 +108,31 @@ local function onCatcherClick(catcher, mouseButton)
 	end
 end
 
+-- The bag or bank window a slot is drawn in.
+local function windowOf(button)
+	for _, f in ipairs(Tradewright:GetBagWindows()) do
+		local frame = button
+		while frame do
+			if frame == f then
+				return f
+			end
+			frame = frame:GetParent()
+		end
+	end
+	return nil
+end
+
+--- The actions menu for one live slot, as a right-click with Ctrl or Alt opens it: for the selected
+--- stacks when the slot is one of them, else for its own stack. The controller's way to it.
+function Tradewright:ShowBagSlotMenu(button)
+	local item, f = button.ahItem, windowOf(button)
+	if not (item and item.bag and f and f.view.live) then
+		return
+	end
+	local items = ownedBy(f.view) and self:IsBagSlotSelected(item) and #picked > 0 and picked or { item }
+	self:ShowBagActionMenu(items, f.view.place, button)
+end
+
 local function createCatcher(f)
 	local catcher = CreateFrame("Button", nil, f)
 	catcher:SetAllPoints(f.scroll)
@@ -115,6 +140,7 @@ local function createCatcher(f)
 	catcher:RegisterForClicks("LeftButtonUp", "RightButtonUp")
 	catcher:SetScript("OnClick", onCatcherClick)
 	catcher.window = f
+	catcher.gamepadSkip = true -- the controller reaches the slots under it
 	catcher:Hide()
 	return catcher
 end

@@ -424,7 +424,7 @@ function Tradewright:CreateDashboardFrame()
 	self:ApplyDashboardTabVisibility()
 	self:ApplyThemeToUI()
 	self:UpdateDynamicPanelLayering("dashboard_created")
-	self:EnableGamepadNavigation(frame)
+	self:EnableGamepadNavigation()
 	frame:Hide()
 	return frame
 end

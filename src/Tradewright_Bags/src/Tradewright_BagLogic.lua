@@ -514,3 +514,20 @@ function BagLogic.TabOrder(characters, currentKey, limit, pinnedKey)
 	end
 	return keys
 end
+
+--- Whether the bag window should show after the game's bag functions ran. `called` holds which kinds
+--- ran (`toggle`, `open`); `wasOpen` and `isOpen` say whether a game bag was open before and is now.
+--- Closing the window leaves the game's bags open (closing them from addon code would taint the
+--- game's bag code), so a toggle flips the window rather than copying the game's state.
+function BagLogic.WindowShownAfter(called, wasOpen, isOpen, windowShown)
+	if isOpen ~= wasOpen then
+		if called.toggle then
+			return not windowShown
+		end
+		return isOpen
+	end
+	if called.open and isOpen then
+		return true
+	end
+	return windowShown
+end

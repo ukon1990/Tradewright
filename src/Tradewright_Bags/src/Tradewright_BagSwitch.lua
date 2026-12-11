@@ -2,18 +2,25 @@ local _, Tradewright = ...
 
 local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return text end })
 -- The on/off switch of the bag window. On: the game's bag frames are parked under a
--- hidden frame and the Tradewright window is shown whenever one of them is open, so the bag key,
--- merchants and mail keep driving the game's own open/close logic. Off: the frames get their
--- parents back. Nothing global is replaced, so switching needs no reload.
+-- hidden frame and the Tradewright window follows the game's bag functions, so the bag key,
+-- merchants and mail keep driving the game's own open/close logic. This addon never calls those
+-- functions itself. Off: the frames get their parents back. Nothing global is replaced, so
+-- switching needs no reload.
 
+-- What each of the game's bag functions does to the window; see BagLogic.WindowShownAfter.
 local BAG_FUNCTIONS = {
-	"ToggleAllBags", "OpenAllBags", "CloseAllBags", "ToggleBackpack", "OpenBackpack", "CloseBackpack",
-	"ToggleBag", "OpenBag", "CloseBag",
+	ToggleAllBags = "toggle", ToggleBackpack = "toggle", ToggleBag = "toggle",
+	-- The controller's radial menu calls this one directly.
+	ToggleBackpack_Combined = "toggle", ToggleBag_Combined = "toggle",
+	OpenAllBags = "open", OpenBackpack = "open", OpenBag = "open",
+	CloseAllBags = "close", CloseBackpack = "close", CloseBag = "close",
 }
 
 local hiddenParent
 local originalParents = {}
 local hooked, syncPending = false, false
+local called = {} -- kinds of bag functions run since the last sync
+local wasOpen = false -- whether a game bag was open at the last sync
 
 local function gameBagFrames()
 	local frames = {}
@@ -42,13 +49,17 @@ end
 local function sync()
 	syncPending = false
 	local pe = Tradewright
+	local isOpen = anyGameBagOpen()
 	if pe:IsBagWindowEnabled() then
-		pe:SetBagWindowShown(anyGameBagOpen())
+		local window = pe.ui.bagWindow
+		pe:SetBagWindowShown(pe.BagLogic.WindowShownAfter(called, wasOpen, isOpen, window ~= nil and window:IsShown()))
 	end
+	called, wasOpen = {}, isOpen
 end
 
 -- One bag function often calls another; look once, after they have all run.
-local function requestSync()
+local function requestSync(kind)
+	called[kind] = true
 	if syncPending then
 		return
 	end
@@ -61,9 +72,9 @@ local function installHooks()
 		return
 	end
 	hooked = true
-	for _, name in ipairs(BAG_FUNCTIONS) do
+	for name, kind in pairs(BAG_FUNCTIONS) do
 		if type(_G[name]) == "function" then
-			hooksecurefunc(name, requestSync)
+			hooksecurefunc(name, function() requestSync(kind) end)
 		end
 	end
 end
@@ -95,7 +106,8 @@ function Tradewright:ApplyBagTakeover()
 	if self:IsBagWindowEnabled() then
 		installHooks()
 		hideGameBags()
-		sync()
+		wasOpen = anyGameBagOpen()
+		self:SetBagWindowShown(wasOpen)
 	else
 		showGameBags()
 		self:SetBagWindowShown(false)
@@ -113,13 +125,12 @@ function Tradewright:SetBagWindowEnabled(enabled)
 	end
 end
 
---- The window was closed by its button or Escape: close the game's parked bags too, so the next
---- press of the bag key opens again. It also ends the bank session it stood in for.
+--- The window was closed by its button, Escape or the controller. It also ends the bank session it
+--- stood in for. The game's bags are left as they are: closing them from here would run the game's
+--- bag code as addon code, and the actions it then starts (using an item, Pick Lock) get blocked.
+--- The next press of the bag key flips the window back open (see BagLogic.WindowShownAfter).
 function Tradewright:OnBagWindowClosed()
 	self:CloseBagBank()
-	if self:IsBagWindowEnabled() and anyGameBagOpen() and CloseAllBags then
-		CloseAllBags()
-	end
 end
 
 -- `/tw bags [on|off]`: Tradewright_Data.lua is at its size limit, so the command is added here.

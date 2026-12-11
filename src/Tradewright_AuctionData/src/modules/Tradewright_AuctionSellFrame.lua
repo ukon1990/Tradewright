@@ -144,11 +144,11 @@ function Tradewright:GetAuctionPostButton()
 	return nil
 end
 
-function Tradewright:TryClickAuctionPostButton()
+--- The game's Post button when it can be clicked now, else nil.
+function Tradewright:GetReadyAuctionPostButton()
 	local button = self:GetAuctionPostButton()
-	if button and button.IsEnabled and button:IsEnabled() and button.Click then
-		button:Click()
-		return true
+	if button and button.IsEnabled and button:IsEnabled() then
+		return button
 	end
-	return false
+	return nil
 end

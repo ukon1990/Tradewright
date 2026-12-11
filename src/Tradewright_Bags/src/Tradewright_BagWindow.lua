@@ -542,6 +542,11 @@ function Tradewright:RequestBagWindowRefresh()
 	end)
 end
 
+-- With a controller the marker starts on the first bag slot.
+local function isBagSlot(control)
+	return control.gamepadSecureClick == true
+end
+
 --- Show or hide the window. Opening always starts on the logged-in character's bags.
 function Tradewright:SetBagWindowShown(shown)
 	local f = self.ui.bagWindow
@@ -552,12 +557,16 @@ function Tradewright:SetBagWindowShown(shown)
 		return
 	end
 	f = self:EnsureBagWindow()
-	if not f:IsShown() then
+	local opening = not f:IsShown()
+	if opening then
 		f.view.tab, f.view.mode, f.view.hoverBag = self:GetCharacterKey(), "bags", nil
 		f.scroll:SetVerticalScroll(0)
 		f:Show()
 	end
 	self:RefreshBagWindow()
+	if opening and self.FocusGamepadWindow then
+		self:FocusGamepadWindow(f, isBagSlot)
+	end
 end
 
 --- The bank was opened: show the window on the logged-in character's Bank view.

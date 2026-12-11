@@ -287,32 +287,39 @@ function Tradewright:ContinueAuctionBulkPost()
 	end)
 end
 
---- Posts the item waiting in the sell frame. Must run from a real click: the client rejects
---- auction posts that don't come from a hardware event, so bulk posting is one click per auction.
-function Tradewright:PostAuctionBulkCurrent()
+-- Posting is split around the click of the game's Post button, so the post key can make that click
+-- from its secure button: clicked from addon code, the game's post code (and the confirmation popup
+-- it may show) runs as addon code, which later gets the game's own controller actions blocked.
+
+--- Before the click: the game's Post button to click, or nil when there is nothing to post now.
+--- During a job it marks the waiting item as clicked first, as the post hook runs inside the click.
+function Tradewright:BeginAuctionPost()
 	local bulk = self:GetState().auctionBulk
-	if not bulk or bulk.running ~= true or bulk.paused == true or bulk.phase ~= "waiting_button" then
-		return
+	if not (bulk and bulk.running == true) then
+		return self:IsAuctionHouseFrameOpen() and self:GetReadyAuctionPostButton() or nil
 	end
-	local nowSec = GetTime()
-	if nowSec < (bulk.nextPostAt or 0) then
-		return
+	if bulk.paused == true or bulk.phase ~= "waiting_button" or GetTime() < (bulk.nextPostAt or 0) then
+		return nil
 	end
-	local name = self:GetItemDisplayName(bulk.currentItemID)
-	-- Set before the click: the post hook runs inside Click() and confirms the item at once.
-	bulk.phase = "waiting_confirmation"
-	bulk.confirmationStartedAt = nowSec
-	if not self:TryClickAuctionPostButton() then
-		bulk.phase = "waiting_button"
-		bulk.status = string.format(L["Auction house not ready, click again: %s"], name)
+	local button = self:GetReadyAuctionPostButton()
+	if not button then
+		bulk.status = string.format(L["Auction house not ready, click again: %s"], self:GetItemDisplayName(bulk.currentItemID))
 		self:RefreshAuctionHousePanel()
-		return
+		return nil
 	end
-	if bulk.phase ~= "waiting_confirmation" then
-		return -- already confirmed by the post hook
+	bulk.phase = "waiting_confirmation"
+	bulk.confirmationStartedAt = GetTime()
+	return button
+end
+
+--- After the click: unless the post hook already confirmed the job's item, wait for the confirmation.
+function Tradewright:FinishAuctionPost()
+	local bulk = self:GetState().auctionBulk
+	if not (bulk and bulk.running == true and bulk.phase == "waiting_confirmation") then
+		return
 	end
 	local token = bulk.token
-	bulk.status = string.format(L["Waiting for confirmation: %s"], name)
+	bulk.status = string.format(L["Waiting for confirmation: %s"], self:GetItemDisplayName(bulk.currentItemID))
 	self:DebugLog("AH", "bulk click post", {
 		string.format(L["itemID=%s token=%s"], tostring(bulk.currentItemID), tostring(token)),
 	})
@@ -322,16 +329,28 @@ function Tradewright:PostAuctionBulkCurrent()
 	end)
 end
 
---- The post key (key binding or /tw post in a macro): Post next while a job waits on an item,
---- otherwise the game's own post button for the item in the sell frame. A key press is a hardware
---- event, so the client accepts the post as it does a click.
-function Tradewright:PressAuctionPostKey()
+-- Posts with a click from addon code. The client wants a hardware event for a post, so this runs
+-- only inside the player's own click or key press.
+local function postFromAddonCode(pe)
+	local button = pe:BeginAuctionPost()
+	if button then
+		button:Click()
+		pe:FinishAuctionPost()
+	end
+end
+
+--- Post next in the side panel: posts the item waiting in the sell frame, one click per auction.
+function Tradewright:PostAuctionBulkCurrent()
 	local bulk = self:GetState().auctionBulk
 	if bulk and bulk.running == true then
-		self:PostAuctionBulkCurrent()
-	elseif self:IsAuctionHouseFrameOpen() then
-		self:TryClickAuctionPostButton()
+		postFromAddonCode(self)
 	end
+end
+
+--- `/tw post` in a macro: Post next while a job waits on an item, otherwise the game's own Post
+--- button. The post key does the same through its secure button (Tradewright_ActionKey.lua).
+function Tradewright:PressAuctionPostKey()
+	postFromAddonCode(self)
 end
 
 function Tradewright:ToggleAuctionBulkPause()

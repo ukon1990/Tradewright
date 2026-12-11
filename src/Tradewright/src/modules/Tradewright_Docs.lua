@@ -20,8 +20,12 @@ PROFESSION PANEL
 • Recipes are saved again when you close the window, if they changed. /tw rescan reads the open profession anew.
 
 CONTROLLER
-With the Tradewright window open and out of combat (PlayStation buttons in brackets):
-• D-pad moves the gold marker. A (Cross) clicks, X (Square) right-clicks, B (Circle) goes back or closes.
+With the Tradewright window, the bags or the bank open and out of combat (PlayStation buttons in brackets):
+• D-pad moves the gold marker, also from one window to the next. Y (Triangle) jumps to the next open window.
+• A (Cross) clicks, X (Square) right-clicks, B (Circle) goes back or closes.
+• In the bags, A picks up or puts down an item and X uses it, as the mouse buttons do. Pick Lock works too.
+• Y on a bag item opens its actions menu (move, sell, details and more).
+• The bar under the window shows what each button does where the marker is.
 • LB and RB (L1, R1) change tab. LT and RT (L2, R2) scroll. Buttons you use as Shift, Ctrl or Alt keep doing that.
 • Settings, Keybinds sets a button that opens the window. Settings, General switches the controller off here.]=],
 	},
