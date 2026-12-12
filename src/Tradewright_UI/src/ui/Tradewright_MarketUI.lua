@@ -9,16 +9,18 @@ local PAD = 10
 
 -- "12g 40s over 14 days", or why there is none yet.
 local function usualPriceText(pe, rowData)
-	local usual = pe.GetUsualPrice and pe:GetUsualPrice(rowData.storageKey)
+	local usual, fromServer = pe:GetUsualPriceWithServer(rowData.storageKey)
 	if not usual then
 		return L["Needs scans on 5 days"]
+	elseif fromServer then
+		return pe:FormatCopperFull(usual.usual) .. L[" (server)"]
 	end
 	return string.format(L["%s over %d days"], pe:FormatCopperFull(usual.usual), usual.days)
 end
 
 local function usualRangeText(pe, rowData)
-	local usual = pe.GetUsualPrice and pe:GetUsualPrice(rowData.storageKey)
-	if not usual then
+	local usual = pe:GetUsualPriceWithServer(rowData.storageKey)
+	if not (usual and usual.low) then
 		return "-"
 	end
 	return string.format("%s – %s", pe:FormatCopperShort(usual.low), pe:FormatCopperShort(usual.high))
@@ -30,20 +32,12 @@ local function sellsPerDay(pe, rowData)
 	return sells and sells.perDay, sells and sells.confidence
 end
 
--- "12" for a busy item, "0.4" for a slow one.
-local function sellsText(perDay)
-	if perDay >= 10 then
-		return Tradewright:FormatNumberGrouped(math.floor(perDay + 0.5))
-	end
-	return string.format("%.1f", perDay)
-end
-
 local function sellsFactText(pe, rowData)
 	local perDay, confidence = sellsPerDay(pe, rowData)
 	if not perDay then
 		return L["Needs two scans a day apart or less"]
 	end
-	return sellsText(perDay) .. (({ few = L[" (few sales seen)"], server = L[" (server)"] })[confidence] or "")
+	return pe:FormatSellsPerDay(perDay) .. (({ few = L[" (few sales seen)"], server = L[" (server)"] })[confidence] or "")
 end
 
 local function supplyFactText(pe, rowData)
@@ -60,7 +54,7 @@ local function sellsColumn(pe)
 		sortValue = function(row) return sellsPerDay(pe, row) or 0 end,
 		getText = function(row)
 			local perDay = sellsPerDay(pe, row)
-			return perDay and sellsText(perDay) or "-"
+			return perDay and pe:FormatSellsPerDay(perDay) or "-"
 		end,
 	}
 end
@@ -102,7 +96,7 @@ end
 -- The Market table's "Usual" and "Vs usual" columns; "-" until an item has 5 days of scans.
 local function usualColumns(pe)
 	local function usualOf(row)
-		local usual = pe.GetUsualPrice and pe:GetUsualPrice(row.storageKey)
+		local usual = pe:GetUsualPriceWithServer(row.storageKey)
 		return usual and usual.usual
 	end
 	local function vsUsual(row)

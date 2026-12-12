@@ -43,14 +43,6 @@ local function planFor(pe, row)
 	return plan
 end
 
--- "12" for a busy item, "0.4" for a slow one.
-local function perDayText(pe, perDay)
-	if perDay >= 10 then
-		return pe:FormatNumberGrouped(math.floor(perDay + 0.5))
-	end
-	return string.format("%.1f", perDay)
-end
-
 --- Append "Sales a day", "Make" and "Cooldown" to the Crafts table columns.
 function Tradewright:AddCraftPlanningColumns(columns)
 	local pe = self
@@ -61,7 +53,7 @@ function Tradewright:AddCraftPlanningColumns(columns)
 		sortValue = function(row) return planFor(pe, row).sellsPerDay or -1 end,
 		getText = function(row)
 			local perDay = planFor(pe, row).sellsPerDay
-			return perDay and perDayText(pe, perDay) or "-"
+			return perDay and pe:FormatSellsPerDay(perDay) or "-"
 		end,
 	}
 	columns[#columns + 1] = {

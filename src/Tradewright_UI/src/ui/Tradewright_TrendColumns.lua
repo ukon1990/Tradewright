@@ -41,11 +41,6 @@ function Tradewright:ListedTrendColumn()
 		value = function(row) return itemTrend(pe, row, "quantity") end })
 end
 
--- "12" for a busy item, "0.4" for a slow one.
-local function perDayText(perDay)
-	return perDay >= 10 and Tradewright:FormatNumberGrouped(math.floor(perDay + 0.5)) or string.format("%.1f", perDay)
-end
-
 local function outputSales(pe, row)
 	if not (pe.GetItemPriceSignals and row.outputItemID) then
 		return nil
@@ -63,7 +58,7 @@ function Tradewright:CraftSalesColumn()
 		sortValue = function(row) return outputSales(pe, row) or -1 end,
 		getText = function(row)
 			local perDay = outputSales(pe, row)
-			return perDay and perDayText(perDay) or "-"
+			return perDay and pe:FormatSellsPerDay(perDay) or "-"
 		end,
 	}
 end

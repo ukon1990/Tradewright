@@ -30,6 +30,14 @@ local function quantile(sorted, q)
 	return sorted[lower] + (sorted[upper] - sorted[lower]) * (pos - lower)
 end
 
+--- Sales a day as text: "12" (whole, grouped by `formatNumber`) for a busy item, "0.4" for a slow one.
+function MarketSignals.PerDayText(perDay, formatNumber)
+	if perDay >= 10 then
+		return formatNumber(math.floor(perDay + 0.5))
+	end
+	return string.format("%.1f", perDay)
+end
+
 function MarketSignals.Median(values)
 	return quantile(sortedNumbers(values), 0.5)
 end

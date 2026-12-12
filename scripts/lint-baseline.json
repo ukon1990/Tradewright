@@ -260,7 +260,7 @@
    },
    "AuctionLogic.SummarizeOwnedAuctions": {
     "ccn": [
-     15
+     14
     ]
    }
   },
@@ -345,7 +345,7 @@
    },
    "MarketLogic.ClassifyMarketItem": {
     "ccn": [
-     23
+     22
     ]
    },
    "MarketLogic.NormalizeMarketSnapshotFields": {
@@ -621,14 +621,6 @@
     ],
     "ccn": [
      25
-    ]
-   },
-   "Tradewright:ResolveCurrentAuctionPrice": {
-    "lines": [
-     60
-    ],
-    "ccn": [
-     14
     ]
    }
   },
@@ -1362,10 +1354,10 @@
   "src/Tradewright_UI/src/ui/Tradewright_ItemDetailGraph.lua": {
    "Tradewright:ApplyItemDetailTimeSeriesGraph": {
     "lines": [
-     194
+     192
     ],
     "ccn": [
-     27
+     26
     ]
    },
    "qtyTooltip": {

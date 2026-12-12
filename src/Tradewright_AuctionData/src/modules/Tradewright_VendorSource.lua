@@ -91,6 +91,30 @@ function Tradewright:GetVendorSource(itemID)
 	return itemID and VendorLogic.Lookup(itemID, self:GetSellers(itemID), directorySellers(itemID)) or nil
 end
 
+-- What buying one from a vendor costs: the one vendor buy price every craft cost reads
+-- (GetReagentUnitPrice, vendor-sourced recipes). Only vendors whose stock does not run out count
+-- (VendorLogic.Lookup). Read for every recipe the Crafts tab prices, so kept a minute.
+local VENDOR_PRICE_TTL_SECONDS = 60
+local vendorPrices, vendorPricesAt = {}, 0
+
+--- What a vendor asks for one `itemID` (the cheapest known seller, else the usual price of a common
+--- supply), or nil when no vendor is known to sell it.
+function Tradewright:GetVendorUnitPrice(itemID)
+	itemID = tonumber(itemID)
+	if not itemID then
+		return nil
+	end
+	local now = time()
+	if now - vendorPricesAt > VENDOR_PRICE_TTL_SECONDS then
+		vendorPrices, vendorPricesAt = {}, now
+	end
+	if vendorPrices[itemID] == nil then
+		local info = self:GetVendorSource(itemID)
+		vendorPrices[itemID] = info and info.price or false
+	end
+	return vendorPrices[itemID] or nil
+end
+
 --- Vendor advice for a cart row: `{ price, exact, cheaper }` and the vendor source, or nil.
 function Tradewright:GetCartVendorAdvice(row)
 	local info = row and self:GetVendorSource(row.itemID)

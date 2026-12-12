@@ -9,7 +9,7 @@ local CONFIRM_SECONDS = 5
 
 local function auctionPriceOf(itemID)
 	local pe = Tradewright
-	return pe.GetNativeAhPrice and pe:GetNativeAhPrice(itemID) or nil
+	return pe.GetItemMarketPrice and (pe:GetItemMarketPrice(itemID)) or nil
 end
 
 --- Auction price of an item in copper, or nil when unknown.

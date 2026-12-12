@@ -387,7 +387,7 @@ do
 		and quest.detailText == "Dirge Quikcleave · skill 225 · level 35")
 	quest.training.items = { { itemID = 8932, quantity = 20 }, { itemID = 7974, quantity = 10 } }
 	function pe:GetAuctionCartEffectiveHave(itemID) return itemID == 8932 and 5 or 10 end
-	function pe:ResolveReagentUnitPrice(itemID) return itemID == 8932 and 30 or nil end
+	function pe:GetReagentUnitPrice(itemID) return itemID == 8932 and 30 or nil end
 	local cart = { lines = {} }
 	function pe:GetCurrentCart() return cart end
 	function pe:AddCartLine(fields)

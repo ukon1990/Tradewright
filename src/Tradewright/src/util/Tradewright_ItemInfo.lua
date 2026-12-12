@@ -191,21 +191,6 @@ function Tradewright:CurrencyDescriptorFromID(currencyID)
 	return self:SanitizeValue(info)
 end
 
---- Copper to buy one item from a vendor (Retail C_Item); nil if not sold by vendors.
-function Tradewright:GetItemVendorPurchaseCopper(itemID)
-	itemID = tonumber(itemID)
-	if not itemID then
-		return nil
-	end
-	if C_Item and C_Item.GetItemVendorPrice then
-		local c = tonumber(C_Item.GetItemVendorPrice(itemID))
-		if c and c > 0 then
-			return c
-		end
-	end
-	return nil
-end
-
 --- Whether the item can be worn (gear): the game's own Ctrl-click tries it on.
 function Tradewright:IsGearItem(itemID)
 	local isEquippable = C_Item and C_Item.IsEquippableItem or IsEquippableItem

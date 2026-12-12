@@ -26,7 +26,7 @@ local function auctionNet(price, opts)
 	if not (usual and sells) or sells < option(opts, "minSellsPerDay", 1) then
 		return nil
 	end
-	return usual * (1 - option(opts, "cut", Tradewright.DEFAULT_AUCTION_CUT))
+	return Tradewright.AuctionLogic.AfterCut(usual, option(opts, "cut", Tradewright.DEFAULT_AUCTION_CUT))
 end
 
 --- What one looted item counts for. `price = { vendor, usual, sellsPerDay }`, any of them nil.
@@ -231,7 +231,7 @@ local function targetRow(item, source, opts)
 	}
 	if source then
 		row.source, row.sourcePerHour = source.farm, source.perHour
-		row.yoursPerHour = source.perHour * usual * (1 - option(opts, "cut", Tradewright.DEFAULT_AUCTION_CUT))
+		row.yoursPerHour = source.perHour * (Tradewright.AuctionLogic.AfterCut(usual, option(opts, "cut", Tradewright.DEFAULT_AUCTION_CUT)) or 0)
 	end
 	return row
 end

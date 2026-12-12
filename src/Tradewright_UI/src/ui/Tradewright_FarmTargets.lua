@@ -23,7 +23,7 @@ local HELP = L["Trade goods ranked by the gold that changes hands in them each d
 -- A candidate for one scanned trade good: full when it has a usual price and sales a day, an early estimate
 -- (latest price, sales if known) when `early` is on, otherwise nil.
 local function targetCandidate(pe, itemID, row, early)
-	local usual = pe:GetUsualPrice(row.storageKey)
+	local usual = pe:GetUsualPriceWithServer(row.storageKey)
 	local sells = pe:GetSellsPerDay(row.storageKey)
 	local item = { itemID = itemID, storageKey = row.storageKey, quantity = row.quantity, supplyChange = row.supplyChange }
 	if usual and sells then
@@ -78,13 +78,6 @@ function Tradewright:GetFarmTargetRows(onReady)
 	return rows, Farm.FarmTargetsEmptyText({ tradeGoods = tradeGoods, priced = #candidates }, opts)
 end
 
-local function perDayText(pe, perDay)
-	if perDay >= 10 then
-		return pe:FormatNumberGrouped(math.floor(perDay + 0.5))
-	end
-	return string.format("%.1f", perDay)
-end
-
 local function targetDetail(pe, row)
 	if row.early then
 		local basis = (row.days or 0) > 0 and string.format(L["%d of 5 days"], row.days) or L["latest scan only"]
@@ -99,7 +92,7 @@ local function salesColumns(pe)
 	local sells = {
 		id = "sellsPerDay", label = L["Sales a day"], justifyH = "RIGHT", width = 70, sortable = true, defaultSort = "desc",
 		sortValue = function(row) return row.sellsPerDay or -1 end,
-		getText = function(row) return row.sellsPerDay and perDayText(pe, row.sellsPerDay) or "?" end,
+		getText = function(row) return row.sellsPerDay and pe:FormatSellsPerDay(row.sellsPerDay) or "?" end,
 	}
 	local traded = pe:MoneyColumn({ id = "traded", label = L["Traded a day"], field = "tradedPerDay", width = 86, sortValue = pe.FarmLogic.TargetRank })
 	return sells, traded

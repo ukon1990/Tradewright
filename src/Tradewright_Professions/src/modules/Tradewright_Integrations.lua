@@ -90,15 +90,11 @@ local function serverObservation(self, itemID)
 	return price and { price = price, quantity = tonumber(row.quantity), seenAt = tonumber(row.updatedAt), source = "server" } or nil
 end
 
---- Market price of an item: the fresher of the pack's own auction data (scan or stored snapshot)
---- and the server's price from the website (Tradewright_Data, source "server"), whole (see
---- ServerDataLogic.Fresher). Returns copper, its source, when it was seen and the quantity listed
---- then; nil when neither has the item or price columns are switched off.
-function Tradewright:GetMarketEstimateCopper(itemID)
-	local st = self.db and self.db.settings or {}
-	if st.economyShowColumns == false then
-		return nil, nil
-	end
+--- Market price of an item, the one every view and craft cost shows: the fresher of the pack's own
+--- auction data (this session's scan or the stored snapshot) and the server's price from the website
+--- (Tradewright_Data, source "server"), whole (see ServerDataLogic.Fresher). Returns copper, its
+--- source, when it was seen and the quantity listed then; nil when neither has the item.
+function Tradewright:GetItemMarketPrice(itemID)
 	local cachedPrice, cachedSource, seenAt, quantity = self:GetLatestObservedAhPrice(itemID, { requireFresh = false })
 	local own = cachedPrice and cachedPrice > 0
 		and { price = cachedPrice, quantity = quantity, seenAt = seenAt, source = "cache:" .. tostring(cachedSource or "addon") } or nil
@@ -107,6 +103,20 @@ function Tradewright:GetMarketEstimateCopper(itemID)
 		return nil, nil
 	end
 	return chosen.price, chosen.source, chosen.seenAt, chosen.quantity
+end
+
+--- GetItemMarketPrice for the price and profit columns: nil when those are switched off in Settings.
+function Tradewright:GetMarketEstimateCopper(itemID)
+	local st = self.db and self.db.settings or {}
+	if st.economyShowColumns == false then
+		return nil, nil
+	end
+	return self:GetItemMarketPrice(itemID)
+end
+
+--- Sales a day as every table and tooltip shows it (MarketSignals.PerDayText).
+function Tradewright:FormatSellsPerDay(perDay)
+	return self.MarketSignals.PerDayText(perDay, function(n) return self:FormatNumberGrouped(n) end)
 end
 
 function Tradewright:FormatNumberGrouped(value)

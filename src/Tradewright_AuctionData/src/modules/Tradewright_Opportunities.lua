@@ -8,10 +8,11 @@ local function allowEarly(pe)
 	return pe:GetSetting("opportunities.allowEarly", false) == true
 end
 
---- Usual price for the Opportunities lists: the full one (5+ days) or, with early rows allowed in Settings,
---- one from 2 to 4 days. Returns the usual price, or nil, and whether it is early.
+--- Usual price for the Opportunities lists: the full one (GetUsualPriceWithServer: your own from 5+ days,
+--- or the server's) or, with early rows allowed in Settings, your own from 2 to 4 days. Returns the
+--- usual price, or nil, and whether it is early.
 function Tradewright:GetOpportunityUsual(storageKey)
-	local usual = self:GetUsualPrice(storageKey)
+	local usual = self:GetUsualPriceWithServer(storageKey)
 	if usual or not (allowEarly(self) and self.GetEarlyUsualPrice) then
 		return usual, false
 	end

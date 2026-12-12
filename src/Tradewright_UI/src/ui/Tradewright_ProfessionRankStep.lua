@@ -82,7 +82,7 @@ local function itemsStillNeeded(pe, training)
 	for _, item in ipairs(training.items or {}) do
 		local held = pe.GetAuctionCartEffectiveHave and pe:GetAuctionCartEffectiveHave(item.itemID) or 0
 		if held < item.quantity then
-			local unitPrice = pe.ResolveReagentUnitPrice and pe:ResolveReagentUnitPrice(item.itemID) or nil
+			local unitPrice = pe.GetReagentUnitPrice and pe:GetReagentUnitPrice(item.itemID) or nil
 			needed[#needed + 1] = { itemID = item.itemID, quantity = item.quantity - held, unitPrice = unitPrice }
 		end
 	end

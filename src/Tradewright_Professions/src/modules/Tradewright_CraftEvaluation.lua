@@ -71,11 +71,7 @@ local function craftEvalVendorBuyCopper(self, evaluation, id)
 	if not evaluation.vendorRecipe then
 		return nil
 	end
-	local vb = self:GetItemVendorPurchaseCopper(id)
-	if vb and vb > 0 then
-		return vb
-	end
-	return nil
+	return self.GetVendorUnitPrice and self:GetVendorUnitPrice(id) or nil
 end
 
 local function craftEvalSaleUnit(self, evaluation, id)
@@ -86,29 +82,15 @@ local function craftEvalSaleUnit(self, evaluation, id)
 	return self:GetMarketEstimateCopper(id)
 end
 
-local function craftEvalMatUnit(self, evaluation, id)
-	local vb = craftEvalVendorBuyCopper(self, evaluation, id)
-	if vb then
-		return vb, "Vendor"
-	end
-	if evaluation.useLedgerMats then
-		local ledgerAvg = self:LedgerAverageUnitBuyCopper(id, nil)
-		if ledgerAvg then
-			return ledgerAvg, "Ledger"
-		end
-	end
-	local marketEstimate, marketSource = self:GetMarketEstimateCopper(id)
-	if marketEstimate and marketEstimate > 0 then
-		return marketEstimate, marketSource
-	end
-	return nil, nil
-end
-
+-- A reagent's unit price by the shared rule (GetReagentUnitPrice), with this evaluation's cost basis
+-- and the vendor price of a vendor-sourced recipe.
 local function craftEvalPickUnit(self, evaluation, id)
 	if evaluation.sourceMode == "market_only" then
 		return craftEvalSaleUnit(self, evaluation, id)
 	end
-	return self:CheapestMaterialUnit(id, craftEvalMatUnit(self, evaluation, id))
+	return self:GetReagentUnitPrice(id, {
+		costBasis = evaluation.useLedgerMats and "auto" or "market", vendorPrice = craftEvalVendorBuyCopper(self, evaluation, id),
+	})
 end
 
 local function newCraftEvalInventoryLookup(self)
@@ -200,7 +182,8 @@ local function resolveCraftEvalSale(self, evaluation)
 	end
 	saleGross, saleSrc = applyCraftEvalLedgerSale(self, evaluation, saleGross, saleSrc)
 	evaluation.saleGross, evaluation.saleSrc = saleGross, saleSrc
-	evaluation.saleNet = saleGross and self:ApplyAhCutToSaleCopper(saleGross) or nil
+	-- Sold to a vendor, nothing goes to the auction house.
+	evaluation.saleNet = saleSrc == "Vendor sell" and saleGross or self:ApplyAhCutToSaleCopper(saleGross)
 end
 
 local function craftEvalProfitBlocked(evaluation)

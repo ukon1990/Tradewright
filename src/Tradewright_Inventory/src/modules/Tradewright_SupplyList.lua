@@ -74,7 +74,7 @@ end
 --- What is known about getting an item, for SupplyListLogic.SourceOptions and BestPlace: who else
 --- holds it, a vendor and its price, the auction price, and the cheapest craft on your characters.
 function Tradewright:GetSupplyPlaceFacts(itemID)
-	local auctionPrice = self.GetNativeAhPrice and self:GetNativeAhPrice(itemID) or nil
+	local auctionPrice = self.GetItemMarketPrice and (self:GetItemMarketPrice(itemID)) or nil
 	local facts = { holders = self:GetItemHoldersOnOtherCharacters(itemID), auctionPrice = auctionPrice }
 	local advice = self.GetCartVendorAdvice and self:GetCartVendorAdvice({ itemID = itemID, estimatedUnitPrice = auctionPrice })
 	facts.soldByVendor, facts.vendorPrice = advice ~= nil, advice and advice.price

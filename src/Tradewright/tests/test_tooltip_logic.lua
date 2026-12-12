@@ -12,7 +12,7 @@ local function check(name, cond, detail)
 end
 
 local pe = {}
-for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_TooltipLogic.lua" }) do
+for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_MarketSignals.lua", "Tradewright_TooltipLogic.lua" }) do
 	local chunk, err = loadfile(root .. "/src/util/" .. file)
 	assert(chunk, err)
 	chunk("Tradewright", pe)
@@ -235,7 +235,7 @@ do
 		{ recipeName = "Bolt", professionName = "Tailoring", outputItemID = 10, outputQuantity = 1, reagents = { { itemId = 11, quantity = 5 } } },
 		{ recipeName = "Loss", outputItemID = 12, reagents = { { itemId = 11, quantity = 5 } } },
 		{ recipeName = "No price", outputItemID = 99, reagents = {} },
-	}, function(itemID) return prices[itemID] end)
+	}, { sale = function(itemID) return prices[itemID] end, reagent = function(itemID) return prices[itemID] end })
 	check("TopRecipes: unlearned recipes priced at market, losses and unpriced left out",
 		#unlearned == 1 and unlearned[1].profit == 300 and unlearned[1].unlearned)
 	local unlearnedBlock = TL.BuildLines({ price = 100, topRecipes = unlearned }, opts(true))

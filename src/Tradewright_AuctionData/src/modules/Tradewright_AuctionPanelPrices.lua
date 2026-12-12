@@ -7,38 +7,21 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local shared = Tradewright.AuctionShared
 local normalizeItemID = shared.normalizeItemID
 
+--- The panel's price when this visit has no live one: the item's market price (GetItemMarketPrice, the
+--- one every other view shows), with its source as the panel names it ("snapshot", "fallback:server").
 function Tradewright:GetAuctionPanelFallbackPrice(itemID)
 	itemID = normalizeItemID(itemID)
-	if not itemID then
+	local price, source, seenAt
+	if itemID then
+		price, source, seenAt = self:GetItemMarketPrice(itemID)
+	end
+	if not price then
 		return nil, "missing", nil
 	end
-
-	local function trySnapshot()
-		local summary = self:GetItemEconomySummary(itemID, {})
-		local snapshotPrice = summary and tonumber(summary.lastPrice) or nil
-		if snapshotPrice and snapshotPrice > 0 then
-			return snapshotPrice, "snapshot", summary and tonumber(summary.lastSeenAt) or nil
-		end
-		return nil
+	if source == "server" then
+		return price, "fallback:server", seenAt
 	end
-
-	local function tryMarketEstimate()
-		local fallbackPrice, fallbackSource = self:GetMarketEstimateCopper(itemID)
-		if fallbackPrice and fallbackPrice > 0 then
-			return fallbackPrice, "fallback:" .. tostring(fallbackSource or "market"), Tradewright:Now()
-		end
-		return nil
-	end
-
-	local sp, ss, sa = trySnapshot()
-	if sp then
-		return sp, ss, sa
-	end
-	local fp, fs, fa = tryMarketEstimate()
-	if fp then
-		return fp, fs, fa
-	end
-	return nil, "missing", nil
+	return price, (tostring(source):gsub("^cache:", "")), seenAt
 end
 
 function Tradewright:BuildAuctionPanelPriceState(itemID)

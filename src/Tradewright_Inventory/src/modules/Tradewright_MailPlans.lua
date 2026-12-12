@@ -350,13 +350,13 @@ function Tradewright:ClearMailKeepAmounts()
 	end
 end
 
---- Unit price for the review panel's Worth: the usual price, else the last scanned price.
+--- Unit price for the review panel's Worth: the usual price, else the market price.
 function Tradewright:GetMailItemUnitPrice(itemID)
-	local signals = self.GetItemPriceSignals and self:GetItemPriceSignals(itemID)
-	if signals and signals.usual then
-		return signals.usual
+	local usual = self.GetItemPriceSignals and self:GetItemPriceSignals(itemID)
+	if usual and usual.usual then
+		return usual.usual
 	end
-	return self.GetNativeAhPrice and self:GetNativeAhPrice(itemID) or nil
+	return self.GetItemMarketPrice and (self:GetItemMarketPrice(itemID)) or nil
 end
 
 --- The review rows and the destination of `panelPlan` (BuildMailPanelPlan, built when not given)

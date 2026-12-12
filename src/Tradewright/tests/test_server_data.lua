@@ -129,6 +129,7 @@ do
 		local pe = { ForeverLogic = {} }
 		load(pe, "/src/util/Tradewright_ForeverLogic.lua")
 		load(pe, "/src/util/Tradewright_ServerDataLogic.lua")
+		load(pe, "/src/util/Tradewright_AuctionLogic.lua")
 		load(pe, "/src/util/Tradewright_MarketLogic.lua")
 		local state = {}
 		local auction = { snapshot = { commodities = {}, items = { ["3:1084:2589"] = { p = 500, q = 3, n = 1, t = 990 } } }, history = {} }
@@ -139,6 +140,10 @@ do
 		pe.GetMarketListings = function() return auction.snapshot.commodities, auction.snapshot.items end
 		pe.Now = function() return 1000 end
 		pe.GetUsualPrice = function() return ownUsual end
+		pe.GetUsualPriceWithServer = function(self, key)
+			local row = self.GetServerMarketRow and self:GetServerMarketRow(key)
+			return self.ServerDataLogic.PickUsualPrice(ownUsual, row and row.usualPrice)
+		end
 		pe.GetServerMarketRow = serverRow and function() return serverRow end or nil
 		load(pe, "/../Tradewright_AuctionData/src/modules/Tradewright_MarketInsights.lua")
 		pe:GetMarketInsights()

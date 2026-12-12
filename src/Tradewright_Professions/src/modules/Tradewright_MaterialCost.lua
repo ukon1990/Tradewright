@@ -52,7 +52,8 @@ function Tradewright:GetRecipeOutputQuantityForCost(recipeData)
 	return 1
 end
 
---- Per-unit material cost estimate for a craft output item (copper), using the last seen auction price of each reagent.
+--- Per-unit material cost estimate for a craft output item (copper), each reagent priced as the Crafts
+--- tab prices it (GetReagentUnitPrice).
 function Tradewright:EstimateMatCostPerUnitForItem(characterData, itemID)
 	if not characterData or not itemID then
 		return nil
@@ -62,7 +63,7 @@ function Tradewright:EstimateMatCostPerUnitForItem(characterData, itemID)
 		return nil
 	end
 	local function unitPrice(rid)
-		return self.GetLatestObservedAhPrice and self:GetLatestObservedAhPrice(rid, { requireFresh = false }) or nil
+		return (self:GetReagentUnitPrice(rid))
 	end
 
 	local _, bestCostOrRecipe = self:FindBestRecipeForOutputItem(characterData, itemID, function(recipeData)

@@ -191,7 +191,7 @@ local function showSavedTooltip(button)
 		rows[#rows + 1] = { owner.name, ownerText(pe, owner) }
 	end
 	rows[#rows + 1] = { L["All characters"], pe:FormatNumberGrouped(total) }
-	local price = pe.GetNativeAhPrice and pe:GetNativeAhPrice(item.itemID)
+	local price = pe.GetItemMarketPrice and pe:GetItemMarketPrice(item.itemID)
 	if price and price > 0 then
 		rows[#rows + 1] = { L["Auction price each"], pe:FormatCopperShort(price) }
 	end

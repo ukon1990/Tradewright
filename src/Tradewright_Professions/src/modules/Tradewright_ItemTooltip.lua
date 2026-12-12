@@ -19,53 +19,33 @@ local function positive(value)
 	return value and value > 0 and value or nil
 end
 
--- The addon's own price: fresh cache, this session's scan, else the last snapshot; and when it was seen.
-local function ownPrice(pe, itemID, summary)
-	local price, seenAt, _
-	if pe.GetFreshAddonCachedPrice then
-		price, _, seenAt = pe:GetFreshAddonCachedPrice(itemID)
-	end
-	if not positive(price) and pe.GetNativeAhPrice then
-		price, _, seenAt = pe:GetNativeAhPrice(itemID)
-	end
-	if not positive(price) then
-		price, seenAt = summary.lastPrice, summary.lastSeenAt
-	end
-	return positive(price), tonumber(seenAt)
-end
-
--- The server's price of the item (Tradewright_Data, from the website), or nil.
-local function serverObservation(pe, itemID)
-	local price, row = nil, nil
-	if pe.GetServerItemPrice then
-		price, row = pe:GetServerItemPrice(itemID)
-	end
-	return price and { price = price, quantity = tonumber(row.quantity), seenAt = tonumber(row.updatedAt) } or nil
-end
-
--- The fresher of the addon's own price and the server's (ServerDataLogic.Fresher), used whole: the
--- price, how many are listed and how old it is come from the same side.
-local function fillPrice(pe, out, itemID, summary)
-	local price, seenAt = ownPrice(pe, itemID, summary)
-	local own = price and { price = price, quantity = tonumber((summary.snapshot or {}).sampleSize), seenAt = seenAt }
-	local chosen, side = pe.ServerDataLogic.Fresher(own, serverObservation(pe, itemID))
-	if not chosen then
+-- The item's market price (GetItemMarketPrice, the one the Crafts and Market tabs show), with how
+-- many are listed and how old it is from the same side.
+local function fillPrice(pe, out, itemID)
+	local price, source, seenAt, quantity = pe:GetItemMarketPrice(itemID)
+	if not price then
 		return
 	end
-	out.price, out.listed, out.priceFromServer = chosen.price, chosen.quantity, side == "server"
-	if chosen.seenAt then
+	out.price, out.listed, out.priceFromServer = price, tonumber(quantity), source == "server"
+	if seenAt then
 		local freshness = pe.GetAuctionPriceFreshnessWindowSeconds and pe:GetAuctionPriceFreshnessWindowSeconds() or 0
-		out.priceAge = pe:Now() - chosen.seenAt
+		out.priceAge = pe:Now() - seenAt
 		out.priceStale = out.priceAge > math.max(freshness, STALE_FLOOR_SECONDS)
 	end
 end
 
+-- Craft cost and profit as the Crafts tab works them out: the cost of one from the crafts engine's
+-- cheapest recipe on your characters (reagents by GetReagentUnitPrice), sold at the market price
+-- after the auction house cut. Without a known recipe, the average craft cost of the last 30 days.
 local function fillCraft(pe, out, itemID)
-	local craft = pe.GetItemHistoryStats and pe:GetItemHistoryStats(itemID, "crafting", "30d") or {}
-	out.craftCost = positive(craft.average) or positive(craft.latest)
-	local unit = out.price or out.estimate
-	if out.craftCost and unit then
-		out.profit = unit * (1 - out.cut) - out.craftCost
+	out.craftCost = pe.GetCraftUnitCost and positive((pe:GetCraftUnitCost(itemID)))
+	if not out.craftCost then
+		local craft = pe.GetItemHistoryStats and pe:GetItemHistoryStats(itemID, "crafting", "30d") or {}
+		out.craftCost = positive(craft.average) or positive(craft.latest)
+	end
+	local saleNet = pe:ApplyAhCutToSaleCopper(out.price or out.estimate)
+	if out.craftCost and saleNet then
+		out.profit = saleNet - out.craftCost
 		out.margin = out.profit / out.craftCost * 100
 	end
 end
@@ -90,8 +70,8 @@ end
 
 local function fillExtras(pe, out, itemID, summary)
 	out.vendor = pe.GetItemVendorSellCopper and pe:GetItemVendorSellCopper(itemID) or nil
-	local unit = out.price or out.estimate
-	out.vendorBeatsAh = out.vendor ~= nil and unit ~= nil and out.vendor > unit * (1 - out.cut)
+	local saleNet = pe:ApplyAhCutToSaleCopper(out.price or out.estimate)
+	out.vendorBeatsAh = out.vendor ~= nil and saleNet ~= nil and out.vendor > saleNet
 	out.protection = { mail = pe:GetItemProtectionKeep(itemID, "mail"), post = pe:GetItemProtectionKeep(itemID, "post") }
 	out.supplies = pe.GetSupplyForItem and pe:GetSupplyForItem(itemID) or nil
 	out.avgSale = tonumber(summary.avgSale)
@@ -171,11 +151,12 @@ end
 -- times a second, so both answers are kept for a minute.
 local recipeUseCache, detailCache, recipeUseAt = {}, {}, 0
 
--- Market copper of an item, or nil; prices the recipes no character has learned.
-local function marketPriceOf(itemID)
-	local pe = Tradewright
-	return pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(itemID)) or nil
-end
+-- What the recipes no character has learned are priced with: the crafted item at its market price,
+-- each reagent as the Crafts tab prices it.
+local UNLEARNED_PRICES = {
+	sale = function(itemID) return (Tradewright:GetMarketEstimateCopper(itemID)) end,
+	reagent = function(itemID) return (Tradewright:GetReagentUnitPrice(itemID)) end,
+}
 local function recipeUse(pe, itemID)
 	if not pe.GetItemRecipeRelationships then
 		return nil
@@ -193,6 +174,11 @@ local function recipeUse(pe, itemID)
 	return recipeUseCache[itemID]
 end
 
+-- A reagent's unit price as the Crafts tab takes it (GetReagentUnitPrice).
+local function reagentPrice(pe, itemID)
+	return (pe:GetReagentUnitPrice(itemID))
+end
+
 -- The recipe that makes the item with each reagent's name and what that many cost at the AH, and
 -- the most profitable recipes that use it, from the Crafts tab's last evaluation (none before it ran).
 local function fillRecipeDetail(pe, out, use)
@@ -200,7 +186,7 @@ local function fillRecipeDetail(pe, out, use)
 	if recipe then
 		local reagents = {}
 		for index, reagent in ipairs(recipe.reagents or {}) do
-			local price = pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(reagent.itemId))
+			local price = reagentPrice(pe, reagent.itemId)
 			reagents[index] = {
 				quantity = reagent.quantity,
 				name = pe.GetItemDisplayName and pe:GetItemDisplayName(reagent.itemId) or ("#" .. reagent.itemId),
@@ -212,7 +198,7 @@ local function fillRecipeDetail(pe, out, use)
 	end
 	local state = pe:GetState()
 	out.topRecipes = pe.TooltipLogic.TopRecipes(state.craftOpportunityRows or state.craftOpportunityRowsStale, use.usedRecipes,
-		use.unlearnedUses, marketPriceOf)
+		use.unlearnedUses, UNLEARNED_PRICES)
 end
 
 -- What only Shift shows: the recipes, their prices and the sale rate, kept a minute (see recipeUse).
@@ -248,8 +234,8 @@ function Tradewright:BuildItemGoldSummary(itemID, detail)
 		return nil
 	end
 	local summary = self.GetItemEconomySummary and self:GetItemEconomySummary(itemID, {}) or {}
-	local out = { cut = self:GetAuctionCut() }
-	fillPrice(self, out, itemID, summary)
+	local out = {}
+	fillPrice(self, out, itemID)
 	if self.FillPriceBaseline then
 		self:FillPriceBaseline(out, itemID)
 	end

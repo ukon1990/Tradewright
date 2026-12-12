@@ -260,6 +260,17 @@ function AuctionLogic.ShouldUseClassicSellInject(isForever, hasModernSellFrame)
 	return hasModernSellFrame ~= true
 end
 
+--- What `copper` from an auction sale pays out after the auction house's `cut` (a fraction; the
+--- player's measured cut, Tradewright:GetAuctionCut, else DEFAULT_AUCTION_CUT). nil for no price.
+--- Every sale after the cut goes through here.
+function AuctionLogic.AfterCut(copper, cut)
+	copper = tonumber(copper)
+	if not copper or copper ~= copper or copper <= 0 then
+		return nil
+	end
+	return copper * (1 - (tonumber(cut) or Tradewright.DEFAULT_AUCTION_CUT))
+end
+
 ---- Totals and undercut flags for the player's own auctions.
 --- auctions: { { itemID, quantity, sold, buyout, bid, deposit } } — the price is per unit while listed
 --- and the whole incoming amount once sold; deposit is the listing's whole deposit, nil when unknown
@@ -270,7 +281,7 @@ end
 --- and for undercut rows `repostNet`, the payout if it were cancelled (forfeiting the deposit) and
 --- reposted at the lowest scanned price.
 function AuctionLogic.SummarizeOwnedAuctions(auctions, lowestByItem, ahCut)
-	local keep = 1 - (tonumber(ahCut) or Tradewright.DEFAULT_AUCTION_CUT)
+	local keep = AuctionLogic.AfterCut(1, ahCut)
 	local rows = {}
 	local totals = { soldValue = 0, soldCount = 0, listedValue = 0, listedNet = 0, listedCount = 0, undercutCount = 0 }
 	for _, auction in ipairs(auctions or {}) do

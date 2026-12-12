@@ -237,6 +237,7 @@ function Tradewright:BuildOwnedAuctionRows()
 				bid = info.bidAmount,
 				deposit = soldStatus ~= info.status and self:GetOwnedAuctionDeposit(info, itemID) or nil,
 			}
+			-- Undercut is judged against the listings seen in game, never an older or server price.
 			lowest[itemID] = lowest[itemID] or self:GetNativeAhPrice(itemID)
 		end
 	end

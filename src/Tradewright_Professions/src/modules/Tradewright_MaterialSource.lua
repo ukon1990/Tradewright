@@ -1,7 +1,9 @@
 local _, Tradewright = ...
 
--- Cheapest way to get a crafting material: buy it, or craft it with a recipe one of your characters
--- knows. Vendor prices stay with the engine's own rule for vendor-sourced reagents.
+-- What a crafting material costs: the one rule every craft cost uses (GetReagentUnitPrice), so the
+-- Crafts tab, the item window, tooltips, the craft queue, crafting orders and the leveling guide agree.
+-- Cheapest of: what you paid or the market price, a vendor whose stock does not run out, and crafting
+-- it with a recipe one of your characters knows.
 --
 -- The craft cost comes from the crafts engine's own last finished evaluation, so it already follows the
 -- engine's rules (quality, optional reagents). That makes it one evaluation behind: a material that is
@@ -72,14 +74,45 @@ function Tradewright:AddCraftWithMaterialCraftsToQueue(row, count)
 	return added
 end
 
+-- What buying one unit costs before the vendor and craft choices: what you paid on average unless
+-- `costBasis` is "market", else the market estimate.
+local function boughtUnitPrice(pe, itemID, costBasis)
+	local paid = costBasis ~= "market" and pe.LedgerAverageUnitBuyCopper and pe:LedgerAverageUnitBuyCopper(itemID, nil)
+	if paid then
+		return paid, "Ledger"
+	end
+	local market, source = pe:GetMarketEstimateCopper(itemID)
+	if market and market > 0 then
+		return market, source
+	end
+	return nil, nil
+end
+
+--- The price of one unit of a crafting material and where it comes from ("Vendor", "Ledger", "Craft",
+--- or the market price's source). The base is what you paid on average (the ledger) when
+--- `opts.costBasis` is "auto" (the default) or "ledger", else the market estimate; a vendor price the
+--- recipe itself names (`opts.vendorPrice`) comes before both. CheapestMaterialUnit then picks the
+--- vendor or your own recipe when cheaper. nil when nothing prices it.
+function Tradewright:GetReagentUnitPrice(itemID, opts)
+	opts = opts or {}
+	if opts.vendorPrice then
+		return self:CheapestMaterialUnit(itemID, opts.vendorPrice, "Vendor")
+	end
+	return self:CheapestMaterialUnit(itemID, boughtUnitPrice(self, itemID, opts.costBasis))
+end
+
 --- The cheapest unit price for a material and where it comes from. `unit, source` is what the engine
---- found by its usual rules (vendor for vendor-sourced reagents, ledger, market); your own recipe
---- replaces it when crafting the material is cheaper.
+--- found by its usual rules (vendor for vendor-sourced reagents, ledger, market); a vendor that sells
+--- it for the same or less replaces it (a common supply such as thread; only vendors whose stock does
+--- not run out count, see VendorLogic.Lookup), and so does your own recipe when crafting the material
+--- is cheaper. The vendor comes first so a tie goes to it: it never runs out.
 function Tradewright:CheapestMaterialUnit(itemID, unit, source)
+	local vendor = self.GetVendorUnitPrice and self:GetVendorUnitPrice(itemID)
 	if not self:GetSetting("crafts.useCheapestSource", true) then
-		return unit, source
+		return self.MaterialLogic.CheapestSource({ { vendor, "Vendor" }, { unit, source } })
 	end
 	return self.MaterialLogic.CheapestSource({
+		{ vendor, "Vendor" },
 		{ unit, source },
 		{ self:GetCraftUnitCost(itemID), "Craft" },
 	})

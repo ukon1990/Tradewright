@@ -208,6 +208,20 @@ function Tradewright:GetUsualPrice(storageKey)
 	return cachedSignal(self, "usual", storageKey, computeUsualPrice)
 end
 
+-- The server's usual price of a listing (Tradewright_Data, a 7-day median over every player's scans), or nil.
+local function serverUsualPrice(pe, storageKey)
+	local row = pe.GetServerMarketRow and pe:GetServerMarketRow(storageKey)
+	local usual = row and tonumber(row.usualPrice)
+	return usual and usual > 0 and usual or nil
+end
+
+--- The usual price every view compares a listing's price with: your own once it rests on enough days,
+--- else the server's, else your own from fewer days (ServerDataLogic.PickUsualPrice). Returns
+--- `{ usual, days, low, high }` (the server's has only `usual`) or nil, and whether it is the server's.
+function Tradewright:GetUsualPriceWithServer(storageKey)
+	return self.ServerDataLogic.PickUsualPrice(self:GetUsualPrice(storageKey), serverUsualPrice(self, storageKey))
+end
+
 --- The price over however many days of history an item has (fewer than 5 allowed): `{ usual, days, … }`, or nil.
 --- For early estimates only; everything else uses `GetUsualPrice`.
 function Tradewright:GetEarlyUsualPrice(storageKey)
@@ -272,13 +286,15 @@ function Tradewright:GetItemPriceDays(itemID)
 	return days
 end
 
---- Usual price and sells per day for an item ID (tooltip, Inventory): `usual, sells`, either may be nil.
+--- Usual price (GetUsualPriceWithServer) and sells per day for an item ID: `usual, sells, usualFromServer`,
+--- either may be nil.
 function Tradewright:GetItemPriceSignals(itemID)
 	local storageKey = bestStorageKey(self, itemID)
 	if not storageKey then
 		return nil, nil
 	end
-	return self:GetUsualPrice(storageKey), self:GetSellsPerDay(storageKey)
+	local usual, fromServer = self:GetUsualPriceWithServer(storageKey)
+	return usual, self:GetSellsPerDay(storageKey), fromServer
 end
 
 -- The item's listing with the most hours of history (items can have several variants), and its hours.
@@ -400,24 +416,13 @@ local function sevenDayBaseline(pe, out, itemID)
 	end
 end
 
--- The server's usual price of an item on the current auction house (Tradewright_Data), or nil.
-local function serverUsualPrice(pe, itemID)
-	local _, row = nil, nil
-	if pe.GetServerItemPrice then
-		_, row = pe:GetServerItemPrice(itemID)
-	end
-	local usual = row and tonumber(row.usualPrice)
-	return usual and usual > 0 and usual or nil
-end
-
 --- Fill a tooltip summary with what the price is compared with: the player's usual price once it
 -- rests on 7 days, else the server's, else the player's from fewer days (usualDays is then set,
 -- usualFromServer for the server's; ServerDataLogic.PickUsualPrice), else the 7-day average. Also
 -- notes how many sell a day when the scans say.
 function Tradewright:FillPriceBaseline(out, itemID)
 	local pe = self
-	local ownUsual, sells = pe:GetItemPriceSignals(itemID)
-	local usual, fromServer = pe.ServerDataLogic.PickUsualPrice(ownUsual, serverUsualPrice(pe, itemID))
+	local usual, sells, fromServer = pe:GetItemPriceSignals(itemID)
 	if usual then
 		out.usualDays, out.usualFromServer = usual.days, fromServer
 		out.average, out.low, out.high = usual.usual, usual.low, usual.high

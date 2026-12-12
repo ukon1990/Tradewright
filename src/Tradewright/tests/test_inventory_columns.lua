@@ -17,6 +17,7 @@ local pe = { IS_RETAIL = true }
 function pe:GetSetting(key, default) return settings[key] or default end
 function pe:SetSetting(key, value) settings[key] = value end
 function pe:FormatNumberGrouped(n) return tostring(n) end
+function pe:FormatSellsPerDay(n) return string.format("%.1f", n) end
 function pe:FormatCopperShort(copper) return copper .. "c" end
 function pe:FormatShortTime(at) return "t" .. tostring(at) end
 function pe:Colorize(text, colorKey) return "<" .. colorKey .. ">" .. text end

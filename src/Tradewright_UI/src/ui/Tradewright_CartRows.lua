@@ -115,10 +115,10 @@ local function groupText(pe, row)
 	return string.format(L["%s · spent %s · %s left"], name, pe:FormatCopperShort(row.spent), pe:FormatCopperShort(row.room))
 end
 
---- A Cart tab row as the vendor rules read it (GetCartVendorAdvice): its item and the AH price this
---- account last saw.
+--- A Cart tab row as the vendor rules read it (GetCartVendorAdvice): its item and its market price
+--- (GetItemMarketPrice, the one the craft costs compare the vendor with).
 function Tradewright:CartRowPriceRow(row)
-	local price = self.GetLatestObservedAhPrice and self:GetLatestObservedAhPrice(row.itemID, { requireFresh = false })
+	local price = self.GetItemMarketPrice and (self:GetItemMarketPrice(row.itemID))
 	return { itemID = row.itemID, estimatedUnitPrice = price }
 end
 

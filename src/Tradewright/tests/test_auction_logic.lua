@@ -386,6 +386,10 @@ do
 	check("Cart: cart lines are bought on top of what is held", covered == 2 and toBuy == 5 and cost == 500)
 end
 
+check("AfterCut: the cut comes off", AL.AfterCut(1000, 0.05) == 950)
+check("AfterCut: the default cut without a measured one", AL.AfterCut(1000) == 1000 * (1 - pe.DEFAULT_AUCTION_CUT))
+check("AfterCut: no price gives nil", AL.AfterCut(nil, 0.05) == nil and AL.AfterCut(0, 0.05) == nil)
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

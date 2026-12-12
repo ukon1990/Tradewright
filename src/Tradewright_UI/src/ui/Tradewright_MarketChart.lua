@@ -97,7 +97,7 @@ end
 -- Chart series for a daily range: the day's middle price, the usual price as a flat line, listed
 -- quantity; `serverDays` the days the server's price fills.
 local function dailySeries(pe, storageKey, days)
-	local usual = pe.GetUsualPrice and pe:GetUsualPrice(storageKey)
+	local usual = pe.GetUsualPriceWithServer and pe:GetUsualPriceWithServer(storageKey)
 	local points, serverDays = dailyPoints(pe, storageKey, days)
 	local series = { primary = {}, secondary = {}, quantity = {}, serverDays = serverDays }
 	for index, point in ipairs(points) do

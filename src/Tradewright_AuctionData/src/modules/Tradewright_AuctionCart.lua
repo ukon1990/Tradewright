@@ -227,7 +227,7 @@ local function mergeSupplyItems(pe, merged, resolveName)
 		end
 		AL.MergeCartReagentLine(merged, {
 			itemID = itemID, quantityNeeded = need.quantity, sources = sources,
-			estimatedUnitPrice = pe.GetNativeAhPrice and pe:GetNativeAhPrice(itemID) or nil,
+			estimatedUnitPrice = (pe:GetItemMarketPrice(itemID)),
 		}, nil, resolveName)
 	end
 end
@@ -241,7 +241,7 @@ local function mergeCartLines(pe, merged, resolveName)
 	for itemID, need in pairs(pe:GetCartAuctionNeeds()) do
 		AL.MergeCartReagentLine(merged, {
 			itemID = itemID, quantityNeeded = need.lineUnits + need.reagentUnits, sources = need.sources,
-			estimatedUnitPrice = pe.GetNativeAhPrice and pe:GetNativeAhPrice(itemID) or nil,
+			estimatedUnitPrice = (pe:GetItemMarketPrice(itemID)),
 		}, nil, resolveName)
 		merged[itemID].cartLineUnits = (merged[itemID].cartLineUnits or 0) + need.lineUnits
 	end

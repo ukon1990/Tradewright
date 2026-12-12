@@ -11,13 +11,6 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- Money columns want room for "1,234g 56s 78c" and shrink toward their minWidth when the window is narrow.
 local MONEY_WIDTH = 104
 
--- "12" for a busy item, "0.4" for a slow one.
-local function perDayText(pe, perDay)
-	if perDay >= 10 then
-		return pe:FormatNumberGrouped(math.floor(perDay + 0.5))
-	end
-	return string.format("%.1f", perDay)
-end
 
 -- "Sales a day", with a "?" when the estimate rests on few scan pairs or on own sales alone.
 -- Wide enough for its header; shrinks to `minWidth` in a narrow window.
@@ -25,7 +18,7 @@ local function sellsColumn(pe, minWidth)
 	return {
 		id = "sellsPerDay", label = L["Sales a day"], justifyH = "RIGHT", width = 80, minWidth = minWidth, sortable = true, defaultSort = "desc",
 		sortValue = function(row) return row.sellsPerDay or 0 end,
-		getText = function(row) return perDayText(pe, row.sellsPerDay) .. (pe.FlipLogic.SellsUnsure(row) and " ?" or "") end,
+		getText = function(row) return pe:FormatSellsPerDay(row.sellsPerDay) .. (pe.FlipLogic.SellsUnsure(row) and " ?" or "") end,
 	}
 end
 
@@ -42,7 +35,7 @@ end
 
 -- The two side-pane lines about sales.
 local function sellsLines(pe, row)
-	return { L["Sales a day, estimated"], perDayText(pe, row.sellsPerDay) },
+	return { L["Sales a day, estimated"], pe:FormatSellsPerDay(row.sellsPerDay) },
 		{ L["Estimated from"], sellsSourceText(pe, row), pe.FlipLogic.SellsUnsure(row) and "warning" or nil }
 end
 

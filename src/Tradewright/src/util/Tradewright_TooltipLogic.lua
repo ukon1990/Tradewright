@@ -108,16 +108,17 @@ function TooltipLogic.RecipeUse(relationships)
 	return out
 end
 
--- What a recipe row (`outputItemID`, `outputQuantity`, `reagents = { { itemId, quantity } }`) makes
--- at market prices less what its reagents cost; nil when it makes no item or a price is missing.
-local function estimatedProfit(row, priceOf)
-	local outputPrice = row.outputItemID and priceOf(row.outputItemID)
+-- What a recipe row (`outputItemID`, `outputQuantity`, `reagents = { { itemId, quantity } }`) sells
+-- for (`prices.sale`) less what its reagents cost (`prices.reagent`); nil when it makes no item or a
+-- price is missing.
+local function estimatedProfit(row, prices)
+	local outputPrice = row.outputItemID and prices.sale(row.outputItemID)
 	if not outputPrice then
 		return nil
 	end
 	local profit = outputPrice * (tonumber(row.outputQuantity) or 1)
 	for _, reagent in ipairs(row.reagents or {}) do
-		local price = priceOf(reagent.itemId)
+		local price = prices.reagent(reagent.itemId)
 		if not price then
 			return nil
 		end
@@ -129,8 +130,8 @@ end
 --- The most profitable uses of an item, best first, at most ten, each with a profit, as `{ name,
 --- profit, professionName, unlearned }`: the Crafts tab's rows (`{ recipeID, recipeName, outputName,
 --- profit }`) whose recipe is in the set `recipeIDs`, and the recipes no character has learned
---- (`unlearnedUses`, RecipeUse) priced with `priceOf(itemID)` (market copper or nil), so a tooltip
---- also shows what could be worth learning.
+--- (`unlearnedUses`, RecipeUse) priced with `prices` (`{ sale, reagent }`, each itemID → copper or nil),
+--- so a tooltip also shows what could be worth learning.
 local function addCraftRows(top, craftRows, recipeIDs)
 	for _, row in ipairs(craftRows or {}) do
 		local profit = tonumber(row.profit)
@@ -140,19 +141,19 @@ local function addCraftRows(top, craftRows, recipeIDs)
 	end
 end
 
-local function addUnlearned(top, unlearnedUses, priceOf)
-	for _, row in ipairs(priceOf and unlearnedUses or {}) do
-		local profit = estimatedProfit(row, priceOf)
+local function addUnlearned(top, unlearnedUses, prices)
+	for _, row in ipairs(prices and unlearnedUses or {}) do
+		local profit = estimatedProfit(row, prices)
 		if profit and profit > 0 then
 			top[#top + 1] = { name = row.recipeName or "?", profit = math.floor(profit + 0.5), professionName = row.professionName, unlearned = true }
 		end
 	end
 end
 
-function TooltipLogic.TopRecipes(craftRows, recipeIDs, unlearnedUses, priceOf)
+function TooltipLogic.TopRecipes(craftRows, recipeIDs, unlearnedUses, prices)
 	local top = {}
 	addCraftRows(top, craftRows, recipeIDs)
-	addUnlearned(top, unlearnedUses, priceOf)
+	addUnlearned(top, unlearnedUses, prices)
 	table.sort(top, function(a, b) return a.profit > b.profit end)
 	for index = #top, TOP_RECIPES + 1, -1 do
 		top[index] = nil
@@ -222,8 +223,7 @@ local function listedLine(lines, g, f)
 	end
 	local value = f.number(g.listed)
 	if g.sellsPerDay then
-		local perDay = g.sellsPerDay >= 10 and f.number(g.sellsPerDay) or string.format("%.1f", g.sellsPerDay)
-		value = value .. SEP .. string.format(L["~%s sold/day"], perDay)
+		value = value .. SEP .. string.format(L["~%s sold/day"], Tradewright.MarketSignals.PerDayText(g.sellsPerDay, f.number))
 	end
 	add(lines, "Listed", value)
 end

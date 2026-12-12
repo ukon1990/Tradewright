@@ -12,7 +12,7 @@ local function check(name, cond, detail)
 end
 
 local pe = { DEFAULT_AUCTION_CUT = 0.05, DAILY_POINT_DAYS = 90, DAILY_RETENTION_DEFAULT_DAYS = 180, LATEST_PRICE_RETENTION_DAYS = 30 }
-for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_DailyPackLogic.lua", "Tradewright_MarketSignals.lua" }) do
+for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_AuctionLogic.lua", "Tradewright_DailyPackLogic.lua", "Tradewright_MarketSignals.lua" }) do
 	local chunk, err = loadfile(root .. "/src/util/" .. file)
 	assert(chunk, err)
 	chunk("Tradewright", pe)
@@ -550,6 +550,7 @@ end
 local today = MS.DayStart(os.time())
 _G.GetServerTime = function() return today + HOUR end
 function pe:Now() return GetServerTime() end
+assert(loadfile(root .. "/src/util/Tradewright_ServerDataLogic.lua"))("Tradewright", pe)
 local glue, glueErr = loadfile(root .. "/../Tradewright_AuctionData/src/modules/Tradewright_PriceHistory.lua")
 assert(glue, glueErr)
 glue("Tradewright_AuctionData", pe)

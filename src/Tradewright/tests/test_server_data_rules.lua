@@ -173,6 +173,7 @@ do
 
 	load(pe, "/../Tradewright_Professions/src/modules/Tradewright_ItemTooltip.lua")
 	function pe:GetAuctionCut() return 0.05 end
+	function pe:ApplyAhCutToSaleCopper(copper) return copper and copper * 0.95 or nil end
 	function pe:GetItemProtectionKeep() return nil end
 	local summary = pe:BuildItemGoldSummary(ITEM)
 	check("Tooltip: the server's newer price, its quantity and age", summary.price == 900 and summary.listed == 12

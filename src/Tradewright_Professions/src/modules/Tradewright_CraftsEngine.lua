@@ -18,10 +18,7 @@ function Tradewright:GetCraftExpansionTag(professionData, recipeData, outputItem
 end
 
 function Tradewright:ApplyAhCutToSaleCopper(copper)
-	if not copper or copper ~= copper or copper <= 0 then
-		return nil
-	end
-	return copper * (1 - self:GetAuctionCut())
+	return self.AuctionLogic.AfterCut(copper, self:GetAuctionCut())
 end
 
 --- What one item got from salvaging counts for: the better of its AH price after the cut and its

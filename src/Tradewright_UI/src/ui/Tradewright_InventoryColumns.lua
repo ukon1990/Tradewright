@@ -67,7 +67,7 @@ local function sellsPerDayColumn(pe)
 		sortValue = function(row) return sellsPerDay(pe, row) or -1 end,
 		getText = function(row)
 			local perDay = sellsPerDay(pe, row)
-			return perDay and string.format(perDay >= 10 and "%.0f" or "%.1f", perDay) or "-"
+			return perDay and pe:FormatSellsPerDay(perDay) or "-"
 		end,
 	}
 end

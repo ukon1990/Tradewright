@@ -78,6 +78,9 @@ local function newAddon(isRetail)
 	function pe:GetMarketEstimateCopper(itemID)
 		return prices[itemID], "ah"
 	end
+	function pe:GetReagentUnitPrice(itemID)
+		return prices[itemID], "ah"
+	end
 	function pe:FormatNumberGrouped(n)
 		return tostring(n)
 	end

@@ -4,6 +4,10 @@ local _, Tradewright = ...
 local FlipLogic = {}
 Tradewright.FlipLogic = FlipLogic
 
+local function AfterCut(copper, cut)
+	return Tradewright.AuctionLogic.AfterCut(copper, cut) or 0
+end
+
 -- Below about 3 sales a day the estimate rests on one or two vanished listings, so a flip may sit unsold.
 FlipLogic.DEFAULT_MIN_SELLS_PER_DAY = 3
 --- The choices offered for the fewest sales a day a flip's item must have.
@@ -91,7 +95,7 @@ function FlipLogic.BuildFlipRow(item, opts)
 	if not buy then
 		return nil, option(opts, "maxCost") and "budget" or "profit"
 	end
-	local profit = buy.units * item.usual * (1 - cut) - buy.cost - (tonumber(item.depositLoss) or 0) * buy.units
+	local profit = buy.units * AfterCut(item.usual, cut) - buy.cost - (tonumber(item.depositLoss) or 0) * buy.units
 	if profit < option(opts, "minProfit") then
 		return nil, "profit"
 	end
@@ -100,7 +104,7 @@ function FlipLogic.BuildFlipRow(item, opts)
 		discount = (item.usual - item.price) / item.usual, limitPrice = limitPrice,
 		buyQty = buy.buyQty, listedUnder = buy.listedUnder, cost = buy.cost,
 		profit = profit, profitEach = profit / buy.units, roi = profit / buy.cost,
-		saleNet = item.usual * (1 - cut), breakEven = buy.cost / buy.units / (1 - cut),
+		saleNet = AfterCut(item.usual, cut), breakEven = buy.cost / buy.units / (1 - cut),
 		sellsPerDay = item.sellsPerDay, depositLoss = tonumber(item.depositLoss) or 0,
 		slow = buy.buyQty ~= nil and buy.buyQty > item.sellsPerDay,
 		fewSales = item.confidence == "few",
@@ -290,7 +294,7 @@ function FlipLogic.BuildGapRow(item, opts)
 	end
 	local cut = option(opts, "cut")
 	local deposit = (tonumber(item.deposit) or 0) * gap.belowQty
-	local gain = gap.belowQty * gap.nextPrice * (1 - cut) - gap.belowCost - deposit
+	local gain = gap.belowQty * AfterCut(gap.nextPrice, cut) - gap.belowCost - deposit
 	if gain <= 0 then
 		return nil
 	end
@@ -333,7 +337,7 @@ function FlipLogic.BuildSellNowRow(item, opts)
 	return {
 		itemID = item.itemID, storageKey = item.storageKey, total = total, bags = item.bags, bank = item.bank,
 		price = price, usual = usual, premium = premium, sellsPerDay = sells,
-		worth = total * price * (1 - option(opts, "cut")),
+		worth = total * AfterCut(price, option(opts, "cut")),
 		daysToSell = daysToSell, slow = daysToSell > 1,
 	}
 end

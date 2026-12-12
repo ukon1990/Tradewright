@@ -185,19 +185,36 @@ local function crafterText(entry)
 end
 
 -- A reagent's unit price as the crafts tab finds it (auction, ledger), else the market estimate.
+-- A reagent's unit price and where it comes from, as the Crafts tab prices it (GetReagentUnitPrice).
 local function reagentUnitPrice(pe, itemID)
-	if pe.ResolveReagentUnitPrice then
-		return (pe:ResolveReagentUnitPrice(itemID))
+	if pe.GetReagentUnitPrice then
+		return pe:GetReagentUnitPrice(itemID)
 	end
-	return pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(itemID)) or nil
+	return nil
 end
 
--- Prices every made-by recipe from its reagents (MaterialLogic.RecipeCost): `costLines`, `perItemCost`.
+-- Prices every made-by recipe from its reagents (MaterialLogic.RecipeCost): `costLines`, `perItemCost`,
+-- and `sources`, where each reagent's price comes from by item ID.
 local function priceRecipes(pe, producedBy)
-	local unitPrice = function(itemID) return reagentUnitPrice(pe, itemID) end
 	for _, entry in ipairs(producedBy) do
+		local sources = {}
+		local unitPrice = function(itemID)
+			local price, source = reagentUnitPrice(pe, itemID)
+			sources[itemID] = source
+			return price
+		end
 		entry.costLines, entry.perItemCost = pe.MaterialLogic.RecipeCost(entry.reagents, unitPrice, entry.outputQuantity)
+		entry.sources = sources
 	end
+end
+
+-- " (vendor)" or " (craft)" after a reagent bought from a vendor or made yourself; "" for the auction house.
+local SOURCE_SUFFIX = { Vendor = L[" (vendor)"], Craft = L[" (craft)"] }
+
+-- "   6 × Rune Thread (vendor)", or "#14341" for an item the client has not loaded yet.
+local function reagentLabel(pe, entry, line)
+	local name = pe:GameItemName(line.itemId) or ("#" .. tostring(line.itemId))
+	return string.format("   %d × %s%s", line.quantity, name, SOURCE_SUFFIX[(entry.sources or {})[line.itemId]] or "")
 end
 
 -- The recipe and who knows it, a line per reagent with its cost ("#<id>" for an item the client has
@@ -205,8 +222,7 @@ end
 local function madeByRows(pe, entry)
 	local rows = { { tostring(entry.recipeName), crafterText(entry), entry.learned == false and "textMuted" or nil } }
 	for _, line in ipairs(entry.costLines or {}) do
-		local name = pe:GameItemName(line.itemId) or ("#" .. tostring(line.itemId))
-		rows[#rows + 1] = { string.format("   %d × %s", line.quantity, name), pe:FormatCopperFull(line.cost) }
+		rows[#rows + 1] = { reagentLabel(pe, entry, line), pe:FormatCopperFull(line.cost) }
 	end
 	if #rows > 1 then
 		local quantity = tonumber(entry.outputQuantity) or 1

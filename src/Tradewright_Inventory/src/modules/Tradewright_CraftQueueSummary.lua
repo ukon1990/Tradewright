@@ -11,10 +11,10 @@ local function resolveQueueReagentUnitPrice(self, itemID, slot)
 	if direct and direct > 0 then
 		return direct, slot and slot.priceSource
 	end
-	if not itemID or not self.GetMarketEstimateCopper then
+	if not itemID or not self.GetReagentUnitPrice then
 		return nil, nil
 	end
-	return self:GetMarketEstimateCopper(itemID)
+	return self:GetReagentUnitPrice(itemID)
 end
 
 -- Adds `value` to totals[name], or marks the total unknown when the line has no value.

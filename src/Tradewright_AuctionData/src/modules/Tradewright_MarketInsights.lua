@@ -19,19 +19,12 @@ function Tradewright:GetGoldDashboardOptions()
 	}
 end
 
--- The server's usual price (Tradewright_Data, from the website) of a listing, or nil.
-local function serverUsualPrice(pe, storageKey)
-	local row = pe.GetServerMarketRow and pe:GetServerMarketRow(storageKey)
-	local usual = row and tonumber(row.usualPrice)
-	return usual and usual > 0 and usual or nil
-end
-
 -- What an item's price is compared with. Movers use `price` (the player's usual price once it rests
 -- on 7 days, else the server's usual price, else the player's from fewer days, else the 7-day
 -- average: ServerDataLogic.PickUsualPrice); deals use `ref`, that same price. The server's usual
 -- price is a 7-day median over every player's scans, so it beats a few days of own ones.
 local function resolveBaseline(pe, storageKey, summary)
-	local usual, fromServer = pe.ServerDataLogic.PickUsualPrice(pe:GetUsualPrice(storageKey), serverUsualPrice(pe, storageKey))
+	local usual, fromServer = pe:GetUsualPriceWithServer(storageKey)
 	local base = { price = summary.avg7d, low = summary.low7d, high = summary.high7d, refSource = "7-day avg" }
 	if fromServer then
 		base = { price = usual.usual, refSource = L["server usual price"], fromServer = true }
