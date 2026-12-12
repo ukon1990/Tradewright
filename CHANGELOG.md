@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.1
+
+- Tooltips: Holding Shift over an action bar button no longer gets an action blocked.
+
 ## 1.7.0
 
 - Bags: Splitting a stack keeps the popup open and puts the new stack in a free slot.
