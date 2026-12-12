@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.2
 
 - General: Various performance improvements. Opening Tradewright, switching tabs and logging in should no longer make the game lag.
 
