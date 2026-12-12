@@ -191,6 +191,21 @@ function Tradewright:GetAuctionPanelPersonalSaleRate(itemID)
 	return ratio, string.format("%.0f%%", ratio * 100)
 end
 
+--- How many of the item's postings sell (IncomeLogic.PickSaleRate): your own share once you posted it
+--- often enough, else the website's. Returns the rate (0–1) and "own" or "server", or nil.
+function Tradewright:GetItemSaleRate(itemID)
+	itemID = normalizeItemID(itemID)
+	if not itemID then
+		return nil
+	end
+	local tally = self.GetLedgerItemTally and self:GetLedgerItemTally(itemID)
+	local _, row = nil, nil
+	if self.GetServerItemPrice then
+		_, row = self:GetServerItemPrice(itemID)
+	end
+	return self.IncomeLogic.PickSaleRate(tally, row and row.saleRate)
+end
+
 -- Material cost per unit from the craft estimate, nil when the item is not crafted.
 local function craftCostPerUnit(roi)
 	local cost = tonumber(roi and roi.materialCost)

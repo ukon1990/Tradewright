@@ -185,6 +185,9 @@ check("Purchases: nothing bought", IL.PurchaseSummary(IL.TallyByItem({ barEvents
 check("Sale chance: 4 sales and 1 expiry is 80%", IL.SaleChance(bars) == 0.8)
 check("Sale chance: unknown below the minimum postings", IL.SaleChance(IL.TallyByItem({ barEvents[3], barEvents[7] })[2772]) == nil
 	and IL.SaleChance(nil) == nil)
+check("Sale rate: your own once you posted enough", select(2, IL.PickSaleRate(bars, 0.3)) == "own" and IL.PickSaleRate(bars, 0.3) == 0.8)
+check("Sale rate: the website's before that", select(2, IL.PickSaleRate(nil, 0.3)) == "server" and IL.PickSaleRate(nil, 0.3) == 0.3)
+check("Sale rate: unknown without either", IL.PickSaleRate(nil, nil) == nil)
 local realized = IL.RealizedProfit(bars)
 check("Realized profit: average sale after the cut less average buy", realized.units == 12 and realized.profitEach == 4560 / 12 - 200)
 check("Realized profit: none without buys", IL.RealizedProfit(IL.TallyByItem({ barEvents[3] })[2772]) == nil)

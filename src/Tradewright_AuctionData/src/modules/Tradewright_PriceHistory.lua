@@ -194,13 +194,16 @@ local function computeSellsPerDay(pe, storageKey, window)
 end
 
 local function computeWeekdayPattern(pe, storageKey)
-	return pe.WeekdayPattern.Build(pe:GetDailyPriceHistory(storageKey)) or false
+	local days = pe:GetDailyPriceHistory(storageKey)
+	return { pattern = pe.WeekdayPattern.Build(days), coverage = pe.WeekdayPattern.Coverage(days) }
 end
 
---- Weekday price pattern of one stored listing (see Tradewright_WeekdayPattern.lua), or nil when the
---- scans do not show one.
+--- Weekday price pattern of one stored listing (see Tradewright_WeekdayPattern.lua) from its daily
+--- prices, the server's days included, or nil when they do not show one; and the history it had
+--- to go on (WeekdayPattern.Coverage).
 function Tradewright:GetWeekdayPattern(storageKey)
-	return cachedSignal(self, "weekday", storageKey, computeWeekdayPattern)
+	local entry = cachedSignal(self, "weekday", storageKey, computeWeekdayPattern)
+	return entry and entry.pattern, entry and entry.coverage
 end
 
 --- Usual price of one stored listing: `{ usual, mad, low, high, days }`, or nil with fewer than 5 days.

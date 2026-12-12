@@ -140,11 +140,19 @@ end
 
 local WEEKDAYS = { L["Mon"], L["Tue"], L["Wed"], L["Thu"], L["Fri"], L["Sat"], L["Sun"] }
 
--- "Cheapest Wed -6%, dearest Tue +8% (6 weeks)", from the item's own scans.
+-- Why there is no weekday pattern: "Needs 5 weeks of prices, has 10 days", or none stands out.
+local function noWeekdayText(coverage)
+	if coverage and coverage.weeks < coverage.minWeeks then
+		return string.format(L["Needs %d weeks of prices, has %d days"], coverage.minWeeks, coverage.days)
+	end
+	return L["No day stands out"]
+end
+
+-- "Cheapest Wed -6%, dearest Tue +8% (6 weeks)", from the item's daily prices (website days included).
 local function weekdayText(pe, rowData)
-	local pattern = pe.GetWeekdayPattern and pe:GetWeekdayPattern(rowData.storageKey)
+	local pattern, coverage = pe:GetWeekdayPattern(rowData.storageKey)
 	if not pattern then
-		return L["Not enough scans yet"]
+		return noWeekdayText(coverage)
 	end
 	local function part(weekday)
 		return string.format("%s %+d%%", WEEKDAYS[weekday], math.floor(pattern.byDay[weekday] * 100 + 0.5))
@@ -160,6 +168,7 @@ local function marketFactRows(pe, rowData)
 		{ L["Usual price"], usualPriceText(pe, rowData) },
 		{ L["Usual range"], usualRangeText(pe, rowData) },
 		{ L["Sales a day, estimated"], sellsFactText(pe, rowData) },
+		{ L["Sale rate, estimated"], pe:SaleRateFactText(rowData) },
 		{ L["Listed supply lasts"], supplyFactText(pe, rowData) },
 		{ L["By weekday"], weekdayText(pe, rowData) },
 		{ L["Cheapest steps"], priceStepsText(pe, rowData) },
@@ -192,7 +201,7 @@ function Tradewright:BuildMarketTableColumns()
 		}),
 		pe:MoneyColumn({ id = "price", label = L["Lowest"], width = 86 }),
 		pe:MoneyColumn({ id = "marketHigh", label = L["Highest"], width = 86, value = function(row) return row.marketHigh or row.price end }),
-		usual, vsUsual, pe:PriceTrendColumn(), pe:ListedTrendColumn(), sellsColumn(pe),
+		usual, vsUsual, pe:PriceTrendColumn(), pe:ListedTrendColumn(), sellsColumn(pe), pe:SaleRateColumn(),
 		count("sampleSize", L["Qty"], "sampleSize", 60),
 		count("listingCount", L["Listings"], "listingCount", 60, true),
 		{

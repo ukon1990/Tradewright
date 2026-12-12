@@ -70,3 +70,42 @@ function Tradewright:CraftCostTrendColumn()
 		help = L["Reagent cost over the last 3 days against the week before."],
 		value = function(row) return pe.GetReagentCostTrend and pe:GetReagentCostTrend(row.reagentPlan) or nil end })
 end
+
+--- A row's sale rate (GetItemSaleRate, by `row.itemID`), looked up once per row: `rate, source` or nil.
+function Tradewright:RowSaleRate(row)
+	if row.saleRateSource == nil then
+		local rate, source = nil, nil
+		if self.GetItemSaleRate then
+			rate, source = self:GetItemSaleRate(row.itemID)
+		end
+		row.saleRate, row.saleRateSource = rate, source or false
+	end
+	return row.saleRate, row.saleRateSource or nil
+end
+
+--- "Sale rate" column of the Market and Opportunities tables: how many postings of the item sell,
+--- "60% ?" when the rate is the website's, not your own postings'.
+function Tradewright:SaleRateColumn()
+	local pe = self
+	return {
+		id = "saleRate", label = L["Sale rate"], justifyH = "RIGHT", width = 64, minWidth = 52, sortable = true, defaultSort = "desc", optional = true,
+		tooltipTitle = L["Sale rate, estimated"],
+		tooltipText = L["How many postings of the item sell. From your own postings once you have five, else from the website (marked ?)."],
+		sortValue = function(row) return (pe:RowSaleRate(row)) or -1 end,
+		getText = function(row)
+			local rate, source = pe:RowSaleRate(row)
+			return rate and (pe:FormatPercent(rate) .. (source == "server" and " ?" or "")) or "-"
+		end,
+	}
+end
+
+local SALE_RATE_FROM = { own = L[" (your postings)"], server = L[" (website)"] }
+
+--- "11% (website)" for an item view: the row's sale rate and where it comes from.
+function Tradewright:SaleRateFactText(row)
+	local rate, source = self:RowSaleRate(row)
+	if not rate then
+		return L["Post it a few times, or get the app data"]
+	end
+	return self:FormatPercent(rate) .. (SALE_RATE_FROM[source] or "")
+end

@@ -121,6 +121,14 @@ local function aroundAverage(medians)
 	return byDay
 end
 
+--- How much daily history the pattern has to go on: `days` with a price and the `weeks` they span,
+--- and the weeks the pattern needs (`minWeeks`).
+function WeekdayPattern.Coverage(dailyByDay, opts)
+	local days = sortedDays(dailyByDay)
+	local weeks = #days >= 2 and (days[#days].at - days[1].at) / (7 * DAY) or 0
+	return { days = #days, weeks = weeks, minWeeks = setting(opts, "minWeeks") }
+end
+
 --- `{ byDay = { [1..7] = fraction above or below the item's own trend }, weeks, cheapest, dearest }`,
 --- or nil unless every weekday has `minPerDay` days, the history spans `minWeeks` weeks, and the gap
 --- between the cheapest and dearest weekday is at least `minSpread` and larger than `strictness` standard

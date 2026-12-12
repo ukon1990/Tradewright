@@ -475,6 +475,21 @@ function IncomeLogic.SaleChance(itemTally, minPostings)
 	return sales / postings
 end
 
+--- The share of postings that sell, as every view shows it: your own (SaleChance) once you posted
+--- the item MIN_POSTINGS times, else the server's (`serverRate`, 0–1, over every player's postings).
+--- Returns the rate and "own" or "server", or nil.
+function IncomeLogic.PickSaleRate(itemTally, serverRate)
+	local own = IncomeLogic.SaleChance(itemTally)
+	if own then
+		return own, "own"
+	end
+	serverRate = tonumber(serverRate)
+	if serverRate and serverRate >= 0 and serverRate <= 1 then
+		return serverRate, "server"
+	end
+	return nil
+end
+
 --- Profit per unit on an item both bought and sold: the average sale after the cut less the average
 --- price paid, and the units that could be matched. nil when it was never bought or never sold.
 function IncomeLogic.RealizedProfit(itemTally)

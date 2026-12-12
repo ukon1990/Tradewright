@@ -324,6 +324,9 @@ check("A planted Tuesday premium is found", pattern and pattern.dearest == 2 and
 check("The other days sit just under the trend", pattern and pattern.byDay[4] < 0 and pattern.byDay[4] > -0.03)
 check("Flat prices show no pattern", WP.Build(dailySeries(42, function() return 100 end)) == nil)
 check("Two weeks of history show no pattern", WP.Build(dailySeries(14, function(at) return WP.Weekday(at) == 2 and 110 or 100 end)) == nil)
+local shortCoverage = WP.Coverage(dailySeries(10, function() return 100 end))
+check("Coverage: days and weeks so far against the weeks needed",
+	shortCoverage.days == 10 and math.abs(shortCoverage.weeks - 9 / 7) < 1e-9 and shortCoverage.minWeeks == 5)
 local seed = 7
 local noise = dailySeries(42, function()
 	seed = (seed * 1103515245 + 12345) % 2147483648

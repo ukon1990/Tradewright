@@ -33,10 +33,13 @@ local function sellsSourceText(pe, row)
 	return pairsText
 end
 
--- The two side-pane lines about sales.
+-- The side-pane lines about sales: sales a day, where that comes from, and the sale rate.
+local SALE_RATE_FROM = { own = L["Sale rate, your postings"], server = L["Sale rate, website"] }
 local function sellsLines(pe, row)
+	local rate, source = pe:RowSaleRate(row)
 	return { L["Sales a day, estimated"], pe:FormatSellsPerDay(row.sellsPerDay) },
-		{ L["Estimated from"], sellsSourceText(pe, row), pe.FlipLogic.SellsUnsure(row) and "warning" or nil }
+		{ L["Estimated from"], sellsSourceText(pe, row), pe.FlipLogic.SellsUnsure(row) and "warning" or nil },
+		{ SALE_RATE_FROM[source] or L["Sale rate"], rate and pe:FormatPercent(rate) or L["not known yet"] }
 end
 
 local function signedColumn(pe, label, field)
@@ -146,12 +149,13 @@ local function flipColumns(pe)
 		},
 		signedColumn(pe, "Profit", "profit"),
 		sellsColumn(pe, 70),
+		pe:SaleRateColumn(),
 	}
 end
 
 local function flipDetailRows(pe, row)
 	local units = row.buyQty or 1
-	local sells, source = sellsLines(pe, row)
+	local sells, source, saleRate = sellsLines(pe, row)
 	return {
 		{ L["Cheapest now"], pe:FormatCopperFull(row.price) },
 		{ string.format(L["Usual price, %d days"], row.usualDays or 0), pe:FormatCopperFull(row.usual) },
@@ -160,7 +164,7 @@ local function flipDetailRows(pe, row)
 		{ L["Profit each"], pe:FormatSignedMoney(row.profitEach), "success" },
 		{ "Return", pe:FormatPercent(row.roi) },
 		{ string.format(L["Listed below %s"], pe:FormatCopperShort(row.limitPrice)), row.listedUnder and pe:FormatNumberGrouped(row.listedUnder) or "-" },
-		sells, source,
+		sells, source, saleRate,
 		{ string.format(L["Buy %s and spend"], pe:FormatNumberGrouped(units)), pe:FormatCopperFull(row.cost) },
 		{ L["Profit if all sell at the usual price"], pe:FormatSignedMoney(row.profit), "success" },
 	}
@@ -324,17 +328,18 @@ local function gapColumns(pe)
 		pe:MoneyColumn({ id = "cost", label = L["To clear"], width = MONEY_WIDTH, minWidth = 74 }),
 		signedColumn(pe, L["Profit if it holds"], "gain"),
 		sellsColumn(pe, 66),
+		pe:SaleRateColumn(),
 	}
 end
 
 -- The sums, then the cheapest price levels with the gap after the ones to buy.
 local function gapDetailRows(pe, row)
-	local sells, source = sellsLines(pe, row)
+	local sells, source, saleRate = sellsLines(pe, row)
 	local rows = {
 		{ string.format(L["Cost to clear, %s"], pe:FormatNumberGrouped(row.buyQty)), pe:FormatCopperFull(row.cost) },
 		{ L["Relist at"], pe:FormatCopperFull(row.nextPrice) },
 		{ L["Profit if all sell"], pe:FormatSignedMoney(row.gain), "success" },
-		sells, source,
+		sells, source, saleRate,
 		{ L["Already waiting at that price"], pe:FormatNumberGrouped(row.waitingAtNext) },
 		{ "", "" },
 	}
@@ -460,11 +465,12 @@ local function sellColumns(pe)
 		},
 		signedColumn(pe, "Worth", "worth"),
 		sellsColumn(pe, 66),
+		pe:SaleRateColumn(),
 	}
 end
 
 local function sellDetailRows(pe, row)
-	local sells, source = sellsLines(pe, row)
+	local sells, source, saleRate = sellsLines(pe, row)
 	return {
 		{ L["Lowest price now"], pe:FormatCopperFull(row.price) },
 		{ L["Usual price"], pe:FormatCopperFull(row.usual) },
@@ -474,7 +480,7 @@ local function sellDetailRows(pe, row)
 		{ "Where", whereText(pe, row) },
 		{ L["Worth after the cut"], pe:FormatCopperFull(row.worth), "success" },
 		{ "", "" },
-		sells, source,
+		sells, source, saleRate,
 		{ L["Your stock is"], string.format(L["%.1f days of sales"], row.daysToSell) },
 	}
 end
