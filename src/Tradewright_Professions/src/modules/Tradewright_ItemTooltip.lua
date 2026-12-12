@@ -439,15 +439,29 @@ function Tradewright:ShowItemTooltip(owner, itemID, pairs, hint)
 	finishItemTooltip(self, pairs, hint)
 end
 
--- Shift pressed or released over an item: show the tooltip again so the detail lines come and go.
-local function refreshHoveredItem(pe)
-	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
-	if not owner or owner == pe._rowTooltipOwner or not GameTooltip.GetItem or not select(2, GameTooltip:GetItem()) then
+-- Calls the owner's OnEnter again. Never for a protected frame (action buttons): running its
+-- secure code from here taints it and the game blocks the call.
+local function reenterOwner(owner)
+	if owner.IsProtected and owner:IsProtected() then
 		return
 	end
 	local onEnter = owner.IsMouseOver and owner:IsMouseOver() and owner.GetScript and owner:GetScript("OnEnter")
 	if onEnter then
 		onEnter(owner, true)
+	end
+end
+
+-- Shift pressed or released over an item: show the tooltip again so the detail lines come and go.
+-- RefreshData rebuilds it without running the owner's code; older clients re-enter the owner.
+local function refreshHoveredItem(pe)
+	local owner = GameTooltip:IsShown() and GameTooltip:GetOwner()
+	if not owner or owner == pe._rowTooltipOwner or not GameTooltip.GetItem or not select(2, GameTooltip:GetItem()) then
+		return
+	end
+	if GameTooltip.RefreshData then
+		GameTooltip:RefreshData()
+	else
+		reenterOwner(owner)
 	end
 end
 
