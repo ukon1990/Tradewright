@@ -230,7 +230,6 @@ local function setTableRows(card, rows, identity)
 		row._rowIdentity = row[identity]
 	end
 	card.table:SetRows(rows)
-	card.table:Refresh()
 end
 
 local function refresh(pe, dash)

@@ -387,7 +387,6 @@ local function showDetail(pe, browse, row)
 		card.list:SetColumns(mode.list.columnsFor(pe, row))
 	end
 	card.list:SetRows(mode.list.rows(row))
-	card.list:Refresh()
 	if mode.list.picks then
 		row.picked = row.picked or row.entries[1]
 		card.list:SetSelectedRow(row.picked)

@@ -23,7 +23,7 @@ local function onAddonLoaded(self, loadedAddonName)
 
 	self:CheckModuleSavedFile(loadedAddonName)
 	self:MigrateSavedFiles(loadedAddonName)
-	self:InitDB()
+	self:SetUpDB()
 	TradewrightLastExport = TradewrightLastExport or {}
 	self.baseDb.meta.familyLoaded = self.baseDb.meta.familyLoaded or {}
 	self.baseDb.meta.familyLoaded[loadedAddonName] = time()
@@ -71,6 +71,8 @@ local function onPlayerLogin(self)
 	end
 	warnLostSavedFiles(self)
 	self:ReportSavedFormatResults()
+	-- Forgets an auction house worked out before login, in case the game rules were not all in yet.
+	callOptional(self, "SetAuctionHouseFaction", nil)
 	callOptional(self, "RecordCharacterRuleset")
 	callOptional(self, "MoveForeverRealmPricesAtLogin")
 	-- Before the modules' own login handlers save this character's bags over a restored copy.

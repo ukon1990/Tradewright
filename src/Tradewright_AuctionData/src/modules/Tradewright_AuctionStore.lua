@@ -20,31 +20,45 @@ local DAY = 24 * 3600
 -- Trimming walks all history, and it is asked for after every scanned item.
 local TRIM_INTERVAL_SEC = 600
 
-function Tradewright:InitAuctionDB()
+-- `parent[key]`, created empty when missing.
+local function ensureTable(parent, key)
+	parent[key] = parent[key] or {}
+	return parent[key]
+end
+
+local function setUpAuctionDB(self)
 	local db = self.db or self:BuildMergedRuntimeDB(self.baseDb or {}, self.professionsDb or {}, self.inventoryDb or {}, self.auctionStorageDb or {})
 	if type(db) ~= "table" then
 		return nil
 	end
 	self.db = self.db or db
-	self.db.auction = self.db.auction or {}
-	local auction = self.db.auction
-	auction.snapshot = auction.snapshot or {}
-	auction.snapshot.commodities = auction.snapshot.commodities or {}
-	auction.snapshot.items = auction.snapshot.items or {}
-	auction.history = auction.history or {}
-	auction.history.hourly = auction.history.hourly or {}
-	auction.history.dailyPacked = auction.history.dailyPacked or {}
-	auction.transactions = auction.transactions or {}
-	auction.transactions.events = auction.transactions.events or {}
-	auction.indexes = auction.indexes or {}
-	auction.indexes.byBagItem = auction.indexes.byBagItem or {}
-	auction.indexes.byRecipeOutput = auction.indexes.byRecipeOutput or {}
-	auction.rules = auction.rules or {}
-	auction.rules.byItemID = auction.rules.byItemID or {}
-	auction.itemLastScanAt = auction.itemLastScanAt or {}
-	auction.itemDepositPerUnit = auction.itemDepositPerUnit or {}
-	auction.indexes.byItemID = auction.indexes.byItemID or self.AuctionFormatLogic.BuildItemIndex(auction, FL.ParseItemIDFromStorageKey)
+	local auction = ensureTable(self.db, "auction")
+	local snapshot = ensureTable(auction, "snapshot")
+	ensureTable(snapshot, "commodities")
+	ensureTable(snapshot, "items")
+	local history = ensureTable(auction, "history")
+	ensureTable(history, "hourly")
+	ensureTable(history, "dailyPacked")
+	ensureTable(ensureTable(auction, "transactions"), "events")
+	local indexes = ensureTable(auction, "indexes")
+	ensureTable(indexes, "byBagItem")
+	ensureTable(indexes, "byRecipeOutput")
+	ensureTable(ensureTable(auction, "rules"), "byItemID")
+	ensureTable(auction, "itemLastScanAt")
+	ensureTable(auction, "itemDepositPerUnit")
+	indexes.byItemID = indexes.byItemID or self.AuctionFormatLogic.BuildItemIndex(auction, FL.ParseItemIDFromStorageKey)
 	return auction
+end
+
+--- The auction database, set up the first time. Per-item code asks for it all the time, so once set
+--- up this is one check: the item index is built last and dropped whenever listings are removed (and
+--- at logout), so with an index everything else is in place.
+function Tradewright:InitAuctionDB()
+	local auction = self.db and self.db.auction
+	if auction and auction.indexes and auction.indexes.byItemID then
+		return auction
+	end
+	return setUpAuctionDB(self)
 end
 
 --- Long-field view of a saved snapshot row; nil when the row has no price.
@@ -131,12 +145,34 @@ function Tradewright:GetForeverAuctionHouseID()
 	return FL.AuctionHouseID(ruleset.id, self:GetState().auctionHouseFaction or UnitFactionGroup("player"))
 end
 
+--- Sets the house of the open auctioneer (nil: none open, so the character's own faction's house).
+function Tradewright:SetAuctionHouseFaction(faction)
+	local state = self:GetState()
+	state.auctionHouseFaction = faction
+	state.auctionHouse = nil
+end
+
+-- Forever: `{ houseKey, marketKey }` of the current auction house, or nil while the ruleset or the
+-- faction (a new pandaren's) gives none. Per-listing code asks for the market key all the time, and
+-- each ruleset read costs three game-rule calls, so it is kept until SetAuctionHouseFaction.
+local function foreverHouse(self)
+	local state = self:GetState()
+	if state.auctionHouse then
+		return state.auctionHouse
+	end
+	local houseKey = FL.AuctionHouseKey(self:GetForeverAuctionHouseID())
+	if houseKey then
+		state.auctionHouse = { houseKey = houseKey, marketKey = self:GetAuctionRegionKey() .. ":" .. houseKey }
+	end
+	return state.auctionHouse
+end
+
 --- Realm part of listing keys: the auction house key ("ah111") on Forever, which has no realms,
 --- else the realm id. Forever falls back to the realm id (0) only when the ruleset is unknown.
 function Tradewright:GetAuctionHouseKey()
-	local houseID = self.IS_FOREVER and self:GetForeverAuctionHouseID()
-	if houseID then
-		return FL.AuctionHouseKey(houseID)
+	local house = self.IS_FOREVER and foreverHouse(self)
+	if house then
+		return house.houseKey
 	end
 	local id = tonumber(GetNormalizedRealmID and GetNormalizedRealmID() or nil)
 	if id and id > 0 then
@@ -147,6 +183,10 @@ end
 
 --- The market prices are read from and saved to: "<region>:<realm part>", the prefix of its listing keys.
 function Tradewright:GetAuctionMarketKey()
+	local house = self.IS_FOREVER and foreverHouse(self)
+	if house then
+		return house.marketKey
+	end
 	return self:GetAuctionRegionKey() .. ":" .. self:GetAuctionHouseKey()
 end
 

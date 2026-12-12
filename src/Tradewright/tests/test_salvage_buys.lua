@@ -46,7 +46,6 @@ local function newAddon(settings)
 		return itemID ~= LINEN and { quality = 2, itemLevel = 20 } or nil
 	end
 	function pe:GetSalvageValue() return { value = 100, basis = "researched", casts = 0 } end
-	function pe:GetPriceSteps() return nil end
 	function pe:CheckSalvageValues(_, inputs) return { level = "weak", reasons = {}, inputs = #inputs } end
 	loadInto(pe, addons .. "/Tradewright_Inventory/src/modules/Tradewright_SalvageBuys.lua")
 	return pe

@@ -572,7 +572,7 @@ function Tradewright:OpenCraftsTabWithQueueFocus()
 end
 
 function Tradewright:ShowDashboardTab(tabId)
-	local ui = self.ui
+	local ui, started = self.ui, debugprofilestop()
 	if not ui.mainFrame then
 		self:CreateDashboardFrame()
 	end
@@ -596,6 +596,7 @@ function Tradewright:ShowDashboardTab(tabId)
 	end
 	self:RefreshShellStatus()
 	self:ApplyThemeToTab(tabId)
+	self:DebugLog("UI", string.format("tab %s: %.0f ms", tabId, debugprofilestop() - started))
 end
 
 function Tradewright:RefreshDashboard(skipRebuild)

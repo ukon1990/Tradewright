@@ -396,7 +396,7 @@ local gaps = {
 -- One candidate per owned item with a scanned price, a usual price and a sales-a-day estimate.
 local function sellCandidates(pe, insights)
 	local items, owned, scanned = {}, 0, 0
-	for _, inv in ipairs(pe:BuildInventoryRowsAggregatedByItem(pe.db, {}, "") or {}) do
+	for _, inv in ipairs(pe:BuildHeldItemRows()) do
 		local market = insights.byItemID[tonumber(inv.itemID)]
 		owned, scanned = owned + 1, scanned + (market and 1 or 0)
 		local usual, early

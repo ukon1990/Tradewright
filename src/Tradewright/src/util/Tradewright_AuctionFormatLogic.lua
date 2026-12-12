@@ -240,9 +240,11 @@ AuctionFormatLogic.STEPS = {
 }
 Tradewright.SavedFormatLogic.STEPS.TradewrightAuctionDB = AuctionFormatLogic.STEPS
 
-local function addListings(index, root, parseItemID)
+-- Most listings sit in several roots (latest price, hours, days): `seen` keeps each one to a single parse.
+local function addListings(index, root, parseItemID, seen)
 	for storageKey in pairs(root or {}) do
-		local itemID = parseItemID(storageKey)
+		local itemID = not seen[storageKey] and parseItemID(storageKey)
+		seen[storageKey] = true
 		if itemID then
 			local key = tostring(itemID)
 			index[key] = index[key] or {}
@@ -254,10 +256,10 @@ end
 --- The item index (`indexes.byItemID`: item ID as text -> { [storageKey] = true }), built from the
 --- listings the file holds. It is not saved (see PrepareAuctionDataForSave): the listing keys say it all.
 function AuctionFormatLogic.BuildItemIndex(auction, parseItemID)
-	local index = {}
+	local index, seen = {}, {}
 	local snapshot, history = auction.snapshot or {}, auction.history or {}
 	for _, root in ipairs({ snapshot.items, snapshot.commodities, history.hourly, history.dailyPacked }) do
-		addListings(index, root, parseItemID)
+		addListings(index, root, parseItemID, seen)
 	end
 	return index
 end

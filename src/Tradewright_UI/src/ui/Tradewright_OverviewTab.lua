@@ -324,7 +324,6 @@ function OverviewTab:RefreshAccountDetail(panel, keys)
 	panel.listTable:SetColumns(panel.historyColumns)
 	panel.listTable:SetEmptyText(L["No scans yet"], L["Open a profession window, or press Scan professions."])
 	panel.listTable:SetRows(recentScanRows(Tradewright.db))
-	panel.listTable:Refresh()
 end
 
 -- Professions can only be scanned on the logged-in character; other characters get read-only columns.
@@ -343,7 +342,6 @@ function OverviewTab:RefreshCharacterDetail(panel, selectedKey, selectedData, cu
 	panel.listTable:SetEmptyText(L["No professions saved"], isCurrent and L["Open a profession window, or press Scan professions."]
 		or L["Log in on this character to scan and refresh it."])
 	panel.listTable:SetRows(pe:BuildProfessionRows(charData))
-	panel.listTable:Refresh()
 end
 
 function OverviewTab:RefreshDetail(panel, selectedKey, selectedData, currentKey, keys)

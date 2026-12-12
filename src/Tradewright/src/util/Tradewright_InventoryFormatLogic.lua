@@ -43,19 +43,24 @@ function InventoryFormatLogic.IsEmptyItemHistory(row)
 	return not (hasEntries(quantity.buckets) or anyCount(quantity.latestByChar) or latestValue(quantity) ~= 0)
 end
 
-local function countIn(place, itemID)
-	return type(place) == "table" and tonumber(place[itemID]) or 0
-end
-
---- True when any character (or the warband bank) holds `itemID`, as `TradewrightInventoryDB.holdings` saved it.
-function InventoryFormatLogic.IsOwned(holdings, warbandBank, itemID)
-	itemID = tonumber(itemID)
-	for _, held in pairs(holdings or {}) do
-		if countIn(held.bags, itemID) > 0 or countIn(held.bank, itemID) > 0 then
-			return true
+local function addHeld(owned, place)
+	for itemID, count in pairs(type(place) == "table" and place or {}) do
+		if (tonumber(count) or 0) > 0 and tonumber(itemID) then
+			owned[tonumber(itemID)] = true
 		end
 	end
-	return type(warbandBank) == "table" and countIn(warbandBank.bank, itemID) > 0
+end
+
+--- The items any character (or the warband bank) holds, as `TradewrightInventoryDB.holdings` saved
+--- them: `{ [itemID] = true }`.
+function InventoryFormatLogic.OwnedItems(holdings, warbandBank)
+	local owned = {}
+	for _, held in pairs(holdings or {}) do
+		addHeld(owned, held.bags)
+		addHeld(owned, held.bank)
+	end
+	addHeld(owned, type(warbandBank) == "table" and warbandBank.bank)
+	return owned
 end
 
 -- Item history entries with nothing in them go: they grew with every item the player ever owned.

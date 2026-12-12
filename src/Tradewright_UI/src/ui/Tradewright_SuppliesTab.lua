@@ -291,7 +291,6 @@ function Tradewright:RefreshSuppliesTab()
 	local rows = matchingRows(self, panel)
 	panel.selected = findSameRow(rows, panel.selected)
 	panel.table:SetRows(withGroupRows(self, rows))
-	panel.table:Refresh()
 	panel.table:SetFooterText(footerTexts(self, rows))
 	self:RefreshSupplyDetailPane(panel.pane, panel.selected)
 end

@@ -352,9 +352,8 @@ check("Inventory: owned items and saved prices stay", inventory.itemHistory["11"
 local names = inventory.ledger.itemIDsByName
 check("Inventory: every remembered item name stays (mail not opened yet may need it)", names["Sold Sword"] == 20
 	and names["Mailed Name"] == 23 and names["Bag Item"] == 21 and names["Warband Item"] == 22 and names["Seen Once"] == 24)
-check("Inventory: an owned item counts as owned, the warband bank too", pe.InventoryFormatLogic.IsOwned(inventory.holdings,
-	inventory.warbandBank, 21) and pe.InventoryFormatLogic.IsOwned(inventory.holdings, inventory.warbandBank, 22)
-	and not pe.InventoryFormatLogic.IsOwned(inventory.holdings, inventory.warbandBank, 24))
+local owned = pe.InventoryFormatLogic.OwnedItems(inventory.holdings, inventory.warbandBank)
+check("Inventory: an owned item counts as owned, the warband bank too", owned[21] and owned[22] and not owned[24])
 local inventoryProblems = {}
 pe.InventoryFormatLogic.CompareForReaders(inventoryBefore, inventory, inventoryProblems)
 check("Inventory: the migration check finds nothing lost", #inventoryProblems == 0, inventoryProblems[1])

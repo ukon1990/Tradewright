@@ -8,19 +8,23 @@ local function allowEarly(pe)
 	return pe:GetSetting("opportunities.allowEarly", false) == true
 end
 
---- Usual price for the Opportunities lists: the full one (GetUsualPriceWithServer: your own from 5+ days,
---- or the server's) or, with early rows allowed in Settings, your own from 2 to 4 days. Returns the
---- usual price, or nil, and whether it is early.
-function Tradewright:GetOpportunityUsual(storageKey)
-	local usual = self:GetUsualPriceWithServer(storageKey)
-	if usual or not (allowEarly(self) and self.GetEarlyUsualPrice) then
-		return usual, false
+-- The usual price the lists go by: the full one or, with `early` allowed, the one from however many
+-- days there are once that is 2 or more. Returns it, or nil, and whether it is early.
+local function usualForLists(full, partial, early)
+	if full or not early then
+		return full, false
 	end
-	local partial = self:GetEarlyUsualPrice(storageKey)
 	if partial and partial.days >= EARLY_DAYS then
 		return partial, true
 	end
 	return nil, false
+end
+
+--- Usual price for the Opportunities lists: the full one (GetUsualPriceWithServer: your own from 5+ days,
+--- or the server's) or, with early rows allowed in Settings, your own from 2 to 4 days. Returns the
+--- usual price, or nil, and whether it is early.
+function Tradewright:GetOpportunityUsual(storageKey)
+	return usualForLists(self:GetUsualPriceWithServer(storageKey), self:GetEarlyUsualPrice(storageKey), allowEarly(self))
 end
 
 -- Days of prices behind one item (early ones included), and 1 when it has a full usual price and sales a day.
@@ -38,6 +42,7 @@ function Tradewright:GetHistoryCoverage(insights)
 	if state.historyCoverageAt ~= insights.builtAt then
 		local dayCounts, withSells = {}, 0
 		for _, row in pairs(insights.byItemID or {}) do
+			self.GiveWay()
 			local days, sells = itemHistory(self, row.storageKey)
 			dayCounts[#dayCounts + 1] = days
 			withSells = withSells + sells
@@ -79,18 +84,19 @@ end
 
 -- One candidate per scanned item that has a usual price and a sales-a-day estimate, and how many items
 -- were scanned and had a usual price (for the funnel).
-local function flipCandidates(pe, insights)
+local function flipCandidates(pe, insights, opts)
 	local items, counts = {}, { scanned = 0, withUsual = 0 }
 	for itemID, row in pairs(insights.byItemID or {}) do
-		local usual, early = pe:GetOpportunityUsual(row.storageKey)
-		local sells = usual and pe:GetSellsPerDay(row.storageKey)
+		pe.GiveWay()
+		local usual, early = usualForLists(row.usualPrice, row.earlyUsualPrice, opts.allowEarly)
+		local sells = usual and row.sells
 		counts.scanned = counts.scanned + 1
 		counts.withUsual = counts.withUsual + (usual and 1 or 0)
 		if sells then
 			items[#items + 1] = pe.FlipLogic.SetSells({
 				itemID = itemID, storageKey = row.storageKey, price = row.price, usual = usual.usual,
 				usualLow = usual.low, usualHigh = usual.high, usualDays = usual.days, early = early or nil,
-				confidence = sells.confidence, steps = pe:GetPriceSteps(itemID),
+				confidence = sells.confidence, steps = row.steps,
 				depositLoss = expectedDepositLoss(pe, itemID),
 			}, sells)
 		end
@@ -123,9 +129,9 @@ local function allFlipRows(pe, insights)
 	local opts = pe:GetFlipOptions()
 	local revision = tostring(insights.builtAt) .. ":" .. optionsKey(opts)
 	if state.flipRowsRevision ~= revision then
-		local candidates, counts = flipCandidates(pe, insights)
+		local candidates, counts = flipCandidates(pe, insights, opts)
 		local drops = {}
-		local rows = pe.FlipLogic.CarryOver(pe.FlipLogic.BuildFlipRows(candidates, opts, drops), candidates)
+		local rows = pe.FlipLogic.CarryOver(pe.FlipLogic.BuildFlipRows(candidates, opts, drops, pe.GiveWay), candidates)
 		for _, row in ipairs(rows) do
 			row._rowIdentity = tostring(row.itemID)
 		end
@@ -225,17 +231,17 @@ local WHOLE_LISTS = {
 	vendor = { score = "VendorReturn", room = function(budget) return math.max(0, budget.gold - budget.cart.copper) end },
 }
 
--- With "Fit my gold" on, the rows of `listID` that together fit the gold, and the funnel with that
--- step added; otherwise both as they came. Items already in the cart are not offered a second time.
-local function fitWholeRows(pe, listID, rows, funnel)
-	local state = pe:GetState()
-	state.wholePlans = state.wholePlans or {}
-	state.wholePlans[listID] = nil
-	if not pe:GetSetting("opportunities.fitBudget", true) then
-		return rows, funnel
-	end
-	local list, budget = WHOLE_LISTS[listID], pe:GetFlipBudget()
+-- The rows that fit `room`, skipping items in the cart, and the funnel with that step added: `{ rows,
+-- cost, funnel }`. Kept per list until its rows, the room or the cart change: each refresh asks for
+-- every list (the view buttons count them), and the fit sorts the whole list.
+local function fittedWholeRows(pe, listID, rows, funnel, budget)
+	local state, list = pe:GetState(), WHOLE_LISTS[listID]
 	local room, maxPerRow = list.room(budget)
+	state.wholeFits = state.wholeFits or {}
+	local kept = state.wholeFits[listID]
+	if kept and kept.from == rows and kept.room == room and kept.maxPerRow == maxPerRow and kept.cartKey == budget.cart.key then
+		return kept, room
+	end
 	local offered = {}
 	for _, row in ipairs(rows) do
 		if not budget.cart.isInCart[row.itemID] then
@@ -245,8 +251,24 @@ local function fitWholeRows(pe, listID, rows, funnel)
 	local fitted, cost = pe.FlipLogic.PickWithinBudget(offered, room, maxPerRow, pe.FlipLogic[list.score])
 	local fittedFunnel = { unpack(funnel) }
 	fittedFunnel[#fittedFunnel + 1] = { key = "budget", count = #fitted }
-	state.wholePlans[listID] = { cost = cost, allCount = #rows, budget = budget, room = room }
-	return fitted, fittedFunnel
+	kept = { from = rows, room = room, maxPerRow = maxPerRow, cartKey = budget.cart.key, rows = fitted, cost = cost, funnel = fittedFunnel }
+	state.wholeFits[listID] = kept
+	return kept, room
+end
+
+-- With "Fit my gold" on, the rows of `listID` that together fit the gold, and the funnel with that
+-- step added; otherwise both as they came. Items already in the cart are not offered a second time.
+local function fitWholeRows(pe, listID, rows, funnel)
+	local state = pe:GetState()
+	state.wholePlans = state.wholePlans or {}
+	state.wholePlans[listID] = nil
+	if not pe:GetSetting("opportunities.fitBudget", true) then
+		return rows, funnel
+	end
+	local budget = pe:GetFlipBudget()
+	local fit, room = fittedWholeRows(pe, listID, rows, funnel, budget)
+	state.wholePlans[listID] = { cost = fit.cost, allCount = #rows, budget = budget, room = room }
+	return fit.rows, fit.funnel
 end
 
 --- What the Price gaps (`"gaps"`) or Sure things (`"vendor"`) list last fitted to the gold:
@@ -298,12 +320,13 @@ end
 local function vendorCandidates(pe, insights)
 	local items, scanned, known = {}, 0, 0
 	for itemID, row in pairs(insights.byItemID or {}) do
+		pe.GiveWay()
 		local vendorSell = pe:GetItemVendorSellCopper(itemID)
 		scanned, known = scanned + 1, known + (vendorSell and 1 or 0)
 		if vendorSell and row.price < vendorSell then
 			items[#items + 1] = {
 				itemID = itemID, storageKey = row.storageKey, price = row.price, vendorSell = vendorSell,
-				steps = pe:GetPriceSteps(itemID),
+				steps = row.steps,
 			}
 		end
 	end
@@ -345,20 +368,21 @@ function Tradewright:GetGapOptions()
 end
 
 -- One candidate per scanned item that has price steps, a usual price and a sales-a-day estimate.
-local function gapCandidates(pe, insights)
+local function gapCandidates(pe, insights, early)
 	local items, scanned, withSteps = {}, 0, 0
 	for itemID, row in pairs(insights.byItemID or {}) do
-		local steps = pe:GetPriceSteps(itemID)
+		pe.GiveWay()
+		local steps = row.steps
 		scanned, withSteps = scanned + 1, withSteps + (steps and 1 or 0)
-		local usual, early
+		local usual, isEarly
 		if steps then
-			usual, early = pe:GetOpportunityUsual(row.storageKey)
+			usual, isEarly = usualForLists(row.usualPrice, row.earlyUsualPrice, early)
 		end
-		local sells = usual and pe:GetSellsPerDay(row.storageKey)
+		local sells = usual and row.sells
 		if sells then
 			items[#items + 1] = pe.FlipLogic.SetSells({
 				itemID = itemID, storageKey = row.storageKey, steps = steps,
-				usualHigh = usual.high, early = early or nil, usualDays = usual.days,
+				usualHigh = usual.high, early = isEarly or nil, usualDays = usual.days,
 			}, sells)
 		end
 	end
@@ -377,8 +401,8 @@ function Tradewright:GetGapRows(onReady)
 	local opts = self:GetGapOptions()
 	local revision = table.concat({ tostring(insights.builtAt), opts.maxCost, opts.minSellsPerDay, opts.cut, tostring(allowEarly(self)) }, ":")
 	if state.gapRowsRevision ~= revision then
-		local candidates, funnel = gapCandidates(self, insights)
-		local rows = self.FlipLogic.CarryOver(self.FlipLogic.BuildGapRows(candidates, opts), candidates)
+		local candidates, funnel = gapCandidates(self, insights, allowEarly(self))
+		local rows = self.FlipLogic.CarryOver(self.FlipLogic.BuildGapRows(candidates, opts, self.GiveWay), candidates)
 		for _, row in ipairs(rows) do
 			row._rowIdentity = tostring(row.itemID)
 		end

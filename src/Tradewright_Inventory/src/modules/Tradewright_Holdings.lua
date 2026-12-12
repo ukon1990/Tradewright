@@ -147,9 +147,39 @@ function Tradewright:GetInventorySnapshot(characterKey, characterData)
 	return snapshot
 end
 
+-- What any character or the warband bank holds, as a set: asked for every item name the addon
+-- resolves, so it is built once and dropped whenever the holdings are saved or restored.
+local ownedItems
+
+--- True when any character (or the warband bank) holds `itemID`.
+function Tradewright:IsItemOwned(itemID)
+	if not ownedItems then
+		ownedItems = self.InventoryFormatLogic.OwnedItems(self:GetItemHoldings(), self:GetWarbandHoldings())
+	end
+	return ownedItems[tonumber(itemID)] == true
+end
+
+--- Item IDs any stored character has in bags, bank or warband bank, from the inventory snapshots
+--- (the Market's "Owned" filter).
+function Tradewright:GetOwnedItemSet()
+	local owned = {}
+	for _, row in ipairs(self:BuildHeldItemRows()) do
+		if (tonumber(row.total) or 0) > 0 and row.itemID then
+			owned[tonumber(row.itemID)] = true
+		end
+	end
+	return owned
+end
+
+--- After the holdings changed: the next IsItemOwned works out the set again.
+function Tradewright:ForgetOwnedItems()
+	ownedItems = nil
+end
+
 --- Save what the logged-in character carries, and its gold.
 function Tradewright:SaveBagHoldings()
 	local own = self:GetOwnItemHoldings()
+	ownedItems = nil
 	own.bags = countItems(self)
 	own.money = GetMoney()
 	own.seenAt = time()
@@ -162,6 +192,7 @@ function Tradewright:SaveBankHoldings()
 		return
 	end
 	local own = self:GetOwnItemHoldings()
+	ownedItems = nil
 	own.bank = countItems(self, bankBagIDs(self))
 	own.boundInBank = countItems(self, bankBagIDs(self), true)
 	own.bankSeenAt = time()
@@ -212,6 +243,7 @@ function Tradewright:SaveWarbandHoldings()
 		return
 	end
 	self:GetItemHoldings() -- makes sure the database is loaded
+	ownedItems = nil
 	self.inventoryDb.warbandBank = {
 		name = L["Warband bank"], bank = countItems(self, bagIDs), bankSeenAt = time(), money = warbandMoney(),
 	}

@@ -112,9 +112,13 @@ function FlipLogic.BuildFlipRow(item, opts)
 end
 
 --- Flip rows for a list of items, most profit first. With `drops`, counts the items left out per reason.
-function FlipLogic.BuildFlipRows(items, opts, drops)
+--- `yield`, when given, is called after each item (Tradewright.GiveWay in background work).
+function FlipLogic.BuildFlipRows(items, opts, drops, yield)
 	local rows = {}
 	for _, item in ipairs(items or {}) do
+		if yield then
+			yield()
+		end
 		local row, reason = FlipLogic.BuildFlipRow(item, opts)
 		if row then
 			rows[#rows + 1] = row
@@ -307,10 +311,13 @@ function FlipLogic.BuildGapRow(item, opts)
 	}
 end
 
---- Price-gap rows for a list of items, most gain first.
-function FlipLogic.BuildGapRows(items, opts)
+--- Price-gap rows for a list of items, most gain first. `yield` as in BuildFlipRows.
+function FlipLogic.BuildGapRows(items, opts, yield)
 	local rows = {}
 	for _, item in ipairs(items or {}) do
+		if yield then
+			yield()
+		end
 		local row = FlipLogic.BuildGapRow(item, opts)
 		if row then
 			rows[#rows + 1] = row

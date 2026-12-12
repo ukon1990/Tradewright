@@ -24,44 +24,6 @@ THEME.size = {
 	scrollGutter = 14,
 }
 
-function Tradewright:GetSetting(path, defaultValue)
-	self:InitDB()
-	local node = self.db and self.db.settings
-	for segment in string.gmatch(path or "", "[^%.]+") do
-		if type(node) ~= "table" then
-			return defaultValue
-		end
-		node = node[segment]
-	end
-	if node == nil then
-		return defaultValue
-	end
-	return node
-end
-
-function Tradewright:SetSetting(path, value)
-	self:InitDB()
-	local node = self.db.settings
-
-	local segments = {}
-	for segment in string.gmatch(path or "", "[^%.]+") do
-		table.insert(segments, segment)
-	end
-	if #segments == 0 then
-		return
-	end
-	for index = 1, #segments - 1 do
-		local segment = segments[index]
-		node[segment] = node[segment] or {}
-		node = node[segment]
-	end
-	node[segments[#segments]] = value
-	if self.SyncLegacySettingAlias then
-		self:SyncLegacySettingAlias(path, value)
-	end
-	self:InitDB()
-end
-
 function Tradewright:GetWindowScaleOptions()
 	return {
 		{ value = 0.9, label = "90%" },

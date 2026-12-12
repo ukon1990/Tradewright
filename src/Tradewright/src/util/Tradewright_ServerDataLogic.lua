@@ -134,9 +134,13 @@ function ServerDataLogic.FresherListing(own, server)
 end
 
 --- Adds a market's server rows (`{ [itemKey] = row }`) to `listings` as compact snapshot entries under
---- `buildKey(itemKey)`, skipping keys already there and items nobody sells right now.
-function ServerDataLogic.AddServerListings(listings, rows, buildKey)
+--- `buildKey(itemKey)`, skipping keys already there and items nobody sells right now. `yield`, when
+--- given, is called after each row (Tradewright.GiveWay in background work).
+function ServerDataLogic.AddServerListings(listings, rows, buildKey, yield)
 	for itemKey, row in pairs(rows or {}) do
+		if yield then
+			yield()
+		end
 		local price = tonumber(row.minBuyout)
 		local storageKey = price and price > 0 and buildKey(itemKey)
 		if storageKey and not listings[storageKey] then

@@ -243,7 +243,6 @@ function SalesDashboardMixin:RefreshLatest(days)
 	local since = days > 0 and (time() - days * 86400) or 0
 	local events = pe.GetLedgerEvents and pe.IncomeLogic.LatestEvents(pe:GetLedgerEvents(), kindChoice.kinds, since, RECENT_ROWS) or {}
 	self.recent.table:SetRows(recentRows(pe, events, kindChoice))
-	self.recent.table:Refresh()
 end
 
 function SalesDashboardMixin:CreateChartCard()
@@ -337,7 +336,6 @@ function SalesDashboardMixin:Refresh()
 	addSaleRates(pe, summary.items)
 	addPurchases(pe, summary.items)
 	self.items.table:SetRows(summary.items)
-	self.items.table:Refresh()
 	self:RefreshLatest(days)
 	self:Layout()
 end

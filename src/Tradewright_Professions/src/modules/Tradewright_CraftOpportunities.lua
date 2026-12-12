@@ -57,7 +57,8 @@ local function buildCraftCostEstimateIndex(rows)
 	return index
 end
 
-local CRAFT_EVAL_CHUNK = 85
+-- While recipes are worked out, the Crafts tab redraws its progress note this many times.
+local PROGRESS_REDRAWS = 10
 
 -- A recipe the player knows and the profession window still lists.
 -- A learned recipe that makes something to sell. An enchant cast on gear (Forever) makes nothing.
@@ -157,22 +158,47 @@ local function isGoldLocked(evaluation)
 		and evaluation.qualityReachable ~= false
 end
 
-local function finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, roiIndex)
+-- The character whose evaluation makes the most profit (any one when none is priced), and that evaluation.
+local function bestEvaluation(perChar)
+	local bestChar, bestProfit
+	for characterKey, evaluation in pairs(perChar) do
+		local profit = evaluation.profit
+		if profit ~= nil and (bestProfit == nil or profit > bestProfit) then
+			bestChar, bestProfit = characterKey, profit
+		end
+	end
+	bestChar = bestChar or next(perChar)
+	return bestChar, bestChar and perChar[bestChar]
+end
+
+-- Most profit first, rows without a price last; then by output and recipe name.
+local function compareCraftRows(a, b)
+	local pa, pb = a.profit, b.profit
+	if pa == nil and pb == nil then
+		return tostring(a.outputName) < tostring(b.outputName)
+	end
+	if pa == nil or pb == nil then
+		return pb == nil
+	end
+	if pa ~= pb then
+		return pa > pb
+	end
+	if tostring(a.outputName) ~= tostring(b.outputName) then
+		return tostring(a.outputName) < tostring(b.outputName)
+	end
+	return tostring(a.recipeName) < tostring(b.recipeName)
+end
+
+-- `yield`, when given, is called after each row (RunInBackground's coroutine.yield): each reads its
+-- output's price history.
+local function finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, roiIndex, yield)
 	local rows = {}
 	local histMemo = {}
 	for _, bucket in pairs(byKey) do
-		local bestChar, bestProfit = nil, nil
-		for characterKey, evaluation in pairs(bucket.perChar) do
-			local profit = evaluation.profit
-			if profit ~= nil and (bestProfit == nil or profit > bestProfit) then
-				bestProfit = profit
-				bestChar = characterKey
-			end
+		if yield then
+			yield()
 		end
-		if not bestChar then
-			bestChar = next(bucket.perChar) -- no priced character: any one (first pairs() key)
-		end
-		local best = bestChar and bucket.perChar[bestChar]
+		local bestChar, best = bestEvaluation(bucket.perChar)
 		if best then
 			local hist = self:GetItemHistoryStatsMemo(bucket.outputItemID, "market", settings.metricRange, histMemo)
 			local stale = not best.saleGross
@@ -222,19 +248,7 @@ local function finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, ro
 		end
 	end
 
-	table.sort(rows, function(a, b)
-		local pa = a.profit
-		local pb = b.profit
-		if pa == nil and pb == nil then return tostring(a.outputName) < tostring(b.outputName) end
-		if pa == nil then return false end
-		if pb == nil then return true end
-		if pa ~= pb then return pa > pb end
-		if tostring(a.outputName) ~= tostring(b.outputName) then
-			return tostring(a.outputName) < tostring(b.outputName)
-		end
-		return tostring(a.recipeName) < tostring(b.recipeName)
-	end)
-
+	table.sort(rows, compareCraftRows)
 	return rows, buildCraftCostEstimateIndex(rows), roiIndex
 end
 
@@ -253,8 +267,7 @@ local function commitCraftOpportunityCache(self, settings, cacheKey, rows, costI
 	state.craftOpportunityRoiIndexCharacterKey = settings.currentCharacterKey
 end
 
-local function runCraftOpportunityFullSync(self, settings, cacheKey)
-	local workList = collectCraftEvalWorkList(self)
+local function runCraftOpportunityFullSync(self, settings, cacheKey, workList)
 	local byKey, roiIndex = {}, {}
 	for i = 1, #workList do
 		applyCraftEvalWorkItem(self, settings, workList[i], byKey, roiIndex)
@@ -275,6 +288,14 @@ local function logCraftEvalDropped(self, reason, detail)
 	self:DebugLog("CRAFTS", "craft evaluation thrown away: " .. reason, { detail })
 end
 
+-- The running evaluation's progress, which the Crafts tab shows: its recipes and the next one's index.
+local function clearCraftEvalProgress(state)
+	state.craftEvalInProgress = false
+	state.craftEvalWorkList = nil
+	state.craftEvalIdx = nil
+end
+
+-- Stops a running evaluation: a new generation makes it stop at its next recipe.
 local function abortCraftEvalAsyncBuild(state, self, reason, detail)
 	if not state.craftEvalInProgress then
 		return
@@ -283,12 +304,7 @@ local function abortCraftEvalAsyncBuild(state, self, reason, detail)
 		logCraftEvalDropped(self, reason, detail)
 	end
 	state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
-	state.craftEvalInProgress = false
-	state.craftEvalWorkList = nil
-	state.craftEvalByKey = nil
-	state.craftEvalRoiIndex = nil
-	state.craftEvalSettings = nil
-	state.craftEvalIdx = nil
+	clearCraftEvalProgress(state)
 end
 
 -- The rows shown while they are worked out again, so the table does not empty out on every price refresh.
@@ -313,60 +329,60 @@ function Tradewright:InvalidateCraftOpportunityCaches()
 	state.craftOpportunityRoiIndex = nil
 end
 
-function Tradewright:CraftEvalProcessNextChunk(gen)
+local function refreshCraftsTab(self)
+	if self.RefreshCraftsTabIfVisible then
+		self:RefreshCraftsTabIfVisible()
+	end
+end
+
+-- Stores the rows of a finished evaluation, or starts again when its inputs changed meanwhile.
+local function finishCraftEval(self, settings, targetKey, result)
 	local state = self:GetState()
-	if gen ~= (state.craftEvalAsyncGen or 0) then
-		return
-	end
-	if not state.craftEvalInProgress or not state.craftEvalWorkList then
-		return
-	end
-	local settings = state.craftEvalSettings
-	local list = state.craftEvalWorkList
-	local byKey = state.craftEvalByKey
-	local roiIndex = state.craftEvalRoiIndex
-	local idx = state.craftEvalIdx or 1
-	local maxIdx = math.min(idx + CRAFT_EVAL_CHUNK - 1, #list)
-	for i = idx, maxIdx do
-		applyCraftEvalWorkItem(self, settings, list[i], byKey, roiIndex)
-	end
-	state.craftEvalIdx = maxIdx + 1
-
-	if state.craftEvalIdx <= #list then
-		C_Timer.After(0, function()
-			self:CraftEvalProcessNextChunk(gen)
-		end)
-		if self.RefreshCraftsTabIfVisible then
-			self:RefreshCraftsTabIfVisible()
-		end
-		return
-	end
-
-	if gen ~= (state.craftEvalAsyncGen or 0) then
-		return
-	end
-	local targetKey = state.craftEvalTargetCacheKey
-	local curSettings = getCraftEvaluationSettings(self)
-	local curKey = getCraftEvaluationCacheKey(self, curSettings)
-	if curKey ~= targetKey then
-		abortCraftEvalAsyncBuild(state, self, "inputs changed before it finished", targetKey .. " -> " .. curKey)
+	local currentKey = getCraftEvaluationCacheKey(self, getCraftEvaluationSettings(self))
+	if currentKey ~= targetKey then
+		abortCraftEvalAsyncBuild(state, self, "inputs changed before it finished", targetKey .. " -> " .. currentKey)
 		C_Timer.After(0, function()
 			Tradewright:BuildCraftOpportunityRows()
 		end)
 		return
 	end
-	local rows, costIndex, roiFinal = finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, roiIndex)
-	commitCraftOpportunityCache(self, settings, targetKey, rows, costIndex, roiFinal)
-	self:DebugLog("CRAFTS", "craft evaluation done", { string.format("%d rows, key %s", #rows, targetKey) })
-	state.craftEvalInProgress = false
-	state.craftEvalWorkList = nil
-	state.craftEvalByKey = nil
-	state.craftEvalRoiIndex = nil
-	state.craftEvalSettings = nil
-	state.craftEvalIdx = nil
-	if self.RefreshCraftsTabIfVisible then
-		self:RefreshCraftsTabIfVisible()
-	end
+	commitCraftOpportunityCache(self, settings, targetKey, result.rows, result.costIndex, result.roiIndex)
+	self:DebugLog("CRAFTS", "craft evaluation done", { string.format("%d rows, key %s", #result.rows, targetKey) })
+	clearCraftEvalProgress(state)
+	refreshCraftsTab(self)
+end
+
+-- Works out every recipe of `workList` in the background (RunInBackground), one recipe at a time. It
+-- stops when a newer evaluation or InvalidateCraftOpportunityCaches raised the generation.
+local function evaluateCraftsInBackground(self, settings, cacheKey, workList)
+	local state = self:GetState()
+	local gen = state.craftEvalAsyncGen
+	local redrawEvery = math.max(1, math.ceil(#workList / PROGRESS_REDRAWS))
+	self:RunInBackground(function()
+		local byKey, roiIndex = {}, {}
+		for index, workItem in ipairs(workList) do
+			coroutine.yield()
+			if gen ~= state.craftEvalAsyncGen then
+				return nil
+			end
+			applyCraftEvalWorkItem(self, settings, workItem, byKey, roiIndex)
+			state.craftEvalIdx = index + 1
+			if index % redrawEvery == 0 then
+				refreshCraftsTab(self)
+			end
+		end
+		local rows, costIndex, roiFinal = finalizeCraftOpportunityRowsFromBuckets(self, settings, byKey, roiIndex, coroutine.yield)
+		return { rows = rows, costIndex = costIndex, roiIndex = roiFinal }
+	end, function(result)
+		if gen ~= state.craftEvalAsyncGen then
+			return
+		end
+		if result then
+			finishCraftEval(self, settings, cacheKey, result)
+		else
+			clearCraftEvalProgress(state) -- it failed, and the game shows the error
+		end
+	end, "Craft evaluation")
 end
 
 function Tradewright:BuildCraftOpportunityRows(opts)
@@ -378,40 +394,20 @@ function Tradewright:BuildCraftOpportunityRows(opts)
 	if state.craftOpportunityRowsCacheKey == cacheKey and type(state.craftOpportunityRows) == "table" then
 		return state.craftOpportunityRows
 	end
-
-	if opts.forceSync then
-		abortCraftEvalAsyncBuild(state)
-		return runCraftOpportunityFullSync(self, settings, cacheKey)
-	end
-
-	if state.craftEvalInProgress and state.craftEvalTargetCacheKey == cacheKey then
+	if state.craftEvalInProgress and state.craftEvalTargetCacheKey == cacheKey and not opts.forceSync then
 		return state.craftOpportunityRowsStale or state.craftOpportunityRows or {}
 	end
-
-	if state.craftEvalInProgress then
-		logCraftEvalDropped(self, "inputs changed while it ran", tostring(state.craftEvalTargetCacheKey) .. " -> " .. cacheKey)
-		state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
-	end
+	abortCraftEvalAsyncBuild(state, self, "a newer evaluation started", tostring(state.craftEvalTargetCacheKey) .. " -> " .. cacheKey)
 	local workList = collectCraftEvalWorkList(self)
-	state.craftEvalInProgress = true
-	state.craftEvalTargetCacheKey = cacheKey
-	state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
-	local gen = state.craftEvalAsyncGen
-	rememberStaleCraftRows(state)
-	state.craftEvalWorkList = workList
-	state.craftEvalByKey = {}
-	state.craftEvalRoiIndex = {}
-	state.craftEvalIdx = 1
-	state.craftEvalSettings = settings
-	self:DebugLog("CRAFTS", "craft evaluation starts", { string.format("%d recipes, key %s", #workList, cacheKey) })
-	if #workList == 0 then
-		abortCraftEvalAsyncBuild(state)
-		return runCraftOpportunityFullSync(self, settings, cacheKey)
+	if opts.forceSync or #workList == 0 then
+		return runCraftOpportunityFullSync(self, settings, cacheKey, workList)
 	end
-
-	C_Timer.After(0, function()
-		self:CraftEvalProcessNextChunk(gen)
-	end)
+	state.craftEvalAsyncGen = (state.craftEvalAsyncGen or 0) + 1
+	state.craftEvalInProgress, state.craftEvalTargetCacheKey = true, cacheKey
+	state.craftEvalWorkList, state.craftEvalIdx = workList, 1
+	rememberStaleCraftRows(state)
+	self:DebugLog("CRAFTS", "craft evaluation starts", { string.format("%d recipes, key %s", #workList, cacheKey) })
+	evaluateCraftsInBackground(self, settings, cacheKey, workList)
 	return state.craftOpportunityRowsStale or {}
 end
 

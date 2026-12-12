@@ -13,6 +13,8 @@ local AUCTION_FILE = "Tradewright_AuctionData"
 local TRIM_ABOVE, TRIM_TO = 0.8, 0.7
 -- Above this share Settings shows the share in the warning colour.
 local WARN_ABOVE = 0.7
+-- Above this share a login counts the file again, even when no day was rolled up since the last count.
+local RECOUNT_AT_LOGIN_ABOVE = 0.7
 -- Share of the listings removed at a time once hourly prices are down to the rolled-up days, and
 -- the least, so a small file still gets somewhere.
 local STALE_LISTING_SHARE, MIN_STALE_LISTINGS = 0.05, 100
@@ -79,10 +81,12 @@ local function reportTrim(pe, trimmed)
 end
 
 --- Counts the saved auction file in the background and trims the oldest prices when it is close to
---- the limit. Runs after the daily rollup at login and after each full scan.
-function Tradewright:GuardAuctionStorage()
-	local state = self:GetState()
-	if state.auctionStorageGuardRunning then
+--- the limit. Runs after each full scan and after the daily rollup at login. With `onlyWhenDue` (a
+--- login on a day already rolled up) it counts only when no count is saved or the last one was close
+--- to the limit: counting a big file takes a second of background work, and little was added since.
+function Tradewright:GuardAuctionStorage(onlyWhenDue)
+	local state, share = self:GetState(), self:GetSavedFileShare(AUCTION_FILE)
+	if state.auctionStorageGuardRunning or (onlyWhenDue and share and share <= RECOUNT_AT_LOGIN_ABOVE) then
 		return
 	end
 	state.auctionStorageGuardRunning = true
@@ -93,7 +97,7 @@ function Tradewright:GuardAuctionStorage()
 		if trimmed then
 			reportTrim(self, trimmed)
 		end
-	end)
+	end, "Counting saved prices")
 end
 
 --- The Settings line on how full the saved prices are.

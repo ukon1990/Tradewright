@@ -250,7 +250,10 @@ local function syncAuctionModuleSettings(self, auctionSettings)
 	end
 end
 
-function Tradewright:InitDB()
+--- Builds `self.db`, the table every module reads, from the modules' saved globals, and applies the
+--- setting defaults. Runs as each module of the pack loads, since its saved file replaces the
+--- placeholder table then. Everything else calls InitDB, which only sets up a missing database.
+function Tradewright:SetUpDB()
 	ensureSavedVariableRoots()
 	local baseDb, professionsDb = TradewrightDB, TradewrightProfessionsDB
 	local inventoryDb, auctionDb = TradewrightInventoryDB, TradewrightAuctionDB
@@ -274,6 +277,77 @@ function Tradewright:InitDB()
 		-- Run at login: the modules whose data it compacts have not all loaded yet.
 		self.storageCompactionDue = true
 	end
+end
+
+--- Makes sure `self.db` exists. Settings reads and per-item code call this all the time, so once the
+--- database is set up it must do nothing: rebuilding it here once cost a frame its whole budget, and
+--- dropped what lives only in `self.db` (the recipe aggregate).
+function Tradewright:InitDB()
+	if not self.db then
+		self:SetUpDB()
+	end
+end
+
+-- Setting paths split at the dots ("auction.usualPriceDays" -> { "auction", "usualPriceDays" }), once
+-- per path: settings are read inside per-item loops.
+local pathSegments = {}
+
+local function segmentsOf(path)
+	path = path or ""
+	local segments = pathSegments[path]
+	if not segments then
+		segments = {}
+		for segment in string.gmatch(path, "[^%.]+") do
+			segments[#segments + 1] = segment
+		end
+		pathSegments[path] = segments
+	end
+	return segments
+end
+
+function Tradewright:GetSetting(path, defaultValue)
+	self:InitDB()
+	local node = self.db and self.db.settings
+	for _, segment in ipairs(segmentsOf(path)) do
+		if type(node) ~= "table" then
+			return defaultValue
+		end
+		node = node[segment]
+	end
+	if node == nil then
+		return defaultValue
+	end
+	return node
+end
+
+function Tradewright:SetSetting(path, value)
+	self:InitDB()
+	local node = self.db.settings
+	local segments = segmentsOf(path)
+	if #segments == 0 then
+		return
+	end
+	for index = 1, #segments - 1 do
+		local segment = segments[index]
+		node[segment] = node[segment] or {}
+		node = node[segment]
+	end
+	node[segments[#segments]] = value
+	-- Caches of values that depend on settings (such as the price signals) start over on a new revision.
+	local state = self:GetState()
+	state.settingsRevision = (state.settingsRevision or 0) + 1
+	if self.SyncLegacySettingAlias then
+		self:SyncLegacySettingAlias(path, value)
+	end
+	if segments[1] == "auction" then
+		self:SyncAuctionModuleSettings()
+	end
+end
+
+--- Copies the auction settings into the auction module's own settings table, after one changed.
+function Tradewright:SyncAuctionModuleSettings()
+	self:InitDB()
+	syncAuctionModuleSettings(self, self.db.settings.auction)
 end
 
 function Tradewright:CompactSavedVariablesStorage()

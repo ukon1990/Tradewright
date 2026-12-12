@@ -35,8 +35,10 @@ function pe:GetProfessionRecipes() return { [1] = {} } end
 function pe:RecipeDataInfo() return {} end
 function pe:IsReplacedRecipeRank() return false end
 
-local chunk = assert(loadfile(addons .. "/Tradewright_Professions/src/modules/Tradewright_CraftOpportunities.lua"))
-chunk("Tradewright", pe)
+for _, path in ipairs({ "/Tradewright/src/util/Tradewright_CoreHelpers.lua",
+	"/Tradewright_Professions/src/modules/Tradewright_CraftOpportunities.lua" }) do
+	assert(loadfile(addons .. path))("Tradewright", pe)
+end
 
 local shownRows = { { rowKey = "1:2:Q1", profit = 100 } }
 state.craftOpportunityRows = shownRows
@@ -83,6 +85,39 @@ state.craftOpportunityRows = { { recipeID = 10, outputItemID = 500, bestCharacte
 state.craftOpportunityRowsCacheKey = "0|default|owned_first|auto|auto|0.05|30d|1"
 row = pe:FindCraftOpportunityRowForRecipe(10, 500)
 check("Crafts rows that are up to date are used as they are", row and row.bestCharacterKey == "Cached-Realm" and #evaluated == 0)
+
+-- The background evaluation: one recipe per frame here, since each takes longer than a frame's budget.
+do
+	local clock = 0
+	rawset(_G, "debugprofilestop", function()
+		clock = clock + 5
+		return clock
+	end)
+	local function nextFrame()
+		local callback = table.remove(timers, 1)
+		callback()
+	end
+	local redraws = 0
+	function pe:RefreshCraftsTabIfVisible() redraws = redraws + 1 end
+	timers, evaluated = {}, {}
+	pe:InvalidateCraftOpportunityCaches()
+	pe:BuildCraftOpportunityRows()
+	nextFrame()
+	nextFrame()
+	check("Background: recipes are worked out over several frames", #evaluated == 1 and #timers == 1 and state.craftEvalIdx == 2)
+	pe:InvalidateCraftOpportunityCaches()
+	pe:BuildCraftOpportunityRows()
+	nextFrame()
+	check("Background: a newer evaluation stops the older one", #evaluated == 1 and #timers == 1)
+	while #timers > 0 do
+		nextFrame()
+	end
+	local rows = state.craftOpportunityRows
+	check("Background: the finished rows are stored", rows and #rows == 3 and state.craftEvalInProgress == false, rows and #rows)
+	check("Background: the Crafts tab is redrawn as it goes and at the end", redraws >= 2, redraws)
+	check("Background: the newer run evaluates all four recipes", #evaluated == 5, #evaluated)
+	rawset(_G, "debugprofilestop", nil)
+end
 
 if failed > 0 then
 	print(failed .. " test(s) failed")

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- General: Various performance improvements. Opening Tradewright, switching tabs and logging in should no longer make the game lag.
+
 ## 1.7.1
 
 - Tooltips: Holding Shift over an action bar button no longer gets an action blocked.

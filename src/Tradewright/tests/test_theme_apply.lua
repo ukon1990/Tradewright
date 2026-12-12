@@ -17,8 +17,10 @@ _G.C_Timer = { After = function(_, callback) callback() end }
 _G.ITEM_QUALITY_COLORS = { [1] = { r = 1, g = 1, b = 1 } }
 
 local settings = { appearance = {} }
-local pe = { db = { settings = settings }, InitDB = function() end }
-for _, path in ipairs({ "/src/util/Tradewright_ThemeLogic.lua", "/src/ui/Tradewright_Theme.lua" }) do
+local pe = { db = { settings = settings }, InitDB = function() end, state = {} }
+function pe:GetState() return self.state end
+for _, path in ipairs({ "/src/util/Tradewright_ThemeLogic.lua", "/src/core/Tradewright_DataInit.lua",
+	"/src/ui/Tradewright_Theme.lua" }) do
 	local chunk, err = loadfile(root .. path)
 	assert(chunk, err)
 	chunk("Tradewright", pe)

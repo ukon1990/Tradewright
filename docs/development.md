@@ -173,6 +173,21 @@ The report reads the folder (never writes it) and prints, per file, its size, ho
 
 In game, `/tw storage` prints how full each file is, and the auction module trims the oldest prices when its file passes 80 % (`Tradewright_AuctionStorageGuard.lua`).
 
+### Profiling
+
+```bash
+npm run profile -- "<SavedVariables folder>" "<Interface/AddOns/Tradewright_Data folder>"
+npm run profile -- --hot "<SavedVariables folder>"
+npm run profile -- --garbage "<SavedVariables folder>"
+npm run profile -- --debug "<SavedVariables folder>"
+```
+
+`scripts/profile.lua` loads the whole pack in TOC order with a stubbed WoW API (`scripts/profile/stubs.lua`), the saved files from the folder (never written back) and, when given, the desktop app's `Data_*.lua`. It then fires login and opens the window and each tab, and builds the market insights, the Opportunities lists, the craft evaluation and the next day's price rollup. For each action it prints the time spent at once, how many frames of background work followed, the busiest frame and the total, plus the widget calls made (thousands) and the frames and regions created. A frame over about 16 ms shows in game as a stutter; the times are a fast desktop's, so expect two to three times as much on a slow PC. `--hot` adds the functions that took the most time (a sampling profiler: the times it prints are inflated, the shares are not), `--garbage` the memory each action throws away, `--retail` loads the files as the retail client, `--debug` prints the debug lines described below. Use it before and after a change to anything that walks every listing or every item.
+
+In game, `/tw debug on` prints the same two kinds of line: `[UI] tab market: 12 ms` for each tab shown, and `[Background] Market rows: 58 frames, longest 4 ms, 270 ms in all` for each finished background job. Ask a player with freezes for these lines.
+
+Work that walks the whole auction house runs through `Tradewright:RunInBackground` (`Tradewright_CoreHelpers.lua`): a coroutine that runs a few milliseconds each frame. It gives way with `coroutine.yield`, or `Tradewright.GiveWay()` in a loop that also runs outside background work (where it does nothing), as often as it likes. `table.sort` cannot give way (it runs in C): sort big lists there with `Tradewright.SortInSteps`. A table shown from such work gets its rows ready with `table:PrepareRows(rows, Tradewright.GiveWay)` (fitted widths and sort order), so the frame that shows them only draws the visible rows. `Tradewright_MarketRows.lua` does all three.
+
 ## Coming from AuctionHelper
 
 The pack used to be called AuctionHelper, and the game keeps saved data per addon folder name. With the game closed, move the data over once, then deploy (which also removes the old `AuctionHelper*` folders):

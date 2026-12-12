@@ -27,6 +27,7 @@
     "lint": "python3 scripts/lint.py",
     "locale:keys": "python3 scripts/locale-keys.py --list",
     "lint:baseline": "python3 scripts/lint.py --update-baseline",
-    "storage:report": "lua5.1 scripts/storage-report.lua"
+    "storage:report": "lua5.1 scripts/storage-report.lua",
+    "profile": "lua5.1 scripts/profile.lua"
   }
 }

@@ -313,7 +313,6 @@ function Tradewright:CreateMarketHistoryView(parent, opts)
 		self.facts:SetRows(marketFactRows(pe, rowData))
 		local series, recent = pe:BuildMarketChartSeries(pe:GetMarketHistoryPoints(rowData.storageKey))
 		self.historyTable:SetRows(recent)
-		self.historyTable:Refresh()
 		pe:ShowMarketChart(self, rowData, series)
 	end
 	return view
@@ -534,50 +533,6 @@ function Tradewright:ResetMarketFilters()
 	self:RefreshMarketTab()
 end
 
--- Item IDs any stored character has in bags, bank or warband bank.
-function Tradewright:GetOwnedItemSet()
-	local owned = {}
-	for _, row in ipairs(self:BuildInventoryRowsAggregatedByItem(self.db, {}, "") or {}) do
-		if (tonumber(row.total) or 0) > 0 and row.itemID then
-			owned[tonumber(row.itemID)] = true
-		end
-	end
-	return owned
-end
-
--- The Market table's sort, or the saved one before the table exists.
-function Tradewright:GetMarketSort()
-	local marketTable = self.ui and self.ui.marketTable
-	local sortKey = marketTable and marketTable.sortKey or self:GetSetting("market.sortColumn", "name")
-	if marketTable and marketTable.sortAsc ~= nil then
-		return sortKey, marketTable.sortAsc
-	end
-	return sortKey, self:GetSetting("market.sortAsc", true) ~= false
-end
-
-function Tradewright:CollectMarketBrowserRows()
-	local auction = self:InitAuctionDB()
-	if not auction then
-		return {}
-	end
-	local ui = self.ui or {}
-	local MarketLogic = self.MarketLogic
-	if not MarketLogic or not MarketLogic.BuildMarketBrowserRows then
-		return {}
-	end
-	local query = self:Trim(ui.marketSearchBox and ui.marketSearchBox:GetText() or "")
-	local sortKey, sortAsc = self:GetMarketSort()
-	local commodities, items = self:GetMarketListings()
-	return MarketLogic.BuildMarketBrowserRows(commodities, items, {
-		query = query,
-		sortKey = sortKey,
-		sortAsc = sortAsc,
-		resolveName = function(itemID)
-			return Tradewright:GetItemDisplayName(itemID, true)
-		end,
-	})
-end
-
 -- Switches to the Market tab with this listing selected (shown when the current filters include it).
 function Tradewright:OpenMarketItem(storageKey)
 	self.ui.marketSelectedStorageKey = storageKey
@@ -601,13 +556,9 @@ end
 
 -- Fills the class and subclass dropdowns from the listed items and syncs the other filter controls.
 function Tradewright:RefreshMarketFilterControls(panel, filters, allRows)
-	local itemIDs = {}
-	for index, row in ipairs(allRows) do
-		itemIDs[index] = row.itemID
-	end
-	local classOptions = self:BuildItemClassOptions(itemIDs, "classLabel")
+	local classOptions, subclassesFor = self:BuildItemClassOptions(allRows)
 	filters.classes = self:NormalizeFilterSelection(filters.classes, classOptions)
-	local subclassOptions = self:BuildItemClassOptions(itemIDs, "subclassLabel", filters.classes)
+	local subclassOptions = subclassesFor(filters.classes)
 	filters.subclasses = self:NormalizeFilterSelection(filters.subclasses, subclassOptions)
 	panel.classDropdown:SetOptions(classOptions)
 	panel.subclassDropdown:SetOptions(subclassOptions)
@@ -623,23 +574,6 @@ function Tradewright:RefreshMarketFilterControls(panel, filters, allRows)
 			box:SetText(tostring(filters[key]))
 		end
 	end
-end
-
-function Tradewright:FilterMarketBrowserRows(allRows, filters)
-	return self.MarketLogic.FilterMarketRows(allRows, {
-		classes = filters.classes,
-		subclasses = filters.subclasses,
-		qualities = filters.qualities,
-		expansions = self.IS_RETAIL and filters.expansions or nil,
-		ownedOnly = filters.ownedOnly,
-		owned = filters.ownedOnly and self:GetOwnedItemSet() or nil,
-		minPrice = filters.minGold and filters.minGold * 10000 or nil,
-		maxPrice = filters.maxGold and filters.maxGold * 10000 or nil,
-	}, function(itemID)
-		return Tradewright:GetItemFilterInfo(itemID)
-	end, function(itemID)
-		return Tradewright:GetItemExpansionTag(itemID)
-	end)
 end
 
 -- Empty-state and footer texts: an empty table means "no prices" before any scan, else "nothing matches".
@@ -666,7 +600,9 @@ local function findRowByStorageKey(rows, storageKey)
 	return nil
 end
 
-function Tradewright:RefreshMarketTab()
+--- Redraws the Market tab when it is the active one. `noRebuild`: outdated rows stay as they are
+--- instead of starting a new build (see CollectMarketBrowserRows).
+function Tradewright:RefreshMarketTab(noRebuild)
 	self:InitDB()
 	local ui = self.ui
 	if not ui or not ui.marketPanel then
@@ -676,13 +612,16 @@ function Tradewright:RefreshMarketTab()
 		return
 	end
 	local panel = ui.marketPanel
-	local allRows = self:CollectMarketBrowserRows()
+	local allRows, building = self:CollectMarketBrowserRows(noRebuild)
 	local filters = self:GetMarketFilters()
-	self:RefreshMarketFilterControls(panel, filters, allRows)
+	-- Not before the first rows: the class choices come from them, and none would drop the saved ones.
+	if #allRows > 0 or not building then
+		self:RefreshMarketFilterControls(panel, filters, allRows)
+	end
 	local rows = self:FilterMarketBrowserRows(allRows, filters)
 	ui.marketWorkingRows = rows
+	ui.marketTable:SetLoading(building and #allRows == 0 and L["Reading the last scan…"] or nil)
 	ui.marketTable:SetRows(rows)
-	ui.marketTable:Refresh()
 	self:RefreshMarketTableTexts(ui.marketTable, #rows, #allRows)
 
 	ui.marketSelectedRow = findRowByStorageKey(rows, ui.marketSelectedStorageKey)

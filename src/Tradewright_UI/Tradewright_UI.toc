@@ -61,6 +61,7 @@ src\ui\Tradewright_SalesDashboard.lua
 src\ui\Tradewright_IncomeDashboard.lua
 src\ui\Tradewright_OverviewTab.lua
 src\ui\Tradewright_MarketUI.lua
+src\ui\Tradewright_MarketRows.lua
 src\ui\Tradewright_ItemDetailsWindow.lua
 src\ui\Tradewright_MarketChart.lua
 src\ui\Tradewright_OpportunityHelp.lua

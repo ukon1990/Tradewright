@@ -33,21 +33,26 @@ local pe = {
 	InitAuctionDB = function() return { snapshot = {} } end,
 	GetMarketListings = function() return {}, {} end,
 	Now = function() return 1000 end,
+	DebugLog = function() end,
 }
-local chunk, err = loadfile(root .. "/../Tradewright_AuctionData/src/modules/Tradewright_MarketInsights.lua")
-assert(chunk, err)
-chunk("Tradewright_AuctionData", pe)
+for _, path in ipairs({ "/src/util/Tradewright_CoreHelpers.lua", "/../Tradewright_AuctionData/src/modules/Tradewright_MarketInsights.lua" }) do
+	local chunk, err = loadfile(root .. path)
+	assert(chunk, err)
+	chunk("Tradewright_AuctionData", pe)
+end
 
 local calls = {}
 local function waiter(name)
 	return function(insights) calls[#calls + 1] = { name = name, insights = insights } end
 end
 
+local opportunities = waiter("opportunities")
 check("First ask starts a build and has nothing yet", pe:GetMarketInsights(waiter("overview")) == nil)
-check("Ask during the build has nothing yet", pe:GetMarketInsights(waiter("opportunities")) == nil)
+check("Ask during the build has nothing yet", pe:GetMarketInsights(opportunities) == nil)
+pe:GetMarketInsights(opportunities)
 check("Progress note while building", pe.MarketInsightsLoadingNote() == "Reading auction scans · 0%")
 runTimers()
-check("Both callers told when the build ends", #calls == 2, #calls)
+check("Both callers told once when the build ends", #calls == 2, #calls)
 check("Starter told first", calls[1] and calls[1].name == "overview")
 check("Later caller gets the insights", calls[2] and calls[2].name == "opportunities" and calls[2].insights == state.marketInsights)
 

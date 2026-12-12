@@ -17,8 +17,15 @@ function Tradewright:InitLedger()
 	return L
 end
 
--- Kept between ledger changes: the cut is asked for once per priced row.
-local measuredAuctionCut
+-- Worked out from the events and kept until they change (forgetLedgerTotals): each is asked for once
+-- per priced row or item. `itemSummary` also notes the events it was built from, since a restore
+-- adds events without going through LedgerAppendEvent.
+local measuredAuctionCut, itemTallies, itemSummary
+
+local function forgetLedgerTotals()
+	measuredAuctionCut, itemTallies, itemSummary = nil, nil, nil
+	Tradewright:GetState().flipResults = nil
+end
 
 --- The auction cut measured from the player's own sale mails: `{ cut, sales }`, `cut` nil until
 --- enough sales are collected (see IncomeLogic.MeasureAuctionCut).
@@ -29,8 +36,6 @@ function Tradewright:LedgerMeasuredAuctionCut()
 	end
 	return measuredAuctionCut
 end
-
-local itemTallies
 
 --- What the ledger knows about one item per event kind (see IncomeLogic.TallyByItem), or nil.
 function Tradewright:GetLedgerItemTally(itemID)
@@ -81,8 +86,7 @@ function Tradewright:LedgerAppendEvent(entry)
 	if ((entry.itemID and entry.itemID > 0) or entry.itemName) and entry.quantity > 0 then
 		markFlip(L, entry)
 		table.insert(L.events, entry)
-		measuredAuctionCut, itemTallies = nil, nil
-		self:GetState().flipResults = nil
+		forgetLedgerTotals()
 	end
 	dropOldestEvents(L)
 end
@@ -169,7 +173,7 @@ function Tradewright:LearnItemName(itemID, name)
 	local map = itemIDsByName()
 	itemID = tonumber(itemID)
 	if map and itemID and type(name) == "string" and name ~= "" and map[name] ~= itemID
-		and self.InventoryFormatLogic.IsOwned(self:GetItemHoldings(), self.inventoryDb and self.inventoryDb.warbandBank, itemID) then
+		and self:IsItemOwned(itemID) then
 		map[name] = itemID
 	end
 end
@@ -181,17 +185,21 @@ end
 
 -- Sale mails name the item but carry no id. Sales that have both teach the name map; the rest
 -- take their id from it, or from the client when it still has the item cached.
+-- Returns whether it filled in any.
 local function fillMissingItemIDs(events, map)
 	for _, event in ipairs(events) do
 		if event.itemID and event.itemName then
 			map[event.itemName] = map[event.itemName] or event.itemID
 		end
 	end
+	local filled = false
 	for _, event in ipairs(events) do
 		if not event.itemID and event.itemName then
 			event.itemID = map[event.itemName] or lookupItemID(event.itemName)
+			filled = filled or event.itemID ~= nil
 		end
 	end
+	return filled
 end
 
 --- The ledger's events, with the item ids of sales recorded by name filled in where known.
@@ -200,7 +208,9 @@ function Tradewright:GetLedgerEvents()
 	if not L then
 		return {}
 	end
-	fillMissingItemIDs(L.events, itemIDsByName())
+	if fillMissingItemIDs(L.events, itemIDsByName()) then
+		forgetLedgerTotals()
+	end
 	return L.events
 end
 
@@ -209,123 +219,104 @@ function Tradewright:GetSalesSummary(days)
 	return self.IncomeLogic.SummarizeSales(self:GetLedgerEvents(), time(), days)
 end
 
-local function iterEvents(L, kind, itemID, characterKey)
-	if type(L) ~= "table" or type(L.events) ~= "table" then
-		return function() end
-	end
-	local i = 0
-	local n = #L.events
-	return function()
-		while i < n do
-			i = i + 1
-			local e = L.events[i]
-			if not e then
-				return nil
-			end
-			local matches = not (kind and e.kind ~= kind)
-				and not (itemID and tonumber(e.itemID) ~= itemID)
-				and not (characterKey and e.characterKey ~= characterKey)
-			if matches then
-				return e
-			end
-		end
-		return nil
-	end
+local function newSide()
+	return { quantity = 0, total = 0, count = 0 }
 end
 
---- Weighted average unit copper for purchases of itemID (optional characterKey filter).
-function Tradewright:LedgerAverageUnitBuyCopper(itemID, characterKey)
-	local L = self:InitLedger()
-	itemID = tonumber(itemID)
-	if not itemID or not L then
-		return nil, 0
+-- Adds one purchase or sale to its side: priced units go into the average, the last priced one is
+-- the last price.
+local function addToSide(side, event)
+	local unit = tonumber(event.unitCopper)
+	if not (unit and unit > 0) then
+		return
 	end
-	local qty = 0
-	local total = 0
-	local n = 0
-	for e in iterEvents(L, "buy", itemID, characterKey) do
-		local q = tonumber(e.quantity) or 0
-		local u = tonumber(e.unitCopper)
-		if q > 0 and u and u > 0 then
-			qty = qty + q
-			total = total + q * u
-			n = n + 1
+	local quantity = tonumber(event.quantity) or 0
+	if quantity > 0 then
+		side.quantity = side.quantity + quantity
+		side.total = side.total + quantity * unit
+		side.count = side.count + 1
+	end
+	side.lastUnit = unit
+	side.lastAt = tonumber(event.ts) or side.lastAt
+end
+
+-- `{ [itemID] = { buy = side, sell = side } }` from one walk over the events.
+local function summarizeItems(events)
+	local byItem = {}
+	for _, event in ipairs(events) do
+		local itemID = tonumber(event.itemID)
+		if itemID and (event.kind == "buy" or event.kind == "sell") then
+			local item = byItem[itemID] or {}
+			byItem[itemID] = item
+			item[event.kind] = item[event.kind] or newSide()
+			addToSide(item[event.kind], event)
 		end
 	end
-	if qty <= 0 then
-		return nil, n
+	return byItem
+end
+
+-- One character's purchases or sales of one item, from a walk of their own.
+local function characterSide(events, itemID, kind, characterKey)
+	local side = newSide()
+	for _, event in ipairs(events) do
+		if event.kind == kind and tonumber(event.itemID) == itemID and event.characterKey == characterKey then
+			addToSide(side, event)
+		end
 	end
-	return total / qty, n
+	return side
+end
+
+-- One item's purchases or sales (`kind` "buy" or "sell"), of every character or of `characterKey`;
+-- nil without any.
+local function itemSide(pe, itemID, kind, characterKey)
+	local L = pe:InitLedger()
+	itemID = tonumber(itemID)
+	if not (itemID and L and type(L.events) == "table") then
+		return nil
+	end
+	if characterKey then
+		return characterSide(L.events, itemID, kind, characterKey)
+	end
+	if not (itemSummary and itemSummary.events == L.events and itemSummary.count == #L.events) then
+		itemSummary = { events = L.events, count = #L.events, byItem = summarizeItems(L.events) }
+	end
+	local item = itemSummary.byItem[itemID]
+	return item and item[kind]
+end
+
+-- Weighted average unit copper of a side, and how many priced events it rests on.
+local function averageUnit(side)
+	if side and side.quantity > 0 then
+		return side.total / side.quantity, side.count
+	end
+	return nil, side and side.count or 0
+end
+
+local function priceStats(side)
+	local average, count = averageUnit(side)
+	return {
+		averageUnit = average,
+		observationCount = count,
+		lastUnit = side and side.lastUnit,
+		lastAt = side and side.lastAt,
+	}
+end
+
+--- Weighted average unit copper for purchases of itemID (optional characterKey filter), and how many
+--- purchases it rests on.
+function Tradewright:LedgerAverageUnitBuyCopper(itemID, characterKey)
+	return averageUnit(itemSide(self, itemID, "buy", characterKey))
 end
 
 function Tradewright:LedgerAverageUnitSellCopper(itemID, characterKey)
-	local L = self:InitLedger()
-	itemID = tonumber(itemID)
-	if not itemID or not L then
-		return nil, 0
-	end
-	local qty = 0
-	local total = 0
-	local n = 0
-	for e in iterEvents(L, "sell", itemID, characterKey) do
-		local q = tonumber(e.quantity) or 0
-		local u = tonumber(e.unitCopper)
-		if q > 0 and u and u > 0 then
-			qty = qty + q
-			total = total + q * u
-			n = n + 1
-		end
-	end
-	if qty <= 0 then
-		return nil, n
-	end
-	return total / qty, n
+	return averageUnit(itemSide(self, itemID, "sell", characterKey))
 end
 
+--- `{ averageUnit, observationCount, lastUnit, lastAt }` of an item's purchases (optional characterKey filter).
 function Tradewright:LedgerPurchaseStats(itemID, characterKey)
-	local avg, count = self:LedgerAverageUnitBuyCopper(itemID, characterKey)
-	local lastBuy, lastTs = nil, nil
-	itemID = tonumber(itemID)
-	if itemID then
-		local L = self:InitLedger()
-		if L then
-			for e in iterEvents(L, "buy", itemID, characterKey) do
-				local u = tonumber(e.unitCopper)
-				if u and u > 0 then
-					lastBuy = u
-					lastTs = tonumber(e.ts) or lastTs
-				end
-			end
-		end
-	end
-	return {
-		averageUnit = avg,
-		observationCount = count,
-		lastUnit = lastBuy,
-		lastAt = lastTs,
-	}
+	return priceStats(itemSide(self, itemID, "buy", characterKey))
 end
 
 function Tradewright:LedgerSaleStats(itemID, characterKey)
-	local avg, count = self:LedgerAverageUnitSellCopper(itemID, characterKey)
-	local lastSell, lastTs = nil, nil
-	itemID = tonumber(itemID)
-	if itemID then
-		local L = self:InitLedger()
-		if L then
-			for e in iterEvents(L, "sell", itemID, characterKey) do
-				local u = tonumber(e.unitCopper)
-				if u and u > 0 then
-					lastSell = u
-					lastTs = tonumber(e.ts) or lastTs
-				end
-			end
-		end
-	end
-	return {
-		averageUnit = avg,
-		observationCount = count,
-		lastUnit = lastSell,
-		lastAt = lastTs,
-	}
+	return priceStats(itemSide(self, itemID, "sell", characterKey))
 end

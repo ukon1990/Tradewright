@@ -249,6 +249,16 @@ function Tradewright:BuildInventoryRowsAggregatedByItem(db, characterSelection, 
 	return rows
 end
 
+-- Roles given to BuildInventoryRowsAggregatedByItem when the caller reads none: working them out
+-- reads every recipe of every character.
+local NO_ROLES = {}
+
+--- Every item the stored characters hold, one row per item (see BuildInventoryRowsAggregatedByItem),
+--- without the profession roles.
+function Tradewright:BuildHeldItemRows()
+	return self:BuildInventoryRowsAggregatedByItem(self.db, {}, "", NO_ROLES)
+end
+
 --- Pick a learned recipe on character that outputs itemID (for mat cost); prefers lowest material estimate when priceFn given.
 function Tradewright:FindBestRecipeForOutputItem(characterData, itemID, estimateMatFn)
 	if not characterData or not itemID then

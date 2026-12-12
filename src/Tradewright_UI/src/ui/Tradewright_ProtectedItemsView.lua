@@ -289,7 +289,6 @@ function Tradewright:RefreshProtectedItemsView()
 		itemCount = itemCount + 1
 	end
 	view.table:SetRows(rows)
-	view.table:Refresh()
 	view.table:SetFooterText(string.format(L["%d rules · %d items"], #rows, itemCount),
 		L["Keep empty: every one. Restock: the bank character mails up to Keep."])
 end

@@ -59,6 +59,15 @@ function Tradewright:PrintMessage(message)
 	DEFAULT_CHAT_FRAME:AddMessage("|cffffd100" .. self.DISPLAY_NAME .. "|r: " .. tostring(message))
 end
 
+--- Inside work run by RunInBackground: lets the runner pause here once the frame's time is used, so a
+--- long loop spreads over frames. Anywhere else it does nothing, so code that also runs at once can
+--- call it in its loops. Never under pcall inside background work: Lua 5.1 cannot yield across it.
+function Tradewright.GiveWay()
+	if coroutine.running() then
+		coroutine.yield()
+	end
+end
+
 --- The debug log lives in the Professions module, which loads after this one and after Auction
 --- Data. Until it replaces this, log calls made while those modules start up do nothing.
 function Tradewright:DebugLog() end

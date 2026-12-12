@@ -75,6 +75,7 @@ function TableMixin:SetColumns(columns)
 		end
 	end
 
+	self._fitWidthsFrom, self._preparedWidths = nil, nil
 	self:MeasureFitWidths()
 	self:Refresh()
 end
@@ -121,15 +122,11 @@ function TableMixin:ReorderColumns(sourceId, targetId)
 	end
 end
 
+--- Shows `rows` and draws the whole table (header, rows, empty text, footer): no Refresh needed after.
 function TableMixin:SetRows(rows)
 	self.rows = rows or {}
-	if self:MeasureFitWidths() then
-		self:UpdateHeader()
-	end
-	self:RefreshRows()
-	-- The empty text and the footer (page position) follow every row change.
-	self:UpdateEmptyState()
-	self:UpdateFooter()
+	self:MeasureFitWidths()
+	self:Refresh()
 end
 
 function TableMixin:SetContext(context)
@@ -197,17 +194,14 @@ local function rowIdentity(row)
 	return tostring(row._rowIdentity)
 end
 
-local function compareKeys(a, b)
-	if type(a) ~= type(b) then
-		a, b = tonumber(a) or 0, tonumber(b) or 0
-	end
-	return a < b and -1 or (a > b and 1 or 0)
-end
-
--- A comparator for table.sort: the column's own `compare`, or its precomputed sort keys.
-function TableMixin:RowComparator(column, rows)
+-- A comparator for table.sort: the column's own `compare`, or its precomputed sort keys. A big table
+-- sorts with thousands of comparisons, so the key comparison is written out inline. `yield` as in PrepareRows.
+function TableMixin:RowComparator(column, rows, yield)
 	local keys, ids = {}, {}
 	for _, row in ipairs(rows) do
+		if yield then
+			yield()
+		end
 		ids[row] = rowIdentity(row)
 		if not column.compare then
 			local value = self:GetSortValue(column, row)
@@ -215,31 +209,48 @@ function TableMixin:RowComparator(column, rows)
 		end
 	end
 	local asc, context = self.sortAsc, self.context or {}
-	return function(left, right)
-		local cmp
-		if column.compare then
-			cmp = column.compare(left, right, context, self) or 0
-		else
-			cmp = compareKeys(keys[left], keys[right])
+	if column.compare then
+		return function(left, right)
+			local cmp = column.compare(left, right, context, self) or 0
+			if cmp == 0 then
+				return ids[left] < ids[right]
+			end
+			return (asc and cmp < 0) or (not asc and cmp > 0)
 		end
-		if cmp == 0 then
+	end
+	return function(left, right)
+		local a, b = keys[left], keys[right]
+		if type(a) ~= type(b) then
+			a, b = tonumber(a) or 0, tonumber(b) or 0
+		end
+		if a == b then
 			return ids[left] < ids[right]
 		end
-		return (asc and cmp < 0) or (not asc and cmp > 0)
+		if asc then
+			return a < b
+		end
+		return a > b
 	end
 end
 
-function TableMixin:GetSortedRows()
-	if self._sorted and self._sortedFrom == self.rows and self._sortedKey == self.sortKey and self._sortedAsc == self.sortAsc then
+-- `rows` in the order of the current sort, kept until other rows or another sort. `yield` as in PrepareRows.
+function TableMixin:SortedRows(rows, yield)
+	if self._sorted and self._sortedFrom == rows and self._sortedKey == self.sortKey and self._sortedAsc == self.sortAsc then
 		return self._sorted
 	end
-	local rows = shallowCopy(self.rows)
+	local sorted = shallowCopy(rows)
 	local column = self.sortKey and self:GetColumn(self.sortKey)
-	if column then
-		table.sort(rows, self:RowComparator(column, rows))
+	if column and yield then
+		Tradewright.SortInSteps(sorted, self:RowComparator(column, sorted, yield), yield)
+	elseif column then
+		table.sort(sorted, self:RowComparator(column, sorted))
 	end
-	self._sorted, self._sortedFrom, self._sortedKey, self._sortedAsc = rows, self.rows, self.sortKey, self.sortAsc
-	return rows
+	self._sorted, self._sortedFrom, self._sortedKey, self._sortedAsc = sorted, rows, self.sortKey, self.sortAsc
+	return sorted
+end
+
+function TableMixin:GetSortedRows()
+	return self:SortedRows(self.rows)
 end
 
 function TableMixin:CreateDefaultCell(rowFrame, column)

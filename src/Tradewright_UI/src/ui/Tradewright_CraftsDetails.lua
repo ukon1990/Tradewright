@@ -179,7 +179,6 @@ function Tradewright:RenderCraftsItemOnly(panel, itemID)
 	panel.detailHeader.badge:SetBadge(nil)
 	panel.detailFacts:SetRows({})
 	panel.materialsTable:SetRows({})
-	panel.materialsTable:Refresh()
 end
 
 function Tradewright:RenderCraftRow(panel, row)
@@ -190,7 +189,6 @@ function Tradewright:RenderCraftRow(panel, row)
 	panel.detailHeader.badge:SetBadge(self:CraftBadge(row, evaluation))
 	panel.detailFacts:SetRows(self:CraftDetailFacts(row, evaluation))
 	panel.materialsTable:SetRows(materialRows(evaluation))
-	panel.materialsTable:Refresh()
 end
 
 --- Shows `row` in the details pane, or the item picked elsewhere (`ui.craftsItemDetailOnlyItemID`) when `row` is nil.

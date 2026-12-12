@@ -11,10 +11,14 @@ local function check(name, cond, detail)
 	end
 end
 
+_G.GetBuildInfo = function() return "1.16.1", "1", "", 16001 end
+_G.CreateFrame = function() return {} end
 local pe = {}
-local chunk, err = loadfile(root .. "/src/util/Tradewright_CoreHelpers.lua")
-assert(chunk, err)
-chunk("Tradewright", pe)
+for _, path in ipairs({ "/src/core/Tradewright.lua", "/src/util/Tradewright_CoreHelpers.lua" }) do
+	local chunk, err = loadfile(root .. path)
+	assert(chunk, err)
+	chunk("Tradewright", pe)
+end
 
 -- Trim
 check("Trim: nil gives an empty string", pe:Trim(nil) == "")
@@ -118,6 +122,77 @@ check("IsSecret: secret value", pe:IsSecret(SECRET) == true)
 check("IsSecret: plain value", pe:IsSecret("Creature-0-1") == false)
 check("IsSecret: nil", pe:IsSecret(nil) == false)
 _G.issecretvalue = nil
+
+-- SortInSteps: the same order as table.sort, pausing as it goes; equal rows keep their order.
+do
+	local list, seed = {}, 7
+	for index = 1, 1000 do
+		seed = (seed * 1103515245 + 12345) % 2147483648
+		list[index] = { value = seed % 50, index = index }
+	end
+	local function less(a, b)
+		return a.value < b.value
+	end
+	local expected = {}
+	for index, row in ipairs(list) do
+		expected[index] = row
+	end
+	table.sort(expected, function(a, b)
+		return a.value < b.value or (a.value == b.value and a.index < b.index)
+	end)
+	local pauses = 0
+	local sorted = pe.SortInSteps(list, less, function() pauses = pauses + 1 end)
+	local same = sorted == list
+	for index = 1, #expected do
+		same = same and list[index] == expected[index]
+	end
+	check("SortInSteps: sorted in place, equal values in their first order", same)
+	check("SortInSteps: pauses every few hundred rows", pauses >= 30 and pauses <= 50, pauses)
+	check("SortInSteps: empty and single lists", #pe.SortInSteps({}, less, function() end) == 0
+		and pe.SortInSteps({ 5 }, function(a, b) return a < b end, function() end)[1] == 5)
+	local odd = pe.SortInSteps({ 3, 1, 2, 5, 4 }, function(a, b) return a < b end, function() end)
+	check("SortInSteps: an odd count", table.concat(odd, ",") == "1,2,3,4,5", table.concat(odd, ","))
+end
+
+-- RunInBackground: frames are timers run by hand; each resume of the work costs 1 ms on the clock.
+do
+	local timers, clock = {}, 0
+	_G.C_Timer = { After = function(_, callback) timers[#timers + 1] = callback end }
+	_G.debugprofilestop = function() return clock end
+	local function nextFrame()
+		table.remove(timers, 1)()
+	end
+	local logged
+	pe.DebugLog = function(_, category, text) logged = category .. " " .. text end
+	local steps, result = 0, nil
+	pe:RunInBackground(function()
+		for _ = 1, 12 do
+			steps = steps + 1
+			clock = clock + 1
+			pe.GiveWay()
+		end
+		return "done"
+	end, function(value) result = value end, "Test work")
+	check("Background: starts on the next frame", steps == 0 and #timers == 1)
+	nextFrame()
+	check("Background: GiveWay lets a frame stop once its 4 ms are used", steps == 5 and #timers == 1, steps)
+	nextFrame()
+	nextFrame()
+	check("Background: done gets what the work returns", steps == 12 and result == "done" and #timers == 0)
+	check("Background: the debug line names the work, its frames and longest frame",
+		logged == "Background Test work: 3 frames, longest 5 ms, 12 ms in all", logged)
+	pe.GiveWay()
+	check("GiveWay: outside background work it does nothing", true)
+
+	local reported
+	_G.geterrorhandler = function() return function(message) reported = message end end
+	result = "untouched"
+	pe:RunInBackground(function() error("broken", 0) end, function(value) result = value end)
+	nextFrame()
+	check("Background: an error goes to the error handler", reported == "broken")
+	check("Background: done gets nil after an error", result == nil)
+	_G.C_Timer, _G.debugprofilestop, _G.geterrorhandler = nil, nil, nil
+end
 
 if failed > 0 then
 	print(failed .. " check(s) failed")

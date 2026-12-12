@@ -121,7 +121,6 @@ local function showSource(pe, card, source)
 	card.dropsHeading:SetText(string.format(L["One loot of %s · %d loots · coin %s"], source.name or L["an unknown creature"],
 		source.target.loots, pe:FormatCopperShort(coin)))
 	card.drops:SetRows(pe:RouteDropRows(drops))
-	card.drops:Refresh()
 end
 
 local function followSelected(pe, view, startFarm)
@@ -189,7 +188,6 @@ local function showDetail(pe, view, route)
 	card.facts:SetRows(routeFacts(pe, view, route))
 	local sources = sourceRows(route)
 	card.sources:SetRows(sources)
-	card.sources:Refresh()
 	showSource(pe, card, sources[1])
 	card.startFollow:SetEnabled(pe:GetCurrentFarmRun() == nil)
 end

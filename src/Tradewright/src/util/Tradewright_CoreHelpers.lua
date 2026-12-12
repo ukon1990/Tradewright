@@ -121,3 +121,91 @@ function Tradewright:RunWhenQuiet(key, quietSec, maxWaitSec, fn)
 		wait.fn()
 	end)
 end
+
+-- Rows merged between two calls of `yield` in SortInSteps: a few hundred keep each step well under a
+-- millisecond.
+local MERGES_PER_STEP = 256
+
+-- Merges the sorted runs job.from[first..middle-1] and job.from[middle..last] into job.into at the
+-- same places. Takes the left row while the right one is not smaller, so equal rows keep their order.
+local function mergeRuns(job, first, middle, last)
+	local from, into, less = job.from, job.into, job.less
+	local left, right = first, middle
+	for out = first, last do
+		if right > last or (left < middle and not less(from[right], from[left])) then
+			into[out], left = from[left], left + 1
+		else
+			into[out], right = from[right], right + 1
+		end
+		job.merged = job.merged + 1
+		if job.merged % MERGES_PER_STEP == 0 then
+			job.yield()
+		end
+	end
+end
+
+--- Sorts `list` in place as table.sort(list, less) does, calling `yield` every few hundred rows, so
+--- background work can sort thousands of rows over several frames: table.sort runs in C and cannot
+--- pause. `less` should order every pair (ties broken); equal rows keep their order. Returns `list`.
+function Tradewright.SortInSteps(list, less, yield)
+	local count = #list
+	local job = { from = list, into = {}, less = less, yield = yield, merged = 0 }
+	local width = 1
+	while width < count do
+		for first = 1, count, 2 * width do
+			mergeRuns(job, first, math.min(first + width, count + 1), math.min(first + 2 * width - 1, count))
+		end
+		job.from, job.into = job.into, job.from
+		width = width * 2
+	end
+	if job.from ~= list then
+		for index = 1, count do
+			list[index] = job.from[index]
+		end
+	end
+	return list
+end
+
+-- Time background work may take each frame, in milliseconds (a frame at 60 fps lasts about 16).
+local BACKGROUND_BUDGET_MS = 4
+
+local function clockMs()
+	return debugprofilestop and debugprofilestop() or 0
+end
+
+-- With debug on (/tw debug on), one chat line per finished job: which background work holds frames up.
+local function reportBackground(pe, label, stats)
+	pe:DebugLog("Background", string.format("%s: %d frames, longest %.0f ms, %.0f ms in all", label or "work", stats.frames,
+		stats.longest, stats.total))
+end
+
+--- Runs `work` as a coroutine from the next frame on, a few milliseconds each frame, so long work never
+--- holds a frame up. `work` gives way by calling coroutine.yield, as often as it likes (once per item
+--- is fine): it only pauses once the frame's time is used. `done(result)` gets what `work` returns, or
+--- nil after an error, which goes to the game's error handler. Data can change between frames; work
+--- that cares checks for it after each yield. `label` names the work in the debug line.
+function Tradewright:RunInBackground(work, done, label)
+	local routine = coroutine.create(work)
+	local stats = { frames = 0, longest = 0, total = 0 }
+	local function step()
+		local started = clockMs()
+		local ok, result, finished
+		repeat
+			ok, result = coroutine.resume(routine)
+			finished = not ok or coroutine.status(routine) == "dead"
+		until finished or clockMs() - started > BACKGROUND_BUDGET_MS
+		if finished and done then
+			done(ok and result or nil)
+		end
+		local spent = clockMs() - started
+		stats.frames, stats.longest, stats.total = stats.frames + 1, math.max(stats.longest, spent), stats.total + spent
+		if not finished then
+			return C_Timer.After(0, step)
+		end
+		reportBackground(self, label, stats)
+		if not ok then
+			geterrorhandler()(result)
+		end
+	end
+	C_Timer.After(0, step)
+end

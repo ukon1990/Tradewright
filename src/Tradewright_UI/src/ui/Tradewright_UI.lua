@@ -77,6 +77,8 @@ end
 -- Item names the client has not loaded yet come back empty. Ask the client for them once, show
 -- "#id" meanwhile, and redraw the visible rows when the names arrive.
 local itemNameCache = {}
+-- Goes up whenever another item's name becomes known (GetItemNameRevision).
+local itemNameRevision = 0
 local itemNameRequested = {}
 local itemNameRefreshPending = false
 
@@ -101,6 +103,7 @@ function Tradewright:GetItemDisplayName(itemID, noRequest)
 	local desc = self:ResolveItemDescriptor(id)
 	if desc and desc.name and desc.name ~= "" then
 		itemNameCache[id] = desc.name
+		itemNameRevision = itemNameRevision + 1
 		self:LearnItemName(id, desc.name)
 		return desc.name
 	end
@@ -108,6 +111,12 @@ function Tradewright:GetItemDisplayName(itemID, noRequest)
 		requestItemData(id)
 	end
 	return self:ItemNamePlaceholder(itemID)
+end
+
+--- Goes up whenever GetItemDisplayName learns another item's name: lists kept sorted by name are out
+--- of date then.
+function Tradewright:GetItemNameRevision()
+	return itemNameRevision
 end
 
 -- What GetItemDisplayName shows until the client has loaded the item.

@@ -167,7 +167,6 @@ function Tradewright:RefreshCraftQueueBuyTable(view, summary)
 	local buy, mail = linesToBuy(summary)
 	view.buyHeading:SetText(string.format(L["Cart for %s"], self:GetCrafterName(self:GetCharacterKey())))
 	view.buyTable:SetRows(buy)
-	view.buyTable:Refresh()
 	local buyCost = summary.totalCurrentCharacterBuyCost
 	view.buyTable:SetFooterText(#mail > 0 and (string.format(L["Mail: %s"], table.concat(mail, ", "))) or nil, buyCost and self:FormatCopperShort(buyCost) or nil)
 end
@@ -187,7 +186,6 @@ function Tradewright:RefreshCraftsQueuePanel()
 		entry._rowIdentity = index
 	end
 	view.craftTable:SetRows(lines)
-	view.craftTable:Refresh()
 	view.craftTable.frame:SetHeight(22 + 2 + LAYOUT.tallRow * math.max(1, math.min(#lines, MAX_VISIBLE_QUEUE_ROWS)))
 	self:RefreshCraftQueueBuyTable(view, summary)
 	view.clearButton:SetEnabled(#lines > 0)

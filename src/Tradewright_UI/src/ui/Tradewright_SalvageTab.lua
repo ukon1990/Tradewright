@@ -322,6 +322,15 @@ local function reselect(pe, panel, rows)
 	showDetail(pe, panel, keep)
 end
 
+-- Redraws the list once the market insights are built. One function for every refresh, so the
+-- build keeps it once however often the tab refreshes meanwhile.
+local function refreshWhenReady()
+	local panel = Tradewright.ui and Tradewright.ui.salvagePanel
+	if panel and panel:IsVisible() then
+		SalvageTab:Refresh()
+	end
+end
+
 function SalvageTab:Refresh()
 	local pe = Tradewright
 	local panel = pe.ui and pe.ui.salvagePanel
@@ -332,11 +341,7 @@ function SalvageTab:Refresh()
 	local action = currentAction(pe, view)
 	showViewRow(pe, panel, view)
 	useColumns(pe, panel, view, action)
-	local rows, check = view.getRows(pe, action, function()
-		if panel:IsVisible() then
-			self:Refresh()
-		end
-	end)
+	local rows, check = view.getRows(pe, action, refreshWhenReady)
 	if view.tileSpecs then
 		pe.SalvageTiles.ShowSpecs(panel.tiles, view.tileSpecs(pe, check))
 	else

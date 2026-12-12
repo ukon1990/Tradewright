@@ -103,6 +103,38 @@ fit = fitTable({ money, usual }, fitRows, 300)
 check("Fit: fitWidthOf takes the other column's width without reading its rows",
 	fit._layoutColumnWidths.usual == 72 and usualCalls == 0, tostring(fit._layoutColumnWidths.usual) .. "/" .. usualCalls)
 
+do
+	local reads = 0
+	local counted = { id = "price", width = 40, fitContent = true, getText = function(row) reads = reads + 1 return row.text end }
+	local rows = { { text = "1" }, { text = "22" } }
+	local widget = fitTable({ counted }, rows, 300)
+	reads = 0
+	widget:MeasureFitWidths()
+	check("Fit: the same rows again are not read again", reads == 0, reads)
+	rows[3] = { text = "333" }
+	widget:MeasureFitWidths()
+	check("Fit: a row added to them is", reads == 3 and widget._fitWidths.price == 3 * 6 + 12, reads)
+	widget.rows = { { text = "4444" } }
+	check("Fit: other rows are measured", widget:MeasureFitWidths() and widget._fitWidths.price == 4 * 6 + 12)
+end
+
+-- Rows prepared in background work: measured there, a row at a time, and shown without measuring again.
+do
+	local reads, pauses = 0, 0
+	local counted = { id = "price", width = 40, fitContent = true, getText = function(row) reads = reads + 1 return row.text end }
+	local widget = fitTable({ counted }, {}, 300)
+	function widget:SortedRows() end
+	local rows = { { text = "1" }, { text = "55555" } }
+	widget:PrepareRows(rows, function() pauses = pauses + 1 end)
+	check("Prepare: reads each row once, pausing between them", reads == 2 and pauses == 2, reads .. "/" .. pauses)
+	widget.rows, reads = rows, 0
+	check("Prepare: the rows shown take the widths measured", widget:MeasureFitWidths() and reads == 0
+		and widget._fitWidths.price == 5 * 6 + 12, reads)
+	widget.rows = { { text = "22" } }
+	widget:MeasureFitWidths()
+	check("Prepare: other rows are measured again", reads == 1, reads)
+end
+
 -- Dropping optional columns
 local columns = {
 	{ id = "name", flex = 1, minWidth = 100 },

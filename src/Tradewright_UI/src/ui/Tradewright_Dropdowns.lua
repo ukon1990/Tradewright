@@ -20,6 +20,67 @@ function Tradewright:IsFilterSelectionEmpty(selection)
 	return type(selection) ~= "table" or next(selection) == nil
 end
 
+-- Choices { value = label, label = label } from a set of labels, sorted.
+local function labelOptions(labels)
+	local options = {}
+	for label in pairs(labels) do
+		options[#options + 1] = { value = label, label = label }
+	end
+	table.sort(options, function(a, b) return a.label < b.label end)
+	return options
+end
+
+-- The choices built per list of rows, kept while the list is redrawn: building them reads every row's
+-- item info. Weak keys, so lists no longer shown can go.
+local classOptionsOf = setmetatable({}, { __mode = "k" })
+
+-- The class labels of the items in `rows` as a set, and their subclass labels as a set per class.
+local function collectClassLabels(pe, rows, yield)
+	local classes, subclassesByClass = {}, {}
+	for _, row in ipairs(rows) do
+		if yield then
+			yield()
+		end
+		local info = pe:GetItemFilterInfo(row.itemID)
+		local class, subclass = info.classLabel or "", info.subclassLabel
+		if class ~= "" then
+			classes[class] = true
+		end
+		if subclass and subclass ~= "" then
+			subclassesByClass[class] = subclassesByClass[class] or {}
+			subclassesByClass[class][subclass] = true
+		end
+	end
+	return classes, subclassesByClass
+end
+
+--- Class and subclass choices of the items in `rows`, from one pass over them (a list can hold every
+--- item of the auction house): the class choices, and `subclassesFor(classSelection)`, which gives the
+--- subclass choices of the selected classes, or of every class when none is selected. The same rows
+--- again give the same choices (shared: read them). `yield`, when given, is called after each row
+--- (Tradewright.GiveWay in background work).
+function Tradewright:BuildItemClassOptions(rows, yield)
+	rows = rows or {}
+	local kept = classOptionsOf[rows]
+	if kept and kept.count == #rows then
+		return kept.classes, kept.subclassesFor
+	end
+	local classes, subclassesByClass = collectClassLabels(self, rows, yield)
+	local function subclassesFor(classSelection)
+		local everyClass, labels = self:IsFilterSelectionEmpty(classSelection), {}
+		for class, subclasses in pairs(subclassesByClass) do
+			if everyClass or classSelection[class] then
+				for subclass in pairs(subclasses) do
+					labels[subclass] = true
+				end
+			end
+		end
+		return labelOptions(labels)
+	end
+	classOptionsOf[rows] = { count = #rows, classes = labelOptions(classes), subclassesFor = subclassesFor }
+	return classOptionsOf[rows].classes, subclassesFor
+end
+
 function Tradewright:CountFilterSelection(selection)
 	local count = 0
 	if type(selection) ~= "table" then

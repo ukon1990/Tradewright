@@ -47,19 +47,6 @@ check("no history gives empty series", #series.primary == 0 and #recent == 0)
 series = pe:BuildMarketChartSeries({ { at = 1 } })
 check("hour without prices charts zero", series.primary[1].value == 0 and series.quantity[1].value == 0)
 
--- Sort
-local key, asc = pe:GetMarketSort()
-check("default sort by name ascending", key == "name" and asc == true)
-settings["market.sortColumn"], settings["market.sortAsc"] = "price", false
-key, asc = pe:GetMarketSort()
-check("saved sort before the table exists", key == "price" and asc == false)
-pe.ui.marketTable = { sortKey = "qty", sortAsc = true }
-key, asc = pe:GetMarketSort()
-check("table sort wins", key == "qty" and asc == true)
-pe.ui.marketTable = { sortKey = "qty" }
-key, asc = pe:GetMarketSort()
-check("table without direction uses saved direction", key == "qty" and asc == false)
-
 -- Chart ranges: each longer range shows once the history reaches past the next shorter one.
 chunk = assert(loadfile(root .. "/../Tradewright_UI/src/ui/Tradewright_MarketChart.lua"))
 chunk("Tradewright_UI", pe)

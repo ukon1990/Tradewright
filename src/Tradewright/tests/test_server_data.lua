@@ -126,11 +126,12 @@ do
 	_G.C_Timer = { After = function(_, callback) callback() end }
 	_G.geterrorhandler = function() return print end
 	local function insightsWith(serverRow, ownUsual)
-		local pe = { ForeverLogic = {} }
+		local pe = { ForeverLogic = {}, DebugLog = function() end, GiveWay = function() end }
 		load(pe, "/src/util/Tradewright_ForeverLogic.lua")
 		load(pe, "/src/util/Tradewright_ServerDataLogic.lua")
 		load(pe, "/src/util/Tradewright_AuctionLogic.lua")
 		load(pe, "/src/util/Tradewright_MarketLogic.lua")
+		load(pe, "/src/util/Tradewright_CoreHelpers.lua")
 		local state = {}
 		local auction = { snapshot = { commodities = {}, items = { ["3:1084:2589"] = { p = 500, q = 3, n = 1, t = 990 } } }, history = {} }
 		pe.GetState = function() return state end
@@ -140,6 +141,9 @@ do
 		pe.GetMarketListings = function() return auction.snapshot.commodities, auction.snapshot.items end
 		pe.Now = function() return 1000 end
 		pe.GetUsualPrice = function() return ownUsual end
+		pe.GetEarlyUsualPrice = function() return ownUsual end
+		pe.GetSellsPerDay = function() return nil end
+		pe.GetPriceSteps = function() return nil end
 		pe.GetUsualPriceWithServer = function(self, key)
 			local row = self.GetServerMarketRow and self:GetServerMarketRow(key)
 			return self.ServerDataLogic.PickUsualPrice(ownUsual, row and row.usualPrice)
@@ -605,18 +609,25 @@ do
 	function pe:BuildAuctionStorageKey(itemID, scope, itemKey) -- luacheck: ignore 212
 		return scope == "commodity" and "3:" .. itemID or REALM .. ":" .. (itemKey or itemID)
 	end
-	function pe:InitAuctionDB() return { snapshot = { items = own, commodities = {} } } end -- luacheck: ignore 212
+	local state = { auctionDataRevision = 1 }
+	local auction = { snapshot = { items = own, commodities = {} }, indexes = { byItemID = {} } }
+	function pe:GetState() return state end -- luacheck: ignore 212
+	function pe:InitAuctionDB() return auction end -- luacheck: ignore 212
 	function pe:GetCurrentMarketRows(rows) return rows end -- luacheck: ignore 212
 	function pe:GetLastFullAuctionScanAt() return scanAt end -- luacheck: ignore 212
 	local _, items = pe:GetMarketListings()
+	check("Listings: kept while nothing changed", select(2, pe:GetMarketListings()) == items)
 	check("Listings: an item never scanned", (items[REALM .. ":2589"] or {}).p == 1200)
 	check("Listings: a commodity under its item key", (items[REALM .. ":4000"] or {}).p == 50)
 	check("Listings: a battle pet", (items[REALM .. ":82800:0:0:39"] or {}).p == 900)
 	check("Listings: none for an item nobody sells", items[REALM .. ":2591"] == nil)
 	check("Listings: the player's newer price stays", items[REALM .. ":2590"].p == 250)
 	own[REALM .. ":2590"].t = now - 900
+	state.auctionDataRevision = 2 -- as saving a scanned price does
 	_, items = pe:GetMarketListings()
 	check("Listings: the server's newer price wins", items[REALM .. ":2590"].p == 300)
+	auction.indexes.byItemID = {} -- as removing listings does
+	check("Listings: built again after listings were removed", select(2, pe:GetMarketListings()) ~= items)
 	check("Listings: nothing goes into the saved data", own[REALM .. ":2589"] == nil and own[REALM .. ":2590"].p == 250)
 
 	local at, fromApp = pe:GetLatestPricesAt()

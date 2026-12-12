@@ -264,10 +264,10 @@ local function buildPanel(pe, container)
 	return panel
 end
 
--- Button labels carry each list's row count once its rows are known.
-local function refreshViewButtons(pe, panel, active)
+-- Button labels carry each list's row count once the lists are built (`ready`).
+local function refreshViewButtons(pe, panel, active, ready)
 	for _, button in ipairs(panel.viewButtons) do
-		local rows = button.view.getRows(pe)
+		local rows = ready and button.view.getRows(pe)
 		-- The count changes the label's length, so the button is resized to it.
 		pe:SetButtonLabel(button, rows and string.format("%s (%d)", button.view.label, #rows) or button.view.label)
 		pe:StyleShellButton(button, button.view == active)
@@ -302,18 +302,83 @@ function Tradewright:RefreshOpportunitiesForGold()
 	end
 end
 
+-- Redraws the list once the market insights are built. One function for every refresh, so the
+-- build keeps it once however often the tab refreshes meanwhile.
+local function refreshWhenReady()
+	local panel = Tradewright.ui and Tradewright.ui.opportunitiesPanel
+	if panel and panel:IsVisible() then
+		OpportunitiesTab:Refresh()
+	end
+end
+
+-- The lists of one insights build (its `builtAt`) are built in the background, one after another,
+-- before the tab draws them: the view buttons show every list's count, more work than one frame holds.
+local listsBuiltFor, listsBuilding
+
+-- True when every list of the current insights is built. Otherwise starts building them (once) and
+-- redraws when they are; nil while there are no insights yet (their build redraws first).
+local function listsReady(pe)
+	local insights = pe:GetMarketInsights(refreshWhenReady)
+	if not insights then
+		return nil
+	end
+	if listsBuiltFor == insights.builtAt then
+		return true
+	end
+	if not listsBuilding then
+		listsBuilding = true
+		pe:RunInBackground(function()
+			for _, view in ipairs(pe.OpportunityViews) do
+				view.getRows(pe)
+				coroutine.yield()
+			end
+			-- The Flips view's tiles count it.
+			pe:GetHistoryCoverage(insights)
+		end, function()
+			listsBuilding, listsBuiltFor = nil, insights.builtAt
+			refreshWhenReady()
+		end, "Opportunity lists")
+	end
+	return false
+end
+
+-- The view's columns, set again only for another view or changed settings (shown columns, sales
+-- window): setting them measures and draws the whole table.
+local function setColumns(pe, panel, view)
+	local revision = pe:GetState().settingsRevision
+	if panel.columnsView ~= view or panel.columnsRevision ~= revision then
+		panel.table:SetColumns(view.columns(pe))
+		panel.columnsView, panel.columnsRevision = view, revision
+	end
+end
+
+-- New lists are being built for the view on screen: the last ones stay until they are.
+local function keepsLastLists(panel, view, ready)
+	return ready == false and panel.shownView == view and panel.showsRows
+end
+
+-- No rows yet (the insights or the lists are still being built): an empty table with the loading note.
+local function showLoading(panel)
+	panel.table:SetRows({})
+	panel.table:SetFooterText(L["Reading the last scan…"], "")
+	panel.table:Refresh()
+end
+
 function OpportunitiesTab:Refresh()
 	local pe = Tradewright
 	local panel = pe.ui and pe.ui.opportunitiesPanel
 	if not panel then
 		return
 	end
-	local view = currentView(pe)
-	local rows, insights, funnel = view.getRows(pe, function()
-		if panel:IsVisible() then
-			self:Refresh()
-		end
-	end)
+	local view, ready = currentView(pe), listsReady(pe)
+	if keepsLastLists(panel, view, ready) then
+		return
+	end
+	local rows, insights, funnel
+	if ready then
+		rows, insights, funnel = view.getRows(pe, refreshWhenReady)
+	end
+	panel.showsRows = rows ~= nil
 	if panel.shownView ~= view then
 		-- SetColumns redraws at once: drop the previous list's rows so its columns never draw them.
 		panel.table:SetRows({})
@@ -322,21 +387,17 @@ function OpportunitiesTab:Refresh()
 	showBudgetControls(panel.budgetControls, view)
 	-- The setting may have been changed in Settings since the dropdown was last drawn.
 	panel.budgetControls.sells:RefreshText()
-	panel.table:SetColumns(view.columns(pe))
+	setColumns(pe, panel, view)
 	panel.table:SetEmptyText(view.emptyTitle, view.emptyHint)
-	refreshViewButtons(pe, panel, view)
+	refreshViewButtons(pe, panel, view, ready)
 	panel.table:SetLoading(not rows and pe.MarketInsightsLoadingNote or nil)
 	if not rows then
-		panel.table:SetRows({})
-		panel.table:SetFooterText(L["Reading the last scan…"], "")
-		panel.table:Refresh()
-		return
+		return showLoading(panel)
 	end
 	panel.table:SetEmptyText(pe:GetOpportunityEmptyText(view, funnel, insights))
 	view.setStats(pe, panel.stats, rows, insights)
 	pe:LayoutEvenRow(panel.statsRow, panel.stats, 0, GAP)
 	panel.table:SetRows(rows)
 	panel.table:SetFooterText(view.footer(pe, rows, insights))
-	panel.table:Refresh()
 	reselect(pe, panel, rows)
 end

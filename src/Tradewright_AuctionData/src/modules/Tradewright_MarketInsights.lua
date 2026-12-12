@@ -4,9 +4,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local MarketLogic = Tradewright.MarketLogic
 
 -- Market insights for the gold dashboard: deals, movers and supply per scanned item.
--- Built in chunks after each new scan so large snapshots never stall a frame.
+-- Built in the background after each new scan so large snapshots never stall a frame.
 
-local CHUNK = 150
 local DAY = 24 * 3600
 
 function Tradewright:GetGoldDashboardOptions()
@@ -31,11 +30,23 @@ local function resolveBaseline(pe, storageKey, summary)
 	elseif usual then
 		base = { price = usual.usual, low = usual.low, high = usual.high, days = usual.days, refSource = L["usual price"] }
 	end
-	base.ref = base.price
+	base.ref, base.usual = base.price, usual
 	if not base.ref then
 		base.refSource = nil
 	end
 	return base
+end
+
+-- Deal, mover and supply flags of an item's price against its baseline (MarketLogic.ClassifyMarketItem).
+local function classify(price, summary, base, opts)
+	local classified = { hours = summary.hours, avg7d = base.price, qtyNow = summary.qtyNow, qtyAvg7d = summary.qtyAvg7d }
+	return MarketLogic.ClassifyMarketItem(price, classified, base.ref, {
+		refExternal = base.refSource ~= "7-day avg",
+		dealThreshold = opts.dealThreshold,
+		moverThreshold = opts.moverThreshold,
+		minHours = opts.minHours,
+		ahCut = opts.ahCut,
+	})
 end
 
 local function collectKeys(pe)
@@ -61,15 +72,7 @@ local function evaluateKey(pe, FL, auction, item, opts, ts, byItemID)
 		return
 	end
 	local base = resolveBaseline(pe, item.storageKey, summary)
-	local ref, refSource = base.ref, base.refSource
-	local classified = { hours = summary.hours, avg7d = base.price, qtyNow = summary.qtyNow, qtyAvg7d = summary.qtyAvg7d }
-	local flags = MarketLogic.ClassifyMarketItem(snap.price, classified, ref, {
-		refExternal = refSource ~= "7-day avg",
-		dealThreshold = opts.dealThreshold,
-		moverThreshold = opts.moverThreshold,
-		minHours = opts.minHours,
-		ahCut = opts.ahCut,
-	})
+	local flags = classify(snap.price, summary, base, opts)
 	byItemID[itemID] = {
 		_rowIdentity = tostring(itemID),
 		itemID = itemID,
@@ -85,7 +88,12 @@ local function evaluateKey(pe, FL, auction, item, opts, ts, byItemID)
 		usualDays = base.days,
 		qtyNow = summary.qtyNow,
 		qtyAvg7d = summary.qtyAvg7d,
-		ref = ref, refSource = refSource, refFromServer = base.fromServer,
+		ref = base.ref, refSource = base.refSource, refFromServer = base.fromServer,
+		-- Read here once for the Opportunities lists, which go through every row. Shared tables.
+		usualPrice = base.usual,
+		earlyUsualPrice = pe:GetEarlyUsualPrice(item.storageKey),
+		sells = pe:GetSellsPerDay(item.storageKey),
+		steps = pe:GetPriceSteps(itemID),
 		discount = flags.discount,
 		gain = flags.gain,
 		isDeal = flags.isDeal,
@@ -150,39 +158,38 @@ local function notifyWaiting(state, insights)
 	end
 end
 
--- Evaluates every scanned item, CHUNK per frame so a large database does not freeze the game, then
--- stores the insights for `revision` and tells the waiting callers.
+-- Evaluates every scanned item in the background (RunInBackground), then stores the insights for
+-- `revision` and tells the waiting callers.
 local function buildInsights(pe, state, opts, revision)
-	local FL = pe.ForeverLogic
-	local auction = pe:InitAuctionDB()
-	local keys = collectKeys(pe)
-	local byItemID, index, ts = {}, 1, Tradewright:Now()
-	local function step()
-		local last = math.min(#keys, index + CHUNK - 1)
-		local ok, err = pcall(function()
-			for i = index, last do
-				evaluateKey(pe, FL, auction, keys[i], opts, ts, byItemID)
-			end
-		end)
-		if not ok then
-			-- Not told: their refresh would start the failing build again at once, in a loop.
-			state.marketInsightsBuilding = nil
-			state.marketInsightsWaiting = nil
-			geterrorhandler()(err)
-			return
+	pe:RunInBackground(function()
+		local FL, auction = pe.ForeverLogic, pe:InitAuctionDB()
+		local keys, byItemID, ts = collectKeys(pe), {}, Tradewright:Now()
+		for index, item in ipairs(keys) do
+			evaluateKey(pe, FL, auction, item, opts, ts, byItemID)
+			state.marketInsightsProgress = index / #keys
+			coroutine.yield()
 		end
-		index = last + 1
-		state.marketInsightsProgress = #keys > 0 and (index - 1) / #keys or 1
-		if index <= #keys then
-			C_Timer.After(0, step)
-			return
-		end
-		state.marketInsights = finish(byItemID, ts)
-		state.marketInsightsRevision = revision
+		return finish(byItemID, ts)
+	end, function(insights)
 		state.marketInsightsBuilding = nil
-		notifyWaiting(state, state.marketInsights)
+		if not insights then
+			-- Failed: not told, as their refresh would start the failing build again at once, in a loop.
+			state.marketInsightsWaiting = nil
+			return
+		end
+		state.marketInsights, state.marketInsightsRevision = insights, revision
+		notifyWaiting(state, insights)
+	end, "Market insights")
+end
+
+-- Callers refresh often while a build runs; each callback is kept once.
+local function addWaiting(state, onDone)
+	for _, waiting in ipairs(state.marketInsightsWaiting) do
+		if waiting == onDone then
+			return
+		end
 	end
-	C_Timer.After(0, step)
+	table.insert(state.marketInsightsWaiting, onDone)
 end
 
 --- Cached insights, or nil while the first build runs. Starts a rebuild when scan data or settings changed;
@@ -193,7 +200,7 @@ function Tradewright:GetMarketInsights(onDone)
 	local revision = insightsRevision(state, opts)
 	local cached = state.marketInsights
 	if state.marketInsightsBuilding and onDone then
-		table.insert(state.marketInsightsWaiting, onDone)
+		addWaiting(state, onDone)
 	end
 	if (cached and state.marketInsightsRevision == revision) or state.marketInsightsBuilding then
 		return cached

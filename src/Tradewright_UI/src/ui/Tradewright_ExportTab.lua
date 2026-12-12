@@ -161,7 +161,6 @@ function ExportTab:Refresh()
 
 	local rows = pe:BuildProfessionRows(charData)
 	panel.profTable:SetRows(rows)
-	panel.profTable:Refresh()
 	panel.profTable:SetFooterText(string.format(L["%d %s scanned on this character"], #rows, pe:Plural(#rows, "profession")))
 	self:Layout(panel)
 end

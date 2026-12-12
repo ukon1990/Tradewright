@@ -266,7 +266,6 @@ function Tradewright:RefreshSupplyDetailPane(pane, row)
 	pane.subtitle:SetText(string.format(L["For %s"], self:SupplyCharacterName(row.forCharacter)))
 	pane.counts:SetRows(countRows(self, row))
 	pane.sources:SetRows(sourceRows(row))
-	pane.sources:Refresh()
 	pane.totals:SetRows(totalRows(self, row))
 	refreshButtons(self, pane, row)
 end

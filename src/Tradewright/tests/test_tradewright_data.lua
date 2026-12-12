@@ -191,6 +191,36 @@ do
 	check("Recipes: unknown game version, malformed payload", data.GetRecipes("classic") == nil and data.GetRecipes("forever") == nil)
 end
 
+-- A big house unpacked inside background work pauses every 100 rows. Whoever asks meanwhile unpacks
+-- it alone and gets every row: half-unpacked rows are never handed out.
+do
+	local data = loadAddon()
+	local parts = {}
+	for itemID = 1, 250 do
+		parts[#parts + 1] = itemID .. "," .. itemID * 10 .. ",,,,"
+	end
+	data.Load("market", "3:1084", 1700000000, table.concat(parts, ";"))
+	local pauses, rows = 0, nil
+	local routine = coroutine.create(function() rows = data.GetMarketRows("3:1084") end)
+	coroutine.resume(routine)
+	while coroutine.status(routine) ~= "dead" do
+		pauses = pauses + 1
+		if pauses == 1 then
+			local meanwhile, count = data.GetMarketRows("3:1084"), 0
+			for _ in pairs(meanwhile) do
+				count = count + 1
+			end
+			check("Pauses: a read while the background unpack waits gets every row", count == 250, count)
+		end
+		coroutine.resume(routine)
+	end
+	check("Pauses: background unpacking pauses every 100 rows", pauses == 2, pauses)
+	check("Pauses: background unpacking gives the same rows", rows and rows["250"] and rows["250"].minBuyout == 2500)
+	local plain = loadAddon()
+	plain.Load("market", "3:1084", 1700000000, table.concat(parts, ";"))
+	check("Pauses: outside background work it unpacks in one go", plain.GetMarketRows("3:1084")["1"].minBuyout == 10)
+end
+
 if failed > 0 then
 	print(failed .. " Tradewright_Data check(s) failed")
 	os.exit(1)

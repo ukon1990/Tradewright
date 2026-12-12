@@ -12,7 +12,8 @@ local function check(name, cond, detail)
 end
 
 local pe = {}
-for _, path in ipairs({ root .. "/src/util/Tradewright_FilterLogic.lua", root .. "/../Tradewright_UI/src/ui/Tradewright_Table.lua" }) do
+for _, path in ipairs({ root .. "/src/util/Tradewright_FilterLogic.lua", root .. "/src/util/Tradewright_CoreHelpers.lua",
+	root .. "/../Tradewright_UI/src/ui/Tradewright_Table.lua", root .. "/../Tradewright_UI/src/ui/Tradewright_TableLayout.lua" }) do
 	local chunk, err = loadfile(path)
 	assert(chunk, err)
 	chunk("Tradewright", pe)
@@ -75,6 +76,55 @@ do
 	check("Selection: painted from the old pick until repainted", widget.rowPool[1].lit and not widget.rowPool[2].lit)
 	widget:RefreshSelection() -- what a row click does after the page's handler
 	check("Selection: the row clicked after the repaint", widget.rowPool[2].lit and not widget.rowPool[1].lit)
+end
+
+-- Sorting: keys worked out once per row, equal keys in a fixed order, a missing number counts as 0
+do
+	local column = { id = "price", sortable = true }
+	local widget = setmetatable({ sortKey = "price", sortAsc = true, columnsById = { price = column } }, { __index = TableMixin })
+	widget.rows = { { _rowIdentity = "b", price = 5 }, { _rowIdentity = "a", price = 5 }, { _rowIdentity = "c", price = 1 },
+		{ _rowIdentity = "d" } }
+	local function order()
+		local out = {}
+		for _, row in ipairs(widget:GetSortedRows()) do
+			out[#out + 1] = row._rowIdentity
+		end
+		return table.concat(out, ",")
+	end
+	check("Sort: smallest first, equal keys by identity, no value as 0", order() == "d,c,a,b", order())
+	widget.sortAsc = false
+	check("Sort: largest first, equal keys still by identity", order() == "a,b,c,d", order())
+	column.sortValue = function(row) return row._rowIdentity == "c" and "Zed" or "apple" end
+	widget.sortAsc = true
+	widget._sorted = nil
+	check("Sort: text ignores case", order() == "a,b,d,c", order())
+	column.sortValue, column.compare = nil, function(left, right) return (left.price or 0) - (right.price or 0) end
+	widget._sorted = nil
+	check("Sort: a column's own compare", order() == "d,c,a,b", order())
+end
+
+-- Sorting in background work: the same order, pausing as it goes, and kept for showing the rows.
+do
+	local column = { id = "price", sortable = true }
+	local widget = setmetatable({ sortKey = "price", sortAsc = true, columnsById = { price = column }, columns = { column } },
+		{ __index = TableMixin })
+	widget.LabelWidth = function() return 0 end
+	local many = {}
+	for index = 1, 600 do
+		many[index] = { _rowIdentity = string.format("%04d", index), price = (index * 37) % 101 }
+	end
+	local pauses = 0
+	widget:PrepareRows(many, function() pauses = pauses + 1 end)
+	widget.rows = many
+	local sorted = widget:GetSortedRows()
+	local inOrder = #sorted == 600
+	for index = 2, #sorted do
+		local a, b = sorted[index - 1], sorted[index]
+		inOrder = inOrder and (a.price < b.price or (a.price == b.price and a._rowIdentity < b._rowIdentity))
+	end
+	check("Prepare: sorted as the table sorts", inOrder)
+	check("Prepare: pauses for every row and while sorting", pauses > 600, pauses)
+	check("Prepare: showing the rows takes the prepared order", widget:GetSortedRows() == sorted and widget._sortedFrom == many)
 end
 
 if failed > 0 then

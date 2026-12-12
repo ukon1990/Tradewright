@@ -24,7 +24,7 @@ local function buyCandidates(pe, insights)
 		local worth = input and pe:GetSalvageValue("disenchant", input)
 		if worth then
 			items[#items + 1] = {
-				itemID = itemID, storageKey = scanned.storageKey, price = scanned.price, steps = pe:GetPriceSteps(itemID),
+				itemID = itemID, storageKey = scanned.storageKey, price = scanned.price, steps = scanned.steps,
 				value = worth.value, basis = worth.basis, casts = worth.casts, input = input,
 			}
 		end

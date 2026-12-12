@@ -5,8 +5,6 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 -- Counting a big file takes a moment, so it runs in a coroutine spread over frames.
 local SFL = Tradewright.SavedFormatLogic
 
--- Time a background count may take each frame, in milliseconds.
-local FRAME_BUDGET_MS = 8
 -- The saved globals of each saved file, as `/tw storage` lists them. One file's globals share one
 -- chunk when the game loads it, so they are counted together.
 local SAVED_FILES = {
@@ -15,39 +13,6 @@ local SAVED_FILES = {
 	{ file = "Tradewright_Professions", globals = { "TradewrightProfessionsDB" } },
 	{ file = "Tradewright_Inventory", globals = { "TradewrightInventoryDB" } },
 }
-
-local function now()
-	return debugprofilestop and debugprofilestop() or 0
-end
-
---- Runs `work` as a coroutine a few milliseconds each frame; `done(result)` gets what it returns,
---- or nil when it raised an error. `work` gives way by calling coroutine.yield (CountConstants does
---- when handed it). Saved tables can change between frames; a count then is a little off, which
---- the margins of the size guard allow for.
-function Tradewright:RunInBackground(work, done)
-	local routine = coroutine.create(work)
-	local function step()
-		local started = now()
-		repeat
-			local ok, result = coroutine.resume(routine)
-			if not ok then
-				self:DebugLog("Saved", "background work failed", { tostring(result) })
-				if done then
-					done(nil)
-				end
-				return
-			end
-			if coroutine.status(routine) == "dead" then
-				if done then
-					done(result)
-				end
-				return
-			end
-		until now() - started > FRAME_BUDGET_MS
-		C_Timer.After(0, step)
-	end
-	step()
-end
 
 --- Constants the saved file holding `globalNames` costs. Call inside RunInBackground: it gives way
 --- every few thousand values. Tables the addon keeps only in memory (`UnsavedTables`) are left out.
@@ -70,16 +35,20 @@ function Tradewright:UnsavedTables()
 	return unsaved
 end
 
---- The last counted share of the limit for a module's saved file (see SAVED_FILES), or nil.
+--- The last counted share of the limit for a module's saved file (see SAVED_FILES), or nil. Kept in
+--- `TradewrightDB.meta`, so a login can tell whether the auction file needs counting again.
 function Tradewright:GetSavedFileShare(file)
-	local shares = self:GetState().savedFileShares
-	return shares and shares[file]
+	local meta = self.baseDb and self.baseDb.meta
+	return meta and meta.savedFileShares and meta.savedFileShares[file]
 end
 
 function Tradewright:SetSavedFileShare(file, share)
-	local state = self:GetState()
-	state.savedFileShares = state.savedFileShares or {}
-	state.savedFileShares[file] = share
+	local meta = self.baseDb and self.baseDb.meta
+	if meta then
+		meta.savedFileShares = meta.savedFileShares or {}
+		-- A tenth of a percent is plenty, and a short number in the saved file.
+		meta.savedFileShares[file] = share and math.floor(share * 1000 + 0.5) / 1000
+	end
 end
 
 local function printShares(pe, counts)
@@ -108,5 +77,5 @@ function Tradewright:PrintSavedFileShares()
 		if counts then
 			printShares(self, counts)
 		end
-	end)
+	end, "Counting saved files")
 end

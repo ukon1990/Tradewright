@@ -124,7 +124,8 @@ local serverListings -- { house, listings } of the last house asked for; the dat
 
 --- Everything the server saw listed on the current auction house, `{ [listing key] = entry }` in the
 --- shape of the player's saved listings; empty without data. Commodities get item keys too, as a full
---- scan saves them. Shared table: read it, do not change it.
+--- scan saves them. Shared table: read it, do not change it. In background work the first build of a
+--- session gives way between rows; it is kept only once complete, so a caller meanwhile builds its own.
 function Tradewright:GetServerListings()
 	local data = serverData()
 	if not (data and data.GetMarketRows and self.BuildAuctionStorageKey) then
@@ -132,25 +133,44 @@ function Tradewright:GetServerListings()
 	end
 	local house = self:BuildAuctionStorageKey(1, "item")
 	if not serverListings or serverListings.house ~= house then
-		serverListings = { house = house, listings = {} }
+		local listings = {}
 		for _, marketKey in ipairs(currentMarketKeys(self)) do
-			ServerDataLogic.AddServerListings(serverListings.listings, data.GetMarketRows(marketKey), function(itemKey)
+			ServerDataLogic.AddServerListings(listings, data.GetMarketRows(marketKey), function(itemKey)
 				return self:BuildAuctionStorageKey(itemKey:match("^%d+"), "item", itemKey)
-			end)
+			end, self.GiveWay)
 		end
+		serverListings = { house = house, listings = listings }
 	end
 	return serverListings.listings
 end
 
+-- The last GetMarketListings answer: `{ revision, house, index, commodities, items }`.
+local marketListings
+
+--- What GetMarketListings answers from: the auction data revision (a scan saved a price), the current
+--- house and the item index (dropped whenever listings are removed). The same three, the same answer.
+function Tradewright:GetMarketListingsKey()
+	local auction = self:InitAuctionDB()
+	return self:GetState().auctionDataRevision or 0, self:BuildAuctionStorageKey(1, "item"), auction.indexes.byItemID
+end
+
 --- Every listing of the current auction house, the fresher of the player's own and the server's:
---- commodities and items, each `{ [listing key] = entry }`. Read them, do not change them.
+--- commodities and items, each `{ [listing key] = entry }`. Read them, do not change them. Market and
+--- the insights read them often, so they are kept until GetMarketListingsKey changes.
 function Tradewright:GetMarketListings()
-	local snapshot = self:InitAuctionDB().snapshot
-	local items, fromServer = self:GetCurrentMarketRows(snapshot.items), self:GetServerListings()
+	local auction = self:InitAuctionDB()
+	local revision, house, index = self:GetMarketListingsKey()
+	local cached = marketListings
+	if cached and cached.revision == revision and cached.house == house and cached.index == index then
+		return cached.commodities, cached.items
+	end
+	local items, fromServer = self:GetCurrentMarketRows(auction.snapshot.items), self:GetServerListings()
 	if next(fromServer) then
 		items = ServerDataLogic.MergeListings(items, fromServer)
 	end
-	return self:GetCurrentMarketRows(snapshot.commodities), items
+	marketListings = { revision = revision, house = house, index = index, items = items,
+		commodities = self:GetCurrentMarketRows(auction.snapshot.commodities) }
+	return marketListings.commodities, items
 end
 
 --- When the newest prices of the current auction house are from, and whether the app brought them:
@@ -270,6 +290,9 @@ function Tradewright:ApplyPersonalRestore()
 		return
 	end
 	local added = PersonalRestoreLogic.Merge(target, restore)
+	if self.ForgetOwnedItems then -- the restore can add holdings
+		self:ForgetOwnedItems()
+	end
 	data.MarkPersonalApplied(gameVersion, exportedAt)
 	if not PersonalRestoreLogic.AddedAnything(added) then
 		self:PrintMessage(L["Restore from the website: your saved data already holds all of it."])

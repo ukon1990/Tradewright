@@ -75,13 +75,26 @@ local function unpackRow(rowText, updatedAt)
 	}
 end
 
+-- Unpacking a big house takes tens of milliseconds. Asked from inside a coroutine (the Tradewright
+-- addons' background work), it pauses every so many rows, so that work can spread it over frames.
+-- Whoever asks meanwhile unpacks the house itself: the rows are only stored once complete.
+local ROWS_BETWEEN_PAUSES = 100
+
+local function pauseNow(count)
+	if count % ROWS_BETWEEN_PAUSES == 0 and coroutine.running() then
+		coroutine.yield()
+	end
+end
+
 local function unpackHouse(house)
-	local rows = {}
-	for rowText in house.packed:gmatch("[^;]+") do
+	local rows, count, packed = {}, 0, house.packed
+	for rowText in packed:gmatch("[^;]+") do
 		local itemKey, row = unpackRow(rowText, house.updatedAt)
 		if itemKey then
 			rows[itemKey] = row
 		end
+		count = count + 1
+		pauseNow(count)
 	end
 	house.rows, house.packed = rows, nil
 	return rows
@@ -111,12 +124,14 @@ local function unpackDays(daysText)
 end
 
 local function unpackHistory(history)
-	local rows = {}
+	local rows, count = {}, 0
 	for _, packed in ipairs(history.packed) do
 		for itemKey, daysText in packed:gmatch("(%d[%d:]*),([^;]*)") do
 			-- An item in several loads (the app writes a house's recent days, then its rollup days):
 			-- its days add up, a later load's price of a day winning when they are unpacked.
 			rows[itemKey] = rows[itemKey] and (rows[itemKey] .. "|" .. daysText) or daysText
+			count = count + 1
+			pauseNow(count)
 		end
 	end
 	history.rows, history.packed = rows, nil

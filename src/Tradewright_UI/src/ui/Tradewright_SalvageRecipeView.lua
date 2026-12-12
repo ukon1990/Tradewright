@@ -282,12 +282,10 @@ local function renderTables(pe, view, rows)
 	local recipe, row = view.recipe, view.pickedRow
 	view.inputsHeading:SetText(recipe.text.inputsHeading)
 	view.inputs:SetRows(rows)
-	view.inputs:Refresh()
 	view.inputs:SetFooterText(footerHint(pe), string.format(L["%d items"], #rows))
 	view.resultsHeading:SetText(row and string.format(recipe.text.resultsHeading, pe:GetItemDisplayName(row.itemID)) or "")
 	view.results:SetEmptyText(L["Nothing counted yet"], recipe.text.noYield)
 	view.results:SetRows(resultRows(pe, recipe, row and row.itemID))
-	view.results:Refresh()
 end
 
 --- Shows the salvage part of the Recipe view when the open recipe (`context` from

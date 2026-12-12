@@ -127,6 +127,7 @@ local AUCTION_STATE_KEYS = {
 	"auctionPendingPriceScanMode", -- mode the next queue run starts in
 	"auctionPricesWaitingForFullScan", -- stale craft and inventory prices left for a full scan
 	"auctionHouseFaction", -- house of the open auctioneer (Alliance, Horde, Blackwater), for Forever scans
+	"auctionHouse", -- Forever: keys of the current auction house, until the auctioneer's house changes
 	"auctionScanTotal", -- progress: targets in this run
 	"auctionScanDone", -- progress: targets finished
 	"auctionScanHoldUntil", -- GetTime() until which a cancelled scan stays held

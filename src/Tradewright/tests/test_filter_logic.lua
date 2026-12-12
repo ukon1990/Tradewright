@@ -159,6 +159,8 @@ end
 
 expect("Market: nil filters keep all", pe.MarketLogic.FilterMarketRows(market, nil, getInfo), "10,11,12,13", "itemID")
 expect("Market: nil rows give none", pe.MarketLogic.FilterMarketRows(nil, {}, getInfo), "", "itemID")
+check("Market: without a filter the rows come back as they are, so the table keeps its sort",
+	pe.MarketLogic.FilterMarketRows(market, { classes = {}, ownedOnly = false }, getInfo) == market)
 expect("Market: min price (missing price is 0)", marketRows({ minPrice = 20 }), "11,12", "itemID")
 expect("Market: max price keeps missing price", marketRows({ maxPrice = "30" }), "10,12,13", "itemID")
 expect("Market: price range", marketRows({ minPrice = 15, maxPrice = 30 }), "10,12", "itemID")

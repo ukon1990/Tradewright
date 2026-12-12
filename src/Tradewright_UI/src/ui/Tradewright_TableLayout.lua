@@ -156,11 +156,14 @@ local function visibleLength(text)
 	return #stripped + icons * 2
 end
 
--- The longest text the column shows over all rows. Not the largest number: short money drops
--- zero parts, so "100g" is narrower than "99g 99s 99c".
-function TableMixin:WidestCellText(column)
+-- The longest text the column shows over `rows` (default the table's). Not the largest number: short
+-- money drops zero parts, so "100g" is narrower than "99g 99s 99c". `yield` as in PrepareRows.
+function TableMixin:WidestCellText(column, rows, yield)
 	local widest, widestLength = nil, -1
-	for _, row in ipairs(self.rows or {}) do
+	for _, row in ipairs(rows or self.rows or {}) do
+		if yield then
+			yield()
+		end
 		local text = tostring(self:CellText(column, row))
 		local length = visibleLength(text)
 		if length > widestLength then
@@ -192,11 +195,11 @@ function TableMixin:LabelWidth(column)
 	return self:MeasureCellText(LABEL_FONT, column.label) + (column.sortable and SORT_ARROW_WIDTH or 0)
 end
 
--- Width of the widest text of every `fitContent` column, by column id.
-function TableMixin:ContentWidths()
+-- Width of the widest text of every `fitContent` column over `rows` (default the table's), by column id.
+function TableMixin:ContentWidths(rows, yield)
 	local widths = {}
 	for _, column in ipairs(self.columns or {}) do
-		local text = column.fitContent and self:WidestCellText(column)
+		local text = column.fitContent and self:WidestCellText(column, rows, yield)
 		widths[column.id] = text and self:MeasureCellText(column, text) or nil
 	end
 	return widths
@@ -205,8 +208,8 @@ end
 -- Width of every column's label and every `fitContent` column's widest text over the current rows. A column with `fitWidthOf`
 -- takes the width measured for that column: measuring reads every row's text, too slow when the
 -- text is worked out per row.
-function TableMixin:FitWidths()
-	local widths = self:ContentWidths()
+function TableMixin:FitWidths(rows, yield)
+	local widths = self:ContentWidths(rows, yield)
 	for _, column in ipairs(self.columns or {}) do
 		widths[column.id] = widths[column.id] or (column.fitWidthOf and widths[column.fitWidthOf])
 	end
@@ -216,12 +219,38 @@ function TableMixin:FitWidths()
 	return widths
 end
 
+-- The widths PrepareRows measured for `rows`, taken once; nil for any other rows.
+local function takePreparedWidths(widget, rows)
+	local prepared = widget._preparedWidths
+	widget._preparedWidths = nil
+	if prepared and prepared.rows == rows and prepared.count == #rows then
+		return prepared.widths
+	end
+	return nil
+end
+
 -- Measures the fit widths again; true when a width changed, so the header and rows need laying out again.
+-- Measuring formats every row's text, slow on a table of thousands: the same rows given again (a
+-- refresh with nothing new) keep the widths measured, and rows PrepareRows measured take its widths.
+-- SetColumns measures anew.
 function TableMixin:MeasureFitWidths()
-	local widths, changed = self:FitWidths(), false
+	local rows = self.rows or {}
+	if self._fitWidths and self._fitWidthsFrom == rows and self._fitWidthsCount == #rows then
+		return false
+	end
+	local widths, changed = takePreparedWidths(self, rows) or self:FitWidths(), false
 	for _, column in ipairs(self.columns or {}) do
 		changed = changed or widths[column.id] ~= (self._fitWidths and self._fitWidths[column.id])
 	end
-	self._fitWidths = widths
+	self._fitWidths, self._fitWidthsFrom, self._fitWidthsCount = widths, rows, #rows
 	return changed
+end
+
+--- Works out, a row at a time, what showing `rows` needs from every row: the fitted column widths and
+--- the order of the current sort. `yield` is called between rows (Tradewright.GiveWay in background
+--- work, so a big list spreads over frames). SetRows(rows) afterwards takes both instead of reading
+--- every row again.
+function TableMixin:PrepareRows(rows, yield)
+	self._preparedWidths = { rows = rows, count = #rows, widths = self:FitWidths(rows, yield) }
+	self:SortedRows(rows, yield)
 end

@@ -96,7 +96,7 @@ function Tradewright:OnAuctionHouseShow()
 	if self:GetSetting("auction.enabled", true) == false then
 		return
 	end
-	self:GetState().auctionHouseFaction = self.ForeverLogic.AuctionHouseFaction(UnitFactionGroup("npc"))
+	self:SetAuctionHouseFaction(self.ForeverLogic.AuctionHouseFaction(UnitFactionGroup("npc")))
 	self.ui = self.ui or {}
 	self.ui.auctionPanelTabManual = nil
 	self.ui.auctionPanelActiveTab = nil
@@ -133,12 +133,12 @@ function Tradewright:OnAuctionHouseClosed()
 		state.auctionDump.running = false
 		state.auctionDump.finishedAt = Tradewright:Now()
 	end
-	state.auctionHouseFaction, state.auctionRefreshQueue = nil, {}
+	self:SetAuctionHouseFaction(nil)
+	state.auctionRefreshQueue = {}
 	state.auctionRefreshRunning = false
 	state.auctionRefreshPaused = false
 	state.auctionRefreshPausedForBulk = false
-	state.auctionRefreshScanList = nil
-	state.auctionRefreshIndex = nil
+	state.auctionRefreshScanList, state.auctionRefreshIndex = nil, nil
 	state.auctionSearchContext, state.auctionPendingBrowseSearch = nil, nil
 	self:CancelAuctionCartBuy()
 	state.auctionRoiQueue = {}

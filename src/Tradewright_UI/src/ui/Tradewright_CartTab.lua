@@ -216,7 +216,6 @@ function Tradewright:RefreshCartTab()
 	end
 	panel.removeButton:SetEnabled(panel.selected ~= nil)
 	panel.table:SetRows(self:BuildCartRows(cart))
-	panel.table:Refresh()
 	panel.table:SetFooterText(footerTexts(self, cart))
 end
 

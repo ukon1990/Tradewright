@@ -187,6 +187,32 @@ do
 	pe.IS_FOREVER = wasForever
 end
 
+-- Forever: the auction house is worked out once, and again only when the auctioneer's house changes.
+do
+	local wasForever, wasRuleset, wasFaction = pe.IS_FOREVER, pe.GetForeverRuleset, _G.UnitFactionGroup
+	local ruleset, rulesetReads = nil, 0
+	pe.IS_FOREVER = true
+	pe.GetForeverRuleset = function()
+		rulesetReads = rulesetReads + 1
+		return ruleset
+	end
+	_G.UnitFactionGroup = function() return "Alliance" end
+	pe:SetAuctionHouseFaction(nil)
+	check("House: unknown ruleset falls back to the realm id", pe:GetAuctionMarketKey() == "3:1084")
+	ruleset = { id = 1 }
+	check("House: an unknown ruleset is not kept", pe:GetAuctionMarketKey() == "3:ah110")
+	rulesetReads = 0
+	check("House: storage keys use it", pe:BuildAuctionStorageKey(2589, "item") == "3:ah110:2589")
+	pe:GetAuctionMarketKey()
+	check("House: kept, the ruleset is not read again", rulesetReads == 0, rulesetReads)
+	pe:SetAuctionHouseFaction("Blackwater")
+	check("House: a goblin auctioneer's house", pe:GetAuctionMarketKey() == "3:ah116")
+	pe:SetAuctionHouseFaction(nil)
+	check("House: back to the character's own after closing", pe:GetAuctionHouseKey() == "ah110")
+	pe:SetAuctionHouseFaction(nil)
+	pe.IS_FOREVER, pe.GetForeverRuleset, _G.UnitFactionGroup = wasForever, wasRuleset, wasFaction
+end
+
 if failed > 0 then
 	print(failed .. " test(s) failed")
 	os.exit(1)

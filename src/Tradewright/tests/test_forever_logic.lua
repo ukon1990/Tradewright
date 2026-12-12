@@ -77,6 +77,11 @@ check("Parse storage key item", FL.ParseItemIDFromStorageKey("EU:1:2589") == 258
 check("Parse storage key bad", FL.ParseItemIDFromStorageKey("nope") == nil)
 check("Parse storage key item with key fields", FL.ParseItemIDFromStorageKey("3:1084:2589:0:0:0") == 2589)
 check("Parse storage key from table address is nil", FL.ParseItemIDFromStorageKey("3:1084:table: 000001F2A3B4C510") == nil)
+check("Parse storage key: item 0, text or an empty item place is nil", FL.ParseItemIDFromStorageKey("3:0") == nil
+	and FL.ParseItemIDFromStorageKey("3:12:x") == nil and FL.ParseItemIDFromStorageKey("3:ah1:") == nil
+	and FL.ParseItemIDFromStorageKey("") == nil and FL.ParseItemIDFromStorageKey(12) == nil)
+check("Parse storage key: a Forever house key and an empty realm", FL.ParseItemIDFromStorageKey("3:ah1:2589:0:0:0") == 2589
+	and FL.ParseItemIDFromStorageKey("3::2589") == 2589)
 check("Serialize table item key", FL.SerializeItemKey({ itemID = 2589, itemLevel = 0, itemSuffix = 0, battlePetSpeciesID = 0 }) == "2589")
 check("Serialize table item key with level", FL.SerializeItemKey({ itemID = 19019, itemLevel = 71, itemSuffix = 0, battlePetSpeciesID = 0 }) == "19019:71:0:0")
 check("Serialize plain item key", FL.SerializeItemKey(nil, 2589) == "2589")
@@ -121,6 +126,48 @@ local byPrice = MarketLogic.BuildMarketBrowserRows(
 	{ sortKey = "price", resolveName = function(id) return "Item" .. tostring(id) end }
 )
 check("Market sort price desc default", #byPrice == 2 and byPrice[1].price == 100 and byPrice[2].price == 50)
+
+-- Market sort: the order rows had when every comparison worked out its own lower-case names.
+do
+	local function plainOrder(a, b, sortKey, sortAsc)
+		local left, right = a[sortKey], b[sortKey]
+		if sortKey == "name" then
+			left, right = string.lower(tostring(left or "")), string.lower(tostring(right or ""))
+		else
+			left, right = tonumber(left) or 0, tonumber(right) or 0
+		end
+		if left == right then
+			local an, bn = string.lower(tostring(a.name or "")), string.lower(tostring(b.name or ""))
+			if an == bn then
+				return (tonumber(a.itemID) or 0) < (tonumber(b.itemID) or 0)
+			end
+			return an < bn
+		end
+		if sortAsc then
+			return left < right
+		end
+		return left > right
+	end
+	math.randomseed(7)
+	local items, names = {}, { "Linen", "linen", "Wool", "Silk", "silk", "Iron Ore" }
+	for itemID = 1, 120 do
+		items["EU:1:" .. itemID] = { p = math.random(1, 9) * 10, q = math.random(0, 3), n = math.random(0, 2),
+			h = math.random() < 0.5 and math.random(1, 9) * 10 or nil, t = math.random() < 0.8 and math.random(1, 5) or nil }
+	end
+	local resolveName = function(itemID) return names[itemID % #names + 1] end
+	local same = true
+	for _, sortKey in ipairs({ "name", "price", "marketHigh", "sampleSize", "listingCount", "seenAt" }) do
+		for _, sortAsc in ipairs({ true, false }) do
+			local sorted = MarketLogic.BuildMarketBrowserRows(nil, items, { sortKey = sortKey, sortAsc = sortAsc, resolveName = resolveName })
+			local expected = { unpack(sorted) }
+			table.sort(expected, function(a, b) return plainOrder(a, b, sortKey, sortAsc) end)
+			for index = 1, #sorted do
+				same = same and sorted[index] == expected[index]
+			end
+		end
+	end
+	check("Market sort: same order as before for every column, both ways", same)
+end
 
 -- One row per item ID: a commodity entry, the full scan's entry and variant entries share an item
 do

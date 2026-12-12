@@ -420,8 +420,8 @@ function Tradewright:BuildInventoryTabRows(characterOptions)
 	local characterColumnLabel = self:GetFilterSelectionSummary(characterOptions, selection, L["All characters"])
 	local mergedRoleMap, perCharRoleMaps = self:BuildMergedItemRoleMapForSelection(db, selection)
 	local rows = self:BuildInventoryRowsAggregatedByItem(db, selection, characterColumnLabel, mergedRoleMap)
-	local allCharsLabel = self:GetFilterSelectionSummary(characterOptions, {}, L["All characters"])
-	ui.invTypeFilterSeedRows = self:BuildInventoryRowsAggregatedByItem(db, {}, allCharsLabel)
+	-- Read for their item types only.
+	ui.invTypeFilterSeedRows = self:BuildHeldItemRows()
 
 	local metricRange = self:GetInventoryMetricRange()
 	local rankIndex = self:BuildOutputItemQualityRankIndex(selection)
@@ -513,7 +513,6 @@ function Tradewright:RefreshInventoryTab()
 		accountMode = true,
 	})
 	ui.inventoryTable:SetRows(rows)
-	ui.inventoryTable:Refresh()
 	ui.inventoryTable:SetFooterText(self:GetInventoryFooterTexts(rows, characterOptions))
 
 	self:LayoutInventoryPanel(ui.inventoryPanel)

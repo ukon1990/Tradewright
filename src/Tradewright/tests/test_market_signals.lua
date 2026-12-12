@@ -11,7 +11,11 @@ local function check(name, cond, detail)
 	end
 end
 
-local pe = { DEFAULT_AUCTION_CUT = 0.05, DAILY_POINT_DAYS = 90, DAILY_RETENTION_DEFAULT_DAYS = 180, LATEST_PRICE_RETENTION_DAYS = 30 }
+-- Background work (the daily pass) runs at once.
+_G.C_Timer = { After = function(_, callback) callback() end }
+
+local pe = { DEFAULT_AUCTION_CUT = 0.05, DAILY_POINT_DAYS = 90, DAILY_RETENTION_DEFAULT_DAYS = 180, LATEST_PRICE_RETENTION_DAYS = 30,
+	DebugLog = function() end }
 for _, file in ipairs({ "Tradewright_CoreHelpers.lua", "Tradewright_AuctionLogic.lua", "Tradewright_DailyPackLogic.lua", "Tradewright_MarketSignals.lua" }) do
 	local chunk, err = loadfile(root .. "/src/util/" .. file)
 	assert(chunk, err)
@@ -628,7 +632,24 @@ state.ownSalesPerDay = nil
 auction.history.dailyPacked["few"] = DP.Pack({ [today - DAY] = { p = 10 }, [today - 2 * DAY] = { p = 12 } })
 state.auctionDataRevision = 2
 check("Fewer than 5 days gives no usual price", pe:GetUsualPrice("few") == nil)
+do
+	local reads, readDays = 0, pe.GetDailyPriceHistory
+	pe.GetDailyPriceHistory = function(...)
+		reads = reads + 1
+		return readDays(...)
+	end
+	state.auctionDataRevision = 3
+	pe:GetUsualPrice("k")
+	pe:GetEarlyUsualPrice("k")
+	pe:GetSellsPerDay("k")
+	check("Usual price, early price and sales a day read the item's days once", reads == 1, reads)
+	state.settingsRevision = (state.settingsRevision or 0) + 1 -- another setting changed, such as the last tab
+	pe:GetUsualPrice("k")
+	check("A change to another setting keeps the cached prices", reads == 1, reads)
+	pe.GetDailyPriceHistory = readDays
+end
 settings["auction.usualPriceDays"] = 3
+state.settingsRevision = state.settingsRevision + 1 -- as SetSetting does
 check("Changing the window recomputes", pe:GetUsualPrice("k") == nil)
 
 -- Price steps glue: aggregate rows of a full scan, then persist one item

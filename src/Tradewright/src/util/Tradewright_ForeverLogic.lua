@@ -157,20 +157,16 @@ end
 --- Storage keys: commodities "<region>:<itemID>"; items "<region>:<realmID>:<itemID>[:<ilvl>:<suffix>:<pet>]".
 --- The item ID sits at a fixed position; keys that do not have one there (such as legacy keys built
 --- from a table's address, "<region>:<realm>:table: 0x…") return nil.
+--- Every listing key goes through here at load and in each view that lists every item, so it
+--- matches patterns instead of splitting the key into a table.
 function ForeverLogic.ParseItemIDFromStorageKey(storageKey)
-	if type(storageKey) ~= "string" or storageKey == "" then
+	if type(storageKey) ~= "string" then
 		return nil
 	end
-	local parts = {}
-	for part in (storageKey .. ":"):gmatch("([^:]*):") do
-		parts[#parts + 1] = part
-	end
-	local idPart = #parts == 2 and parts[2] or parts[3]
-	local itemID = idPart and idPart:match("^%d+$") and tonumber(idPart)
-	if itemID and itemID > 0 then
-		return itemID
-	end
-	return nil
+	local digits = storageKey:match("^[^:]*:(%d+)$") or storageKey:match("^[^:]*:[^:]*:(%d+)$")
+		or storageKey:match("^[^:]*:[^:]*:(%d+):")
+	local itemID = tonumber(digits)
+	return itemID and itemID > 0 and itemID or nil
 end
 
 --- The item part of an item storage key. A C_AuctionHouse item key table becomes

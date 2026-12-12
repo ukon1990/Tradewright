@@ -330,7 +330,6 @@ function GoldDashboardMixin:RefreshCrafts()
 	local top = pe.MarketLogic.TopN(profitable, TOP_ROWS, "profit")
 	self.crafts.table:SetLoading(pe:GetCraftEvalProgress() and pe.CraftProfitLoadingNote or nil)
 	self.crafts.table:SetRows(top)
-	self.crafts.table:Refresh()
 	local best = top[1]
 	self.stats.profitableCrafts:SetValues(L["Profitable crafts"], pe:FormatNumberGrouped(#profitable),
 		best and (string.format(L["Best %s each"], pe:FormatCopperShort(best.profit))) or L["None found yet"], #profitable > 0 and "success" or nil)
@@ -344,13 +343,12 @@ function GoldDashboardMixin:RefreshMovers()
 	end
 	local insights = self.insights
 	self.movers.table:SetRows(insights and insights[mode] or {})
-	self.movers.table:Refresh()
 end
 
 -- Held items with a market price, valued at it. Returns the rows, their total value and whether any has history.
 local function pricedStockRows(pe, insights)
 	local rows, stockValue, anyHistory = {}, 0, false
-	for _, inv in ipairs(pe:BuildInventoryRowsAggregatedByItem(pe.db, {}, "") or {}) do
+	for _, inv in ipairs(pe:BuildHeldItemRows()) do
 		local market = insights and insights.byItemID[tonumber(inv.itemID)]
 		local total = tonumber(inv.total) or 0
 		if market and total > 0 then
@@ -402,7 +400,6 @@ function GoldDashboardMixin:RefreshSell(insights)
 		rows = aboveUsualPrice(rows)
 	end
 	self.sell.table:SetRows(pe.MarketLogic.TopN(rows, TOP_ROWS, "value"))
-	self.sell.table:Refresh()
 	self.stats.stockValue:SetValues(L["Stock value"], insights and pe:FormatCopperShort(stockValue) or "…",
 		string.format(L["%s different items priced"], pe:FormatNumberGrouped(priced)))
 end
@@ -447,15 +444,21 @@ function GoldDashboardMixin:RefreshMarketDataStat(insights)
 		string.format(L["%s items"], pe:FormatNumberGrouped(insights.itemCount)), stale and "warning" or nil)
 end
 
+-- One callback for every refresh, so the market insights build keeps it once.
+local function refreshWhenReady(dashboard)
+	dashboard.refreshWhenReady = dashboard.refreshWhenReady or function()
+		if dashboard:IsVisible() then
+			dashboard:Refresh()
+		end
+	end
+	return dashboard.refreshWhenReady
+end
+
 function GoldDashboardMixin:Refresh()
 	local pe = self.pe
 	-- Market insights live in the Auction Data module; without it the market cards stay empty.
 	self.materials = pe.GetRecipeMaterialSet and pe:GetRecipeMaterialSet() or {}
-	local insights = pe.GetMarketInsights and pe:GetMarketInsights(function()
-		if self:IsVisible() then
-			self:Refresh()
-		end
-	end) or nil
+	local insights = pe.GetMarketInsights and pe:GetMarketInsights(refreshWhenReady(self)) or nil
 	self.insights = insights
 	local loadingNote = not insights and pe.MarketInsightsLoadingNote or nil
 	for _, card in ipairs({ self.deals, self.sell, self.movers }) do
@@ -464,7 +467,6 @@ function GoldDashboardMixin:Refresh()
 	self:RefreshGoldStat()
 	self:RefreshMarketStats(insights)
 	self.deals.table:SetRows(insights and insights.deals or {})
-	self.deals.table:Refresh()
 	self:RefreshSell(insights)
 	self:RefreshMovers()
 	self:RefreshCrafts()

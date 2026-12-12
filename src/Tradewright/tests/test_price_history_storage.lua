@@ -53,6 +53,8 @@ local printed = {}
 pe.PrintMessage = function(_, text) printed[#printed + 1] = text end
 pe.DebugLog = function() end
 pe.GetSetting = function(_, _, default) return default end
+-- The guard keeps its last count in the saved meta table.
+pe.baseDb = { meta = {} }
 local KEY = "3:1084:2589"
 
 local function freshAuction()
@@ -175,7 +177,74 @@ check("Guard: the items kept keep all their days", DP.Unpack(auction.history.dai
 check("Guard: an item seen today stays", auction.snapshot.items["3:1084:9999"] ~= nil)
 check("Guard: the item index follows", auction.indexes.byItemID["5300"] == nil and auction.indexes.byItemID["5001"] ~= nil)
 check("Guard: the player is told about the items", printed[1] and printed[1]:find("items seen longest ago"), printed[1])
+
+-- At a login on a day already rolled up, the guard counts only without a saved count or near the limit.
+local function guardAtLogin(savedShare)
+	auction = freshAuction()
+	auction.history.dailyThrough = today
+	for back = 1, 3 do
+		auction.history.hourly["login" .. back] = { [tostring(today - back * DAY)] = { m = back, l = back, n = 1, q = 1 } }
+	end
+	SFL.CONSTANT_LIMIT = math.floor(countNow() / 0.9)
+	pe.baseDb.meta.savedFileShares = { Tradewright_AuctionData = savedShare }
+	pe:RollupDailyAuctionHistory()
+	return auction.history.hourly.login3 == nil
+end
+check("Guard at login: a saved count under 70 % is trusted", not guardAtLogin(0.5))
+check("Guard at login: without a saved count the file is counted", guardAtLogin(nil))
+check("Guard at login: a saved count over 70 % is counted again", guardAtLogin(0.75))
+check("Guard: the count is saved, rounded", pe.baseDb.meta.savedFileShares.Tradewright_AuctionData * 1000 % 1 == 0)
 SFL.CONSTANT_LIMIT = realLimit
+
+-- The daily pass runs a few listings a frame. A logout halfway leaves `dailyThrough` where it was, so
+-- the next login runs it again, and each day is still there once.
+local timers = {}
+_G.C_Timer.After = function(_, callback) timers[#timers + 1] = callback end
+local function runFrame()
+	local callback = table.remove(timers, 1)
+	if callback then
+		callback()
+	end
+	return callback ~= nil
+end
+auction = freshAuction()
+auction.history.dailyThrough = today - 2 * DAY
+for index = 1, 40 do
+	auction.history.hourly["pass" .. index] = { [tostring(today - DAY + HOUR)] = { m = index, l = index, n = 1, q = 1 } }
+	auction.history.dailyPacked["pass" .. index] = DP.Pack({ [today - 3 * DAY] = { p = index } })
+end
+pe:RollupDailyAuctionHistory()
+runFrame()
+runFrame()
+local rolledSoFar = 0
+for index = 1, 40 do
+	rolledSoFar = rolledSoFar + (DP.Unpack(auction.history.dailyPacked["pass" .. index])[today - DAY] and 1 or 0)
+end
+check("Daily pass: starts on the next frame and takes a few listings a frame", rolledSoFar > 0 and rolledSoFar < 40, rolledSoFar)
+check("Daily pass: the day is not marked done before the end", auction.history.dailyThrough == today - 2 * DAY)
+check("Daily pass: readers see yesterday either way", pe:GetDailyPriceHistory("pass40")[today - DAY] ~= nil)
+timers = {}
+pe:GetState().dailyPassRunning = nil -- what a new session starts with
+_G.C_Timer.After = function(_, callback) callback() end
+pe:RollupDailyAuctionHistory()
+local twice = 0
+for index = 1, 40 do
+	local text = auction.history.dailyPacked["pass" .. index]
+	twice = twice + ((select(2, text:gsub(";", "")) ~= 1) and 1 or 0)
+end
+check("Daily pass: run again after a logout, every listing has its two days once", twice == 0, twice)
+check("Daily pass: then the day is marked done", auction.history.dailyThrough == today)
+
+-- A shorter "Keep prices for" trims at once, without waiting for the next day.
+auction.history.dailyPacked.old = DP.Pack({ [today - 150 * DAY] = { p = 1 }, [today - 3 * DAY] = { p = 2 } })
+local keepDays = pe.DAILY_RETENTION_DEFAULT_DAYS
+pe.GetSetting = function(_, path, default) return path == "auction.dailyRetentionDays" and keepDays or default end
+pe:RollupDailyAuctionHistory()
+check("Keep prices for: a login on a day already rolled up changes nothing", DP.OldestDay(auction.history.dailyPacked.old) < today - 100 * DAY)
+keepDays = 120
+pe:TrimDailyHistoryNow()
+check("Keep prices for: shortening it trims at once", DP.OldestDay(auction.history.dailyPacked.old) >= today - 120 * DAY
+	and DP.Unpack(auction.history.dailyPacked.old)[today - 3 * DAY] ~= nil)
 
 if failed > 0 then
 	print(failed .. " check(s) failed")

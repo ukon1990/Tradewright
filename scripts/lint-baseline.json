@@ -335,14 +335,6 @@
    }
   },
   "src/Tradewright/src/util/Tradewright_MarketLogic.lua": {
-   "MarketLogic.BuildMarketBrowserRows": {
-    "lines": [
-     49
-    ],
-    "ccn": [
-     14
-    ]
-   },
    "MarketLogic.ClassifyMarketItem": {
     "ccn": [
      22
@@ -356,11 +348,6 @@
    "MarketLogic.SummarizeHourlyHistory": {
     "ccn": [
      24
-    ]
-   },
-   "compareMarketRows": {
-    "ccn": [
-     13
     ]
    }
   },
@@ -751,11 +738,6 @@
      20
     ]
    },
-   "Tradewright:InitAuctionDB": {
-    "ccn": [
-     25
-    ]
-   },
    "Tradewright:RecordAuctionObservation": {
     "ccn": [
      12
@@ -770,7 +752,7 @@
    },
    "evaluateKey": {
     "lines": [
-     47
+     44
     ],
     "ccn": [
      12
@@ -988,19 +970,8 @@
   },
   "src/Tradewright_Professions/src/modules/Tradewright_CraftOpportunities.lua": {
    "Tradewright:BuildCraftOpportunityRows": {
-    "lines": [
-     45
-    ],
     "ccn": [
-     15
-    ]
-   },
-   "Tradewright:CraftEvalProcessNextChunk": {
-    "lines": [
-     55
-    ],
-    "ccn": [
-     13
+     14
     ]
    },
    "applyCraftEvalWorkItem": {
@@ -1018,10 +989,10 @@
    },
    "finalizeCraftOpportunityRowsFromBuckets": {
     "lines": [
-     80
+     60
     ],
     "ccn": [
-     33
+     28
     ]
    }
   },

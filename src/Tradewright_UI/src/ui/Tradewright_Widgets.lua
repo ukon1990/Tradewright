@@ -270,7 +270,6 @@ function Tradewright:CreateSelectList(parent, onSelect, getSelected)
 	list:SetColumns({ { id = "label", label = "", width = 100, flex = 1, minWidth = 40 } })
 	function list:SetItems(items)
 		self:SetRows(items or {})
-		self:Refresh()
 	end
 	return list
 end
@@ -598,22 +597,6 @@ function Tradewright:GetQualityFilterOptions()
 		local color = ITEM_QUALITY_COLORS and ITEM_QUALITY_COLORS[quality]
 		options[#options + 1] = { value = quality, label = color and self:Colorize(names[quality], color) or names[quality] }
 	end
-	return options
-end
-
--- Class or subclass choices from a list of item IDs: { value = label, label = label }, sorted.
-function Tradewright:BuildItemClassOptions(itemIDs, field, classSelection)
-	local seen, options = {}, {}
-	local filterByClass = classSelection and not self:IsFilterSelectionEmpty(classSelection)
-	for _, itemID in ipairs(itemIDs or {}) do
-		local info = self:GetItemFilterInfo(itemID)
-		local label = info[field]
-		if label and label ~= "" and not seen[label] and (not filterByClass or classSelection[info.classLabel]) then
-			seen[label] = true
-			options[#options + 1] = { value = label, label = label }
-		end
-	end
-	table.sort(options, function(a, b) return a.label < b.label end)
 	return options
 end
 

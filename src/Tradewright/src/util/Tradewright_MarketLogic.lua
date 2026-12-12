@@ -188,34 +188,31 @@ function MarketLogic.TopN(rows, n, key, asc)
 	return out
 end
 
+-- `row.sortName` is the row's name in lower case (see MarketRows).
 local function marketRowMatchesQuery(row, query)
-	if not query or query == "" then
-		return true
-	end
 	if tostring(row.itemID or ""):find(query, 1, true) then
 		return true
 	end
-	local name = string.lower(tostring(row.name or ""))
-	return name:find(query, 1, true) ~= nil
+	return row.sortName:find(query, 1, true) ~= nil
 end
 
-local function compareMarketRows(a, b, sortKey, sortAsc)
-	local left = a[sortKey]
-	local right = b[sortKey]
+-- What a row sorts by: its lower-case name, or the number in `sortKey` (0 when it has none).
+local function sortValueOf(row, sortKey)
 	if sortKey == "name" then
-		left = string.lower(tostring(left or ""))
-		right = string.lower(tostring(right or ""))
-	else
-		left = tonumber(left) or 0
-		right = tonumber(right) or 0
+		return row.sortName
 	end
+	return tonumber(row[sortKey]) or 0
+end
+
+-- Compares the fields SortedMarketRows prepared once per row: a sort of 20 000 rows makes about
+-- 300 000 comparisons, too many to lower-case names in each.
+local function compareMarketRows(a, b, sortAsc)
+	local left, right = a.sortValue, b.sortValue
 	if left == right then
-		local an = string.lower(tostring(a.name or ""))
-		local bn = string.lower(tostring(b.name or ""))
-		if an == bn then
+		if a.sortName == b.sortName then
 			return (tonumber(a.itemID) or 0) < (tonumber(b.itemID) or 0)
 		end
-		return an < bn
+		return a.sortName < b.sortName
 	end
 	if sortAsc then
 		return left < right
@@ -237,37 +234,22 @@ local function marketRowWins(row, other)
 	return #row.storageKey < #other.storageKey
 end
 
---- Build Market browser rows from snapshot roots, one row per item ID (see marketRowWins).
---- resolveName(itemID) optional; query is plain substring (lowered by caller or here).
-function MarketLogic.BuildMarketBrowserRows(commodities, items, options)
+--- Every Market browser row from snapshot roots, one per item ID (see marketRowWins), in no order.
+--- `options.resolveName(itemID)` gives the names; without it rows are named "#<itemID>". `options.yield`,
+--- when given, is called after each listing and each row (Tradewright.GiveWay in background work).
+function MarketLogic.MarketRows(commodities, items, options)
 	options = options or {}
-	local resolveName = options.resolveName
-	local query = string.lower(tostring(options.query or ""))
-	local sortKey = tostring(options.sortKey or "name")
-	local sortAsc = options.sortAsc ~= false
-	if sortKey == "price" or sortKey == "marketHigh" or sortKey == "sampleSize" or sortKey == "listingCount" or sortKey == "seenAt" then
-		if options.sortAsc == nil then
-			sortAsc = false
-		end
-	end
-
+	local resolveName, yield = options.resolveName, options.yield or function() end
 	local byItemID = {}
 	local function absorb(root, scope)
 		for storageKey, entry in pairs(root or {}) do
-			local fields = MarketLogic.NormalizeMarketSnapshotFields(entry)
+			yield()
+			-- A new table each time, so it can become the row.
+			local row = MarketLogic.NormalizeMarketSnapshotFields(entry)
 			local itemID = FL.ParseItemIDFromStorageKey(storageKey)
-			if fields and itemID then
-				local row = {
-					storageKey = storageKey,
-					itemID = itemID,
-					scope = scope,
-					price = fields.price,
-					marketHigh = fields.marketHigh or fields.price,
-					sampleSize = fields.sampleSize,
-					listingCount = fields.listingCount,
-					seenAt = fields.seenAt,
-					source = fields.source,
-				}
+			if row and itemID then
+				row.storageKey, row.itemID, row.scope = storageKey, itemID, scope
+				row.marketHigh = row.marketHigh or row.price
 				if not byItemID[itemID] or marketRowWins(row, byItemID[itemID]) then
 					byItemID[itemID] = row
 				end
@@ -278,15 +260,55 @@ function MarketLogic.BuildMarketBrowserRows(commodities, items, options)
 	absorb(items, "item")
 	local rows = {}
 	for itemID, row in pairs(byItemID) do
+		yield()
 		row.name = (type(resolveName) == "function" and resolveName(itemID)) or ("#" .. tostring(itemID))
-		if marketRowMatchesQuery(row, query) then
-			rows[#rows + 1] = row
-		end
+		row.sortName = string.lower(tostring(row.name))
+		rows[#rows + 1] = row
+	end
+	return rows
+end
+
+-- Columns that sort most first unless the caller asks otherwise.
+local MOST_FIRST = { price = true, marketHigh = true, sampleSize = true, listingCount = true, seenAt = true }
+
+--- MarketRows sorted by `options.sortKey` (default "name") and `options.sortAsc` (numbers default to
+--- most first).
+function MarketLogic.SortedMarketRows(commodities, items, options)
+	options = options or {}
+	local sortKey = tostring(options.sortKey or "name")
+	local sortAsc = options.sortAsc ~= false
+	if options.sortAsc == nil then
+		sortAsc = not MOST_FIRST[sortKey]
+	end
+	local rows = MarketLogic.MarketRows(commodities, items, options)
+	for _, row in ipairs(rows) do
+		row.sortValue = sortValueOf(row, sortKey)
 	end
 	table.sort(rows, function(a, b)
-		return compareMarketRows(a, b, sortKey, sortAsc)
+		return compareMarketRows(a, b, sortAsc)
 	end)
 	return rows
+end
+
+--- The rows of SortedMarketRows whose name or item ID contains `query` (any case), in their order.
+--- Without a query, `rows` itself: read it, do not change it.
+function MarketLogic.MarketRowsMatching(rows, query)
+	query = string.lower(tostring(query or ""))
+	if query == "" then
+		return rows
+	end
+	local matching = {}
+	for _, row in ipairs(rows) do
+		if marketRowMatchesQuery(row, query) then
+			matching[#matching + 1] = row
+		end
+	end
+	return matching
+end
+
+--- Market browser rows (SortedMarketRows) that match `options.query` (MarketRowsMatching).
+function MarketLogic.BuildMarketBrowserRows(commodities, items, options)
+	return MarketLogic.MarketRowsMatching(MarketLogic.SortedMarketRows(commodities, items, options), options and options.query)
 end
 
 local function isEmptySelection(set)
@@ -308,10 +330,14 @@ end
 --- getInfo(itemID) returns { classLabel, subclassLabel, quality }, asked once per row after the price
 --- and owned checks. A quality filter hides items whose quality is not known yet. getExpansion(itemID)
 --- returns the item's expansion tag, asked only under an expansion filter; unknown never matches.
+--- Without any filter, `rows` itself: the table then keeps its sorted copy instead of sorting again.
 function MarketLogic.FilterMarketRows(rows, filters, getInfo, getExpansion)
 	filters = filters or {}
 	local minPrice, maxPrice = tonumber(filters.minPrice), tonumber(filters.maxPrice)
 	local needInfo = not (isEmptySelection(filters.classes) and isEmptySelection(filters.subclasses) and isEmptySelection(filters.qualities))
+	if not (minPrice or maxPrice or filters.ownedOnly or needInfo or not isEmptySelection(filters.expansions)) then
+		return rows or {}
+	end
 	return Tradewright.FilterLogic.KeepRows(rows, {
 		{ "minPrice", minPrice ~= nil, function(row)
 			return (tonumber(row.price) or 0) >= minPrice
