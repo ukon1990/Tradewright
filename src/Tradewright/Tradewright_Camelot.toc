@@ -3,7 +3,7 @@
 ## Title: Tradewright
 ## Notes: Required by all Tradewright modules: settings, saved data and shared code
 ## Author: Ukon1990
-## Version: 1.6.0
+## Version: 1.7.0
 ## IconTexture: Interface\AddOns\Tradewright\media\logo
 ## OptionalDeps: Blizzard_Professions, Tradewright_Data
 ## SavedVariables: TradewrightDB, TradewrightLastExport, TradewrightSourcesDB, TradewrightCartDB

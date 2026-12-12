@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.7.0
+
+- Bags: Splitting a stack keeps the popup open and puts the new stack in a free slot.
+- Bags: Using food, lockboxes and other items from the bag window no longer gets blocked.
+- Bags: The controller's radial menu now opens the bags on the first press.
+- Bags: Item tooltips in the bag window show how to select items and open the actions menu, which can now open the item's details.
+- Controller: You can now use the bag and bank windows with a controller, and Y moves between the open windows.
+- Controller: A bar under the window now shows what each button does.
+- Auction house: Posting with the post key no longer gets actions blocked after you leave the auction house.
+- Leveling guide: You now see which trainer, book or quest raises your skill cap, and the way there.
+- Leveling guide: On Forever, recipes sold by vendors now show who sells them before you have met them.
+- Leveling guide: Profession quests show whether you have them, and their items go in the shopping cart with Buy or when you queue the route past them.
+- Cart: Items that are cheaper at a vendor say so, and a right-click shows the way there.
+- Tooltips: With Shift held, item tooltips show the recipe that makes the item, the most profitable recipes that use it (also ones you have not learned) and price charts; the chat link popup always shows them.
+- Tooltips: You can now choose in the settings which parts of the item tooltip and which charts are shown.
+- Trends: Item tooltips, the Market tab and the Crafts tab show how prices, listed quantities and reagent costs moved over the last 3 days.
+- Prices: Items you have never scanned now use the website's prices.
+- Tables: You can now choose in the settings which columns the Market and Crafts tables show.
+- Crafts: The Crafts tab shows how many of each crafted item sell a day.
+- Crafts: Reagents a vendor sells for the same or less, such as thread, are now priced at the vendor.
+- Crafts: Recipes you sell to a vendor no longer lose the auction house cut from their profit.
+- Prices: Tooltips, bags, supplies, the Cart and mail now show the same prices and profits as the Market and Crafts tabs.
+- Prices: The usual price now falls back to the website's everywhere, also in Opportunities and Farming.
+- Market: The Market tab and the Opportunities lists show how many postings of an item sell, from your own posts or the website.
+- Market: The weekday pattern counts the website's days and says how many more it needs.
+
 ## 1.6.0
 
 - Controller: You can now use the Tradewright window with a controller.
