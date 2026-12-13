@@ -10,6 +10,8 @@ Tradewright.VERSION = getAddOnMetadata and getAddOnMetadata("Tradewright", "Vers
 Tradewright.SCHEMA_VERSION = 13
 -- The name players see: window titles, tooltip headers, the chat prefix.
 Tradewright.DISPLAY_NAME = "Tradewright"
+-- The window title, the minimap button and the box shown when a module is missing.
+Tradewright.ADDON_ICON = "Interface\\AddOns\\Tradewright\\media\\logo"
 -- Forever shares retail's project ID; detect by interface band via ForeverLogic (loaded next).
 -- Temporary defaults until Tradewright_ForeverLogic.lua runs ApplyClientFlags.
 local interfaceVersion = select(4, GetBuildInfo()) or 0

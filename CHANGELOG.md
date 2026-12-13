@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- General: If a module Tradewright needs is turned off, a box now tells you which one to turn on, instead of showing errors.
+
 ## 1.7.2
 
 - General: Various performance improvements. Opening Tradewright, switching tabs and logging in should no longer make the game lag.

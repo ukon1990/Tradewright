@@ -64,13 +64,37 @@ local function printLoginLines(self)
 	callOptional(self, "PrintAppHintOnce")
 end
 
-local function onPlayerLogin(self)
+local function reportSavedFiles(self)
 	if self.storageCompactionDue then
 		self.storageCompactionDue = nil
 		self:CompactSavedVariablesStorage()
 	end
 	warnLostSavedFiles(self)
 	self:ReportSavedFormatResults()
+end
+
+local function registerSlashCommands()
+	SLASH_TRADEWRIGHT1 = "/tw"
+	SLASH_TRADEWRIGHT2 = "/tradewright"
+	SlashCmdList.TRADEWRIGHT = function(input)
+		if Tradewright.missingModules then
+			Tradewright:ShowMissingModulesBox()
+		else
+			Tradewright:HandleSlash(input)
+		end
+	end
+end
+
+local function onPlayerLogin(self)
+	-- Core only, and the warnings about lost saved files must not wait for a later login.
+	reportSavedFiles(self)
+	registerSlashCommands()
+	-- Every module that loads has loaded by now. Without all of them the pack stops here.
+	self.missingModules = self:FindMissingModules()
+	if self.missingModules then
+		self:ShowMissingModulesBox()
+		return
+	end
 	-- Forgets an auction house worked out before login, in case the game rules were not all in yet.
 	callOptional(self, "SetAuctionHouseFaction", nil)
 	callOptional(self, "RecordCharacterRuleset")
@@ -86,12 +110,6 @@ local function onPlayerLogin(self)
 			Tradewright:RecordWalletObservation(Tradewright:GetCharacterKey(), GetMoney(), time())
 		end)
 	end
-	SLASH_TRADEWRIGHT1 = "/tw"
-	SLASH_TRADEWRIGHT2 = "/tradewright"
-	SlashCmdList.TRADEWRIGHT = function(input)
-		Tradewright:HandleSlash(input)
-	end
-
 	self:EnsureMinimapButton()
 	self:RegisterBlizzardSettings()
 	self:InitProfessionCraftEconomyHooks()
@@ -261,6 +279,11 @@ Tradewright.EVENT_HANDLERS = EVENT_HANDLERS
 
 Tradewright.frame:SetScript("OnEvent", function(_, event, ...)
 	callOptional(Tradewright, "DebugLogEvent", event, ...)
+	-- With a module missing the pack stopped at login: any other handler may call into that module.
+	-- The logout one still runs, so the saved data is written as usual.
+	if Tradewright.missingModules and event ~= "PLAYER_LOGOUT" then
+		return
+	end
 	local handler = EVENT_HANDLERS[event]
 	if type(handler) == "string" then
 		callOptional(Tradewright, handler, ...)

@@ -134,13 +134,37 @@ for _, name in ipairs({ "EnsureMinimapButton", "RegisterBlizzardSettings", "Init
 	spy(name)
 end
 pe.RecordWalletObservation = nil
+pe.FindMissingModules = function() return nil end
 calls = {}
 fire("PLAYER_LOGIN")
-local rolledUp = false
-for _, call in ipairs(calls) do
-	rolledUp = rolledUp or call.name == "RollupDailyAuctionHistory"
+local function called(name)
+	for _, call in ipairs(calls) do
+		if call.name == name then
+			return true
+		end
+	end
+	return false
 end
-check("Login rolls up daily price history", rolledUp)
+check("Login rolls up daily price history", called("RollupDailyAuctionHistory"))
+
+-- A module the game left out stops the pack at login: the box instead of the rest of login, every
+-- event but logout ignored, and /tw shows the box again.
+pe.FindMissingModules = function() return { "Tradewright Auction Data" } end
+for _, name in ipairs({ "ShowMissingModulesBox", "PrepareAuctionDataForSave", "HandleSlash" }) do
+	spy(name)
+end
+calls = {}
+fire("PLAYER_LOGIN")
+check("A missing module shows the box and skips the rest of login",
+	called("ShowMissingModulesBox") and not called("EnsureMinimapButton") and not called("RollupDailyAuctionHistory"))
+calls = {}
+fire("BAG_UPDATE_DELAYED")
+check("Events are ignored while a module is missing", #calls == 0)
+fire("PLAYER_LOGOUT")
+check("The logout save still runs while a module is missing", called("PrepareAuctionDataForSave"))
+calls = {}
+SlashCmdList.TRADEWRIGHT("")
+check("/tw shows the box while a module is missing", called("ShowMissingModulesBox") and not called("HandleSlash"))
 
 if failed > 0 then
 	print(failed .. " check(s) failed")

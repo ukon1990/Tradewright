@@ -92,4 +92,5 @@ src\modules\Tradewright_SalvageSightings.lua
 src\modules\Tradewright_VersionNotice.lua
 src\modules\Tradewright_ServerData.lua
 src\modules\Tradewright_Cart.lua
+src\core\Tradewright_RequiredModules.lua
 src\core\Tradewright_Events.lua

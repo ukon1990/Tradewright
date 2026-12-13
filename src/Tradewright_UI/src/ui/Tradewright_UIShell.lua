@@ -29,8 +29,7 @@ local TRACKED_BLIZZARD_FRAMES = {
 
 local TAB_ORDER = Tradewright.DASHBOARD_TABS
 
-local ADDON_ICON = "Interface\\AddOns\\Tradewright\\media\\logo"
-Tradewright.ADDON_ICON = ADDON_ICON -- also the minimap button icon
+local ADDON_ICON = Tradewright.ADDON_ICON
 
 local function addRule(frame, edge, color)
 	local rule = frame:CreateTexture(nil, "BORDER")
