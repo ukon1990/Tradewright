@@ -12,6 +12,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local HEADER = Tradewright.DISPLAY_NAME
 local STALE_FLOOR_SECONDS = 6 * 3600
 local RECIPE_USE_TTL_SECONDS = 60
+-- Names often arrive a few at a time: the tooltip is drawn again once, after the last of them.
+local NAME_REDRAW_DELAY_SECONDS = 0.2
 local TONE_COLOURS = { success = "success", danger = "danger", warning = "warning", info = "accent" }
 
 local function positive(value)
@@ -119,6 +121,22 @@ local function fillSalvage(pe, out, itemID)
 	end
 end
 
+-- Items a tooltip showed as "#id" because the client had not loaded them yet (see watchItemNames).
+local awaitingNames = {}
+
+-- An item's name for a tooltip line. The lookup lives in the UI module: it asks the client for an
+-- item it has not loaded and gives "#id" meanwhile, which is noted so the tooltip is drawn again.
+local function itemName(pe, itemID)
+	if not pe.GetItemDisplayName then
+		return "#" .. itemID
+	end
+	local name = pe:GetItemDisplayName(itemID)
+	if name == pe:ItemNamePlaceholder(itemID) then
+		awaitingNames[itemID] = true
+	end
+	return name
+end
+
 -- The ore or herbs the item has come from when prospected or milled, the cheapest way to get one
 -- first: `{ { action, name, perCast, quantity, costEach } }`. `quantity` is what one cast gives on
 -- average; `costEach` what one of the item then costs at the input's AH price, nil without a price.
@@ -132,9 +150,7 @@ local function fillSalvageSources(pe, out, itemID)
 		local price = pe.GetMarketEstimateCopper and (pe:GetMarketEstimateCopper(source.inputItemID))
 		local perCast = math.floor(source.inputsPerCast + 0.5)
 		out.salvageSources[index] = {
-			-- The name lookup lives in the UI module, which loads after this one and may be off.
-			action = source.action, perCast = perCast,
-			name = pe.GetItemDisplayName and pe:GetItemDisplayName(source.inputItemID) or ("#" .. source.inputItemID),
+			action = source.action, perCast = perCast, name = itemName(pe, source.inputItemID),
 			quantity = source.perInput * perCast, costEach = price and price / source.perInput or nil,
 		}
 	end
@@ -188,17 +204,24 @@ local function fillRecipeDetail(pe, out, use)
 		for index, reagent in ipairs(recipe.reagents or {}) do
 			local price = reagentPrice(pe, reagent.itemId)
 			reagents[index] = {
-				quantity = reagent.quantity,
-				name = pe.GetItemDisplayName and pe:GetItemDisplayName(reagent.itemId) or ("#" .. reagent.itemId),
+				quantity = reagent.quantity, itemID = reagent.itemId,
 				cost = price and math.floor(price * reagent.quantity + 0.5) or nil,
 			}
 		end
-		-- A copy: `use` is cached and keeps the item IDs.
+		-- A copy: `use` is cached and keeps the item IDs. The names are added on every draw (nameReagents).
 		out.madeBy = { recipeName = recipe.recipeName, professionName = recipe.professionName, outputQuantity = recipe.outputQuantity, reagents = reagents }
 	end
 	local state = pe:GetState()
 	out.topRecipes = pe.TooltipLogic.TopRecipes(state.craftOpportunityRows or state.craftOpportunityRowsStale, use.usedRecipes,
 		use.unlearnedUses, UNLEARNED_PRICES)
+end
+
+-- The reagent names, on every draw rather than kept with the recipe: a name the client was still
+-- loading would otherwise stay "#id" for the minute.
+local function nameReagents(pe, madeBy)
+	for _, reagent in ipairs(madeBy and madeBy.reagents or {}) do
+		reagent.name = itemName(pe, reagent.itemID)
+	end
 end
 
 -- What only Shift shows: the recipes, their prices and the sale rate, kept a minute (see recipeUse).
@@ -217,6 +240,7 @@ local function fillDetail(pe, out, itemID)
 		cached.saleRate = pe.GetAuctionPanelPersonalSaleRate and pe:GetAuctionPanelPersonalSaleRate(itemID) or nil
 		detailCache[itemID] = cached
 	end
+	nameReagents(pe, cached.madeBy)
 	out.madeBy, out.topRecipes, out.saleRate, out.costTrend = cached.madeBy, cached.topRecipes, cached.saleRate, cached.costTrend
 end
 
@@ -387,9 +411,11 @@ local function withSaleRate(pe, pairs, itemID)
 end
 
 -- Starts the game's item tooltip at the row's right edge. A row tooltip (`isRow`) is remembered,
--- so the general block is left out of it (blockSkipped).
+-- so the general block is left out of it (blockSkipped); every one is, so it is not drawn again
+-- without its row's lines (redrawItemTooltips).
 local function startItemTooltip(pe, owner, itemID, isRow)
 	pe._rowTooltipOwner = isRow and owner or nil
+	pe._ownTooltipOwner = owner
 	GameTooltip:SetOwner(owner, "ANCHOR_RIGHT")
 	if itemID and GameTooltip.SetItemByID then
 		GameTooltip:SetItemByID(itemID)
@@ -475,6 +501,38 @@ local function watchShift(pe)
 	end)
 end
 
+-- Draws the open item tooltips again: the chat link popup, and the hover tooltip unless one of
+-- the addon's own rows drew it (redrawing it would drop the row's own lines).
+local function redrawItemTooltips(pe)
+	if ItemRefTooltip and ItemRefTooltip:IsShown() and ItemRefTooltip.RefreshData then
+		ItemRefTooltip:RefreshData()
+	end
+	if GameTooltip:GetOwner() ~= pe._ownTooltipOwner then
+		refreshHoveredItem(pe)
+	end
+end
+
+-- An item name a tooltip showed as "#id" has arrived: draw the open tooltips again to show it.
+local function watchItemNames(pe)
+	local redrawPending = false
+	local frame = CreateFrame("Frame")
+	frame:RegisterEvent("GET_ITEM_INFO_RECEIVED")
+	frame:SetScript("OnEvent", function(_, _, itemID)
+		itemID = tonumber(itemID)
+		if not (itemID and awaitingNames[itemID]) then
+			return
+		end
+		awaitingNames[itemID] = nil
+		if not redrawPending then
+			redrawPending = true
+			C_Timer.After(NAME_REDRAW_DELAY_SECONDS, function()
+				redrawPending = false
+				redrawItemTooltips(pe)
+			end)
+		end
+	end)
+end
+
 local function hookTooltip(tooltip)
 	if tooltip and tooltip.HookScript and not tooltip._tradewrightPricingHooked then
 		tooltip:HookScript("OnTooltipSetItem", function(tip)
@@ -490,6 +548,7 @@ function Tradewright:InitItemTooltipPricingHooks()
 	end
 	self._itemTooltipPricingHooksInit = true
 	watchShift(self)
+	watchItemNames(self)
 
 	if TooltipDataProcessor and TooltipDataProcessor.AddTooltipPostCall and Enum and Enum.TooltipDataType and Enum.TooltipDataType.Item then
 		TooltipDataProcessor.AddTooltipPostCall(Enum.TooltipDataType.Item, function(tooltip, data)

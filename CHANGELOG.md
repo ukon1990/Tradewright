@@ -1,8 +1,9 @@
 # Changelog
 
-## Unreleased
+## 1.7.3
 
-- General: If a module Tradewright needs is turned off, a box now tells you which one to turn on, instead of showing errors.
+- General: If a module Tradewright needs is turned off, a popup now tells you which one to turn on, instead of showing errors.
+- Tooltips: Reagent names now show as soon as the game has loaded them, instead of item id's.
 
 ## 1.7.2
 
