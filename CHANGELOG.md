@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.7.4
+
+- Bags: Using food, potions and Pick Lock on lockboxes from the bag window no longer gets blocked.
+
 ## 1.7.3
 
 - General: If a module Tradewright needs is turned off, a popup now tells you which one to turn on, instead of showing errors.

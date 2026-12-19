@@ -292,6 +292,7 @@ read_globals = {
 	"IsModifierKeyDown",
 	"InCombatLockdown", "IsPlayerSpell", "UnitAffectingCombat", "GetCVarBool",
 	"SetOverrideBindingClick", "ClearOverrideBindings", "RegisterStateDriver", "InputUtil",
+	"SecureHandlerSetFrameRef", "SecureHandlerExecute",
 }
 
 -- Generated recipe/spec data: long table rows are fine.

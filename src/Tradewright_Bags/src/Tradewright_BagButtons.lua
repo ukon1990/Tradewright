@@ -9,9 +9,40 @@ local DIM_ALPHA = 0.22
 local SELECT_ALPHA = 0.35
 local NEW_MARK = 7
 
+local BACKPACK = 0
+
 local live = {} -- [bag][slot] = button; a button keeps its bag and slot for life
 local bagParents = {} -- [bag] = frame whose ID is the bag, as the item button template expects
 local readOnly = {} -- [content][index] = button; each window has its own
+
+-- The game's click and tooltip code reads the slot from a live slot's ID and the bag from its
+-- parent's ID. This client remembers which code set an ID: one set by addon code is tainted, and the
+-- game then blocks the protected uses that read it (food, potions, Pick Lock on a lockbox). So this
+-- file never calls SetID. It writes the numbers as attributes, and a snippet run through the game's
+-- secure handler API copies them into the IDs. That API refuses to run in combat: slots made then
+-- wait for it to end.
+local BAG_ATTRIBUTE, SLOT_ATTRIBUTE = "tradewright-bag", "tradewright-slot"
+local idSetter = CreateFrame("Frame", nil, UIParent, "SecureHandlerBaseTemplate")
+local SET_IDS = string.format([[
+	local slot = self:GetFrameRef("slot")
+	slot:SetID(slot:GetAttribute("%s"))
+	local parent = slot:GetParent()
+	parent:SetID(parent:GetAttribute("%s"))
+]], SLOT_ATTRIBUTE, BAG_ATTRIBUTE)
+local waitingForIDs = {} -- live slots made in combat
+
+local function setIDs(button)
+	if InCombatLockdown() then
+		waitingForIDs[#waitingForIDs + 1] = button
+		return
+	end
+	SecureHandlerSetFrameRef(idSetter, "slot", button)
+	SecureHandlerExecute(idSetter, SET_IDS)
+end
+
+-- Holds the bag parents of slots made before any window shows their bag.
+local unplaced = CreateFrame("Frame", nil, UIParent)
+unplaced:Hide()
 
 -- Protected from mail or posting: a small lock, top right.
 local function addLockMark(button)
@@ -76,18 +107,19 @@ local function forgetNew(button)
 	end
 end
 
--- One parent per bag, carrying the bag ID the game's click code reads. It moves to whichever window
--- shows the bag: with the bank beside the bags, the bank's bags leave the bag window.
+-- One parent per bag, carrying the bag ID the game's click code reads (set by setIDs). It moves to
+-- whichever window shows the bag: with the bank beside the bags, the bank's bags leave the bag
+-- window. Without `content` it stays where it is.
 local function bagParent(content, bag)
 	local parent = bagParents[bag]
 	if not parent then
-		parent = CreateFrame("Frame", nil, content)
-		parent:SetID(bag)
+		parent = CreateFrame("Frame", nil, content or unplaced)
+		parent:SetAttribute(BAG_ATTRIBUTE, bag)
 		bagParents[bag] = parent
-	elseif parent:GetParent() ~= content then
+	elseif content and parent:GetParent() ~= content then
 		parent:SetParent(content)
 	end
-	parent:SetAllPoints(content)
+	parent:SetAllPoints(parent:GetParent())
 	return parent
 end
 
@@ -142,9 +174,11 @@ local function createLiveSlot(content, bag, slot)
 		button = CreateFrame("Button", name, parent, "ContainerFrameItemButtonTemplate")
 	end
 	-- The bag comes from the parent's ID. Never call SetBagID: it stores the bag in a Lua field that
-	-- addon code wrote, and the game's click code passes that tainted value to protected calls,
-	-- which blocks using an item while a spell is targeting (Pick Lock on a lockbox).
-	button:SetID(slot)
+	-- addon code wrote, which taints the game's click code the same way an ID set from here does.
+	button:SetAttribute(SLOT_ATTRIBUTE, slot)
+	setIDs(button)
+	-- Shown when a window places it; until then it would sit at the parent's corner.
+	button:Hide()
 	addLook(button)
 	hideGameGlows(button)
 	button:HookScript("OnEnter", forgetNew)
@@ -157,7 +191,7 @@ local function createLiveSlot(content, bag, slot)
 	return button
 end
 
---- The game's item button for one bag slot, parented under `content`.
+--- The game's item button for one bag slot, parented under `content` (left where it is without one).
 function Tradewright:AcquireLiveBagSlot(content, bag, slot)
 	live[bag] = live[bag] or {}
 	if not live[bag][slot] then
@@ -167,6 +201,38 @@ function Tradewright:AcquireLiveBagSlot(content, bag, slot)
 	end
 	return live[bag][slot]
 end
+
+-- The carried bags' slots are made ahead, outside combat, so that one first shown in combat (a
+-- potion in a new bag) already has its IDs.
+local function prepareCarriedSlots()
+	local pe = Tradewright
+	if InCombatLockdown() or not pe:IsBagWindowEnabled() then
+		return
+	end
+	for bag = BACKPACK, pe:GetLastBagIndex() do
+		for slot = 1, C_Container.GetContainerNumSlots(bag) or 0 do
+			pe:AcquireLiveBagSlot(nil, bag, slot)
+		end
+	end
+end
+
+local function setWaitingIDs()
+	local waiting = waitingForIDs
+	waitingForIDs = {}
+	for _, button in ipairs(waiting) do
+		setIDs(button)
+	end
+end
+
+local events = CreateFrame("Frame")
+events:RegisterEvent("PLAYER_ENTERING_WORLD")
+events:RegisterEvent("PLAYER_REGEN_ENABLED")
+events:SetScript("OnEvent", function(_, event)
+	if event == "PLAYER_REGEN_ENABLED" then
+		setWaitingIDs()
+	end
+	prepareCarriedSlots()
+end)
 
 local function ownerText(pe, owner)
 	local parts = {}
