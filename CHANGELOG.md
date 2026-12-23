@@ -1,8 +1,8 @@
 # Changelog
 
-## Unreleased
+## 1.7.5
 
-- General: A character is no longer saved a second time without its realm.
+- General: Minor fix to how characters are saved.
 
 ## 1.7.4
 
