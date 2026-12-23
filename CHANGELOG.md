@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- General: A character is no longer saved a second time without its realm.
+
 ## 1.7.4
 
 - Bags: Using food, potions and Pick Lock on lockboxes from the bag window no longer gets blocked.

@@ -112,13 +112,13 @@ end
 function Tradewright:GetCharacterMetadata()
 	local _, classFile = UnitClass("player")
 	local _, raceFile = UnitRace("player")
-	local name, realm = UnitFullName("player")
+	local name, realm = self:GetPlayerNameAndRealm()
 	local ruleset = self:GetForeverRuleset()
 
 	return {
 		key = self:GetCharacterKey(),
 		name = name,
-		realm = realm or GetRealmName(),
+		realm = realm,
 		class = classFile,
 		race = raceFile,
 		faction = UnitFactionGroup("player"),

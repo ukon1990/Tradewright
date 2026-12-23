@@ -133,10 +133,23 @@ function Tradewright:GetBuildMetadata()
 	}
 end
 
-function Tradewright:GetCharacterKey()
+--- The player's name and realm; on Forever, which has no realms, the surname takes the realm's place.
+--- While retail has no realm for UnitFullName yet (nil or ""), GetRealmName gives it, written the same way:
+--- without spaces and hyphens. Forever keeps an empty surname: a realm name must not become one.
+function Tradewright:GetPlayerNameAndRealm()
 	local name, realm = UnitFullName("player")
-	realm = realm or GetRealmName() or "UnknownRealm"
-	return string.format("%s-%s", tostring(name or "UnknownPlayer"), tostring(realm))
+	if not self.IS_RETAIL then
+		return name, realm or GetRealmName() or "UnknownRealm"
+	end
+	if not realm or realm == "" then
+		realm = (GetRealmName() or ""):gsub("[%s%-]", "")
+	end
+	return name, realm ~= "" and realm or "UnknownRealm"
+end
+
+function Tradewright:GetCharacterKey()
+	local name, realm = self:GetPlayerNameAndRealm()
+	return string.format("%s-%s", tostring(name or "UnknownPlayer"), realm)
 end
 
 function Tradewright:FindProfessionByIdentifier(professions, identifier)
