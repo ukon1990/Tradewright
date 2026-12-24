@@ -7,6 +7,7 @@
 ## IconTexture: Interface\AddOns\Tradewright\media\logo
 ## Dependencies: Tradewright, Tradewright_AuctionData, Tradewright_Professions, Tradewright_Inventory
 ## OptionalDeps: Blizzard_Professions
+## SavedVariables: TradewrightItemNamesDB
 
 Libs\LibStub\LibStub.lua
 Libs\CallbackHandler-1.0\CallbackHandler-1.0.lua
@@ -31,6 +32,7 @@ src\ui\Tradewright_DashboardWidgets.lua
 src\ui\Tradewright_InventoryColumns.lua
 src\ui\Tradewright_ItemDetailPane.lua
 src\ui\Tradewright_UI.lua
+src\ui\Tradewright_ItemNames.lua
 src\ui\Tradewright_InventoryUI.lua
 src\ui\Tradewright_CraftsUI.lua
 src\ui\Tradewright_CraftsQueuePane.lua

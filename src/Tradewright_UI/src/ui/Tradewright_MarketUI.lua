@@ -583,8 +583,12 @@ function Tradewright:RefreshMarketTableTexts(marketTable, shownCount, totalCount
 	else
 		marketTable:SetEmptyText(L["No prices yet"], L["Open the auction house and run a full scan."])
 	end
-	marketTable:SetFooterText(string.format(L["%s of %s items"], self:FormatNumberGrouped(shownCount), self:FormatNumberGrouped(totalCount)),
-		L["Works away from the auction house"])
+	local count = string.format(L["%s of %s items"], self:FormatNumberGrouped(shownCount), self:FormatNumberGrouped(totalCount))
+	local pending = self:GetPendingItemNameCount()
+	if pending > 0 then
+		count = count .. " · " .. string.format(L["loading %s names"], self:FormatNumberGrouped(pending))
+	end
+	marketTable:SetFooterText(count, L["Works away from the auction house"])
 end
 
 -- The shown row with the selected storage key, or nil when the filters hide it.
@@ -612,7 +616,7 @@ function Tradewright:RefreshMarketTab(noRebuild)
 		return
 	end
 	local panel = ui.marketPanel
-	local allRows, building = self:CollectMarketBrowserRows(noRebuild)
+	local allRows, building, pricedCount = self:CollectMarketBrowserRows(noRebuild)
 	local filters = self:GetMarketFilters()
 	-- Not before the first rows: the class choices come from them, and none would drop the saved ones.
 	if #allRows > 0 or not building then
@@ -622,7 +626,7 @@ function Tradewright:RefreshMarketTab(noRebuild)
 	ui.marketWorkingRows = rows
 	ui.marketTable:SetLoading(building and #allRows == 0 and L["Reading the last scan…"] or nil)
 	ui.marketTable:SetRows(rows)
-	self:RefreshMarketTableTexts(ui.marketTable, #rows, #allRows)
+	self:RefreshMarketTableTexts(ui.marketTable, #rows, pricedCount)
 
 	ui.marketSelectedRow = findRowByStorageKey(rows, ui.marketSelectedStorageKey)
 	self:RenderMarketDetails(ui.marketSelectedRow)

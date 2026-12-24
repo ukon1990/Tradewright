@@ -19,6 +19,7 @@ ignore = {
 globals = {
 	"TradewrightAuctionDB",
 	"TradewrightBagsDB",
+	"TradewrightItemNamesDB",
 	"TradewrightCartDB",
 	"TradewrightData", -- the Tradewright_Data addon's API, read by the others
 	"TradewrightDataDB",

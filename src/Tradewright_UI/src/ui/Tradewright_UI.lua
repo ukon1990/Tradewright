@@ -74,56 +74,6 @@ function Tradewright:FormatScanTimestamp(ts)
 	return date("%Y-%m-%d %H:%M", ts)
 end
 
--- Item names the client has not loaded yet come back empty. Ask the client for them once, show
--- "#id" meanwhile, and redraw the visible rows when the names arrive.
-local itemNameCache = {}
--- Goes up whenever another item's name becomes known (GetItemNameRevision).
-local itemNameRevision = 0
-local itemNameRequested = {}
-local itemNameRefreshPending = false
-
--- Asks the client to load an unknown item, once per item.
-local function requestItemData(id)
-	if type(id) == "number" and not itemNameRequested[id] and C_Item and C_Item.RequestLoadItemDataByID then
-		itemNameRequested[id] = true
-		pcall(C_Item.RequestLoadItemDataByID, id)
-	end
-end
-
--- `noRequest`: return "#id" for unknown items without asking the client (bulk list building).
-function Tradewright:GetItemDisplayName(itemID, noRequest)
-	if not itemID then
-		return "?"
-	end
-	local id = tonumber(itemID) or itemID
-	local cached = itemNameCache[id]
-	if cached then
-		return cached
-	end
-	local desc = self:ResolveItemDescriptor(id)
-	if desc and desc.name and desc.name ~= "" then
-		itemNameCache[id] = desc.name
-		itemNameRevision = itemNameRevision + 1
-		self:LearnItemName(id, desc.name)
-		return desc.name
-	end
-	if not noRequest then
-		requestItemData(id)
-	end
-	return self:ItemNamePlaceholder(itemID)
-end
-
---- Goes up whenever GetItemDisplayName learns another item's name: lists kept sorted by name are out
---- of date then.
-function Tradewright:GetItemNameRevision()
-	return itemNameRevision
-end
-
--- What GetItemDisplayName shows until the client has loaded the item.
-function Tradewright:ItemNamePlaceholder(itemID)
-	return "#" .. tostring(itemID)
-end
-
 local function refreshVisibleDetailHeaders(pe)
 	for header in pairs(pe.DetailHeaders or {}) do
 		if header:IsVisible() then
@@ -146,24 +96,6 @@ function Tradewright:RefreshVisibleItemRows()
 		self:RenderInventoryDetails(ui.invSelectedItemID)
 	end
 end
-
-local itemNameLoader = CreateFrame("Frame")
-itemNameLoader:RegisterEvent("GET_ITEM_INFO_RECEIVED")
-itemNameLoader:SetScript("OnEvent", function(_, _, itemID)
-	itemID = tonumber(itemID)
-	if not itemID or not itemNameRequested[itemID] then
-		return
-	end
-	itemNameRequested[itemID] = nil
-	if itemNameRefreshPending then
-		return
-	end
-	itemNameRefreshPending = true
-	C_Timer.After(0.3, function()
-		itemNameRefreshPending = false
-		Tradewright:RefreshVisibleItemRows()
-	end)
-end)
 
 function Tradewright:NotifyDashboardUpdate(skipRebuild)
 	local ui = self.ui

@@ -6,7 +6,8 @@ local L = Tradewright.L or setmetatable({}, { __index = function(_, text) return
 local SFL = Tradewright.SavedFormatLogic
 
 -- The saved globals each addon of the pack loads. TradewrightLastExport is the last export, not
--- data; the bag module's old file is taken over by the inventory module and emptied, so it has none.
+-- data, and TradewrightItemNamesDB a cache of item names the game
+-- gives again; the bag module's old file is taken over by the inventory module and emptied, so it has none.
 local SAVED_FILES_BY_ADDON = {
 	Tradewright = { "TradewrightDB", "TradewrightSourcesDB", "TradewrightCartDB" },
 	Tradewright_AuctionData = { "TradewrightAuctionDB" },

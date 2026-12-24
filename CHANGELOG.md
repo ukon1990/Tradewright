@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- Market: You can now search for every item with a price, also ones you have not seen in game yet.
+- Market: A search without matches now says so, instead of "No prices yet".
+
 ## 1.7.5
 
 - General: Minor fix to how characters are saved.
