@@ -505,6 +505,13 @@ function Tradewright:CreateMarketTable(panel)
 	marketTable.frame:SetPoint("TOPLEFT", panel.filterRow, "BOTTOMLEFT", 0, -GAP)
 	marketTable.frame:SetPoint("BOTTOMRIGHT", panel.detailCard, "BOTTOMLEFT", -GAP, 0)
 	marketTable:SetColumns(self:BuildMarketTableColumns())
+	-- Under the empty list's message, while the filters are what empties it (RefreshMarketTableTexts).
+	local empty = marketTable.emptyFrame
+	marketTable.emptyReset = self:CreateButton(empty, L["Reset filters"], function() pe:ResetMarketFilters() end, { small = true })
+	-- From the middle, not from the hint: its anchors give it no usable bottom edge.
+	marketTable.emptyReset:SetPoint("TOP", empty, "CENTER", 0, -28)
+	marketTable.emptyReset:SetFrameLevel(marketTable.scrollFrame:GetFrameLevel() + 20)
+	marketTable.emptyReset:Hide()
 	return marketTable
 end
 
@@ -609,9 +616,10 @@ end
 -- Empty-state and footer texts: an empty table means "no prices" before any scan, "no match yet" while
 -- item names are looked up, else "nothing matches". `foundCount`: rows the search found, before the filters.
 function Tradewright:RefreshMarketTableTexts(marketTable, shownCount, totalCount, foundCount)
+	marketTable.emptyReset:SetShown(foundCount > 0)
 	if foundCount > 0 then
 		marketTable:SetEmptyText(L["Hidden by your filters"],
-			string.format(L["Items found by the search: %s. Press Reset filters to see them."], self:FormatNumberGrouped(foundCount)))
+			string.format(L["Items found by the search: %s."], self:FormatNumberGrouped(foundCount)))
 	elseif totalCount > 0 and self:GetPendingItemNameCount() > 0 then
 		marketTable:SetEmptyText(L["No match yet"], L["Item names are still being looked up. Matches appear here as they are found."])
 	elseif totalCount > 0 then
