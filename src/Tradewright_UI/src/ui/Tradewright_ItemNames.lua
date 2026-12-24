@@ -20,8 +20,9 @@ local requested = {}
 local redrawPending = false
 
 -- Background loading: `list` is walked from `position`, `waiting` holds the items still unnamed, and
--- `seen` every item listed this session, so none is started over once given up on.
-local loading = { list = {}, position = 1, round = 1, waiting = {}, count = 0, seen = {}, running = false }
+-- `seen` every item listed this session, so none is started over once given up on. `count` items of
+-- `total` still wait.
+local loading = { list = {}, position = 1, round = 1, waiting = {}, count = 0, total = 0, seen = {}, running = false }
 
 local function rememberName(pe, id, name)
 	if nameCache[id] ~= name then
@@ -76,9 +77,9 @@ function Tradewright:ItemNamePlaceholder(itemID)
 	return "#" .. tostring(itemID)
 end
 
---- How many items are still being named in the background.
+--- How many items are still being named in the background, and of how many; 0 when done.
 function Tradewright:GetPendingItemNameCount()
-	return loading.count
+	return loading.count, loading.total
 end
 
 -- The items still unnamed become the next round's list. False when loading is over.
@@ -91,7 +92,7 @@ local function startNextRound()
 	if #remaining > 0 and loading.round <= MAX_ROUNDS then
 		return true
 	end
-	loading.list, loading.waiting, loading.count, loading.round = {}, {}, 0, 1
+	loading.list, loading.waiting, loading.count, loading.total, loading.round = {}, {}, 0, 0, 1
 	return false
 end
 
@@ -125,7 +126,7 @@ function Tradewright:LoadItemNames(itemIDs)
 	for _, id in ipairs(itemIDs) do
 		if not nameCache[id] and not loading.seen[id] then
 			loading.seen[id], loading.waiting[id] = true, true
-			loading.count = loading.count + 1
+			loading.count, loading.total = loading.count + 1, loading.total + 1
 			loading.list[#loading.list + 1] = id
 		end
 	end

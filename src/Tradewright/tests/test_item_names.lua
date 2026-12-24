@@ -78,6 +78,7 @@ game.inCombat = false
 runTimers(1)
 check("Background: every auction house item waits for its name", pe:GetPendingItemNameCount() == ITEM_COUNT)
 runTimers(1)
+check("Progress: counted against everything listed", select(2, pe:GetPendingItemNameCount()) == ITEM_COUNT)
 check("Background: one step asks for only a few items", askedCount() == 20, askedCount())
 game.inCombat = true
 runTimers(2)
@@ -102,7 +103,8 @@ game.names[9] = "Linen Cloth"
 runTimers(6)
 check("Missed event: the next round finds the name", pe:GetItemDisplayName(9, true) == "Linen Cloth")
 runTimers(1000)
-check("Items without a name: loading ends", pe:GetPendingItemNameCount() == 0 and #game.timers == 0)
+check("Items without a name: loading ends", pe:GetPendingItemNameCount() == 0
+	and select(2, pe:GetPendingItemNameCount()) == 0 and #game.timers == 0)
 pe:LoadItemNames({ 10, 11 })
 check("Items without a name: not started over", pe:GetPendingItemNameCount() == 0)
 

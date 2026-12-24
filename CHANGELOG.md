@@ -3,7 +3,8 @@
 ## 1.7.6
 
 - Market: You can now search for every item with a price, also ones you have not seen in game yet.
-- Market: A search without matches now says so, instead of "No prices yet".
+- Market: You can now see how far the lookup of item names is.
+- Market: An empty search now says whether nothing matches or your filters hide the results.
 
 ## 1.7.5
 

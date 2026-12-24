@@ -395,6 +395,35 @@ function Tradewright:CreateMarketPriceBox(parent, placeholder, key)
 	return box
 end
 
+local NAME_PROGRESS_SEC = 0.5
+
+-- Right end of the filter row: how far the background lookup of item names is, gone once done.
+-- Search misses the items still to come.
+function Tradewright:CreateMarketNameProgress(panel)
+	local pe = self
+	local progress = CreateFrame("Frame", nil, panel.filterRow)
+	progress:SetPoint("TOPLEFT", panel.resetFilters, "TOPRIGHT", 14, 0)
+	progress:SetPoint("BOTTOMRIGHT", panel.filterRow, "BOTTOMRIGHT")
+	local text = self:CreateText(progress, "GameFontHighlightSmall", "gold", "RIGHT")
+	text:SetAllPoints()
+	text:SetWordWrap(false)
+	local sinceUpdate, wasPending = NAME_PROGRESS_SEC, false
+	progress:SetScript("OnUpdate", function(_, elapsed)
+		sinceUpdate = sinceUpdate + elapsed
+		if sinceUpdate < NAME_PROGRESS_SEC then
+			return
+		end
+		sinceUpdate = 0
+		local pending, total = pe:GetPendingItemNameCount()
+		text:SetText(pending > 0 and string.format(L["Looking up item names: %s of %s"],
+			pe:FormatNumberGrouped(total - pending), pe:FormatNumberGrouped(total)) or "")
+		if wasPending ~= (pending > 0) then
+			wasPending = pending > 0
+			pe:RefreshMarketTab(true)
+		end
+	end)
+end
+
 -- Row 2: owned only, price range in gold, reset; when the last full scan ran on the right.
 function Tradewright:CreateMarketFilterRow(panel)
 	local pe, filters = self, self:GetMarketFilters()
@@ -420,6 +449,7 @@ function Tradewright:CreateMarketFilterRow(panel)
 	panel.maxGold:SetPoint("LEFT", panel.priceDash, "RIGHT", 12, 0)
 	panel.resetFilters = self:CreateButton(row, L["Reset filters"], function() pe:ResetMarketFilters() end, { small = true })
 	panel.resetFilters:SetPoint("LEFT", panel.maxGold, "RIGHT", 14, 0)
+	self:CreateMarketNameProgress(panel)
 end
 
 -- Detail pane, always shown: empty state until a row is picked.
@@ -576,19 +606,21 @@ function Tradewright:RefreshMarketFilterControls(panel, filters, allRows)
 	end
 end
 
--- Empty-state and footer texts: an empty table means "no prices" before any scan, else "nothing matches".
-function Tradewright:RefreshMarketTableTexts(marketTable, shownCount, totalCount)
-	if totalCount > 0 then
-		marketTable:SetEmptyText(L["Nothing matches"], L["Change the search or press Reset filters."])
+-- Empty-state and footer texts: an empty table means "no prices" before any scan, "no match yet" while
+-- item names are looked up, else "nothing matches". `foundCount`: rows the search found, before the filters.
+function Tradewright:RefreshMarketTableTexts(marketTable, shownCount, totalCount, foundCount)
+	if foundCount > 0 then
+		marketTable:SetEmptyText(L["Hidden by your filters"],
+			string.format(L["Items found by the search: %s. Press Reset filters to see them."], self:FormatNumberGrouped(foundCount)))
+	elseif totalCount > 0 and self:GetPendingItemNameCount() > 0 then
+		marketTable:SetEmptyText(L["No match yet"], L["Item names are still being looked up. Matches appear here as they are found."])
+	elseif totalCount > 0 then
+		marketTable:SetEmptyText(L["Nothing matches"], L["Change the search."])
 	else
 		marketTable:SetEmptyText(L["No prices yet"], L["Open the auction house and run a full scan."])
 	end
-	local count = string.format(L["%s of %s items"], self:FormatNumberGrouped(shownCount), self:FormatNumberGrouped(totalCount))
-	local pending = self:GetPendingItemNameCount()
-	if pending > 0 then
-		count = count .. " · " .. string.format(L["loading %s names"], self:FormatNumberGrouped(pending))
-	end
-	marketTable:SetFooterText(count, L["Works away from the auction house"])
+	marketTable:SetFooterText(string.format(L["%s of %s items"], self:FormatNumberGrouped(shownCount), self:FormatNumberGrouped(totalCount)),
+		L["Works away from the auction house"])
 end
 
 -- The shown row with the selected storage key, or nil when the filters hide it.
@@ -626,7 +658,7 @@ function Tradewright:RefreshMarketTab(noRebuild)
 	ui.marketWorkingRows = rows
 	ui.marketTable:SetLoading(building and #allRows == 0 and L["Reading the last scan…"] or nil)
 	ui.marketTable:SetRows(rows)
-	self:RefreshMarketTableTexts(ui.marketTable, #rows, pricedCount)
+	self:RefreshMarketTableTexts(ui.marketTable, #rows, pricedCount, #allRows)
 
 	ui.marketSelectedRow = findRowByStorageKey(rows, ui.marketSelectedStorageKey)
 	self:RenderMarketDetails(ui.marketSelectedRow)
