@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.7.6
 
 - Market: You can now search for every item with a price, also ones you have not seen in game yet.
 - Market: A search without matches now says so, instead of "No prices yet".
